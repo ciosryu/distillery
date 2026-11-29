@@ -176,10 +176,14 @@ const P7_POLICIES: Policy[] = [
 const MKT8: [number, number][] = [[0, 3_500_000], [78, 4_000_000], [102, 2_000_000]];
 // 보정(MKT §7.20·MGT §7.19의 사람 판 숫자, mgt-stage-t.md P8 보정): 계열마다 제품 3개를 두고 재고가 적은 쪽에 보충 + 자동 가격(사람: 진열 4제품 자동 가격),
 // 수출 84개월부터 5곳·가격 배수 1.25(사람 1.19~1.28). 보정 결과(6시드, standard): 166개월째 순자산 18.99억(사람 21.14억), 파산 0 — 수출 출발이 사람보다 1~2년 늦다
-// P8_POLICY=A|B|C (결정 #306 — #273 장기 숙성 경쟁력은 정책을 맞게 고른 판에서 판정): 정책을 따로 정하지 않은 P8 변형 전부(래퍼 prod-hold-p8.ts의 HA·HC·HD·HS 포함)를
+// P8_POLICY=A|B|C|D (결정 #306 — #273 장기 숙성 경쟁력은 정책을 맞게 고른 판에서 판정): 정책을 따로 정하지 않은 P8 변형 전부(래퍼 prod-hold-p8.ts의 HA·HC·HD·HS 포함)를
 //   모든 계열 그 정책(3정책 엔진)으로 돌린다. 손 가격 변형(autoPrice: false)은 건드리지 않는다. 기본(없음) = 지금 그대로(X0 = A)
 const P8_POLICY = (['A', 'B', 'C', 'D'] as const).find((x) => x === process.env.P8_POLICY);
-const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: { soju_distilled: P8_POLICY, malt_spirit: P8_POLICY, whisky: P8_POLICY, flagship: P8_POLICY } } : {});
+// P8_POLICY_KEYS=whisky,flagship — 그 정책을 이 범주에만(나머지는 autoPrice면 A — policyAfterBottle). 없으면 네 범주 모두(지금 그대로 · 바이트 동일).
+//   [결정 #441] 정책 D의 S 드묾을 부분 판 P4(D 켜 보기) 뒤 「오너가 켠 범주만 D」로 재기 위한 자리(PM 2026-11-29)
+const P8_POLICY_KEYS: PriceKey[] = process.env.P8_POLICY_KEYS ? process.env.P8_POLICY_KEYS.split(',').map((k) => k.trim()).filter((k): k is PriceKey => ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'].includes(k)) : ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'];
+if (process.env.P8_POLICY_KEYS && P8_POLICY_KEYS.length !== process.env.P8_POLICY_KEYS.split(',').length) throw new Error(`P8_POLICY_KEYS는 soju_distilled · malt_spirit · whisky · flagship 가운데서 — 받은 값 ${process.env.P8_POLICY_KEYS}`);
+const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>> } : {});
 const P8 = (name: string, o: Partial<Policy>): Policy => P4(name, { mkt: MKT8, order: 'young', labelFrom: LABEL3, protect: 2, giftshopAt: 85, handfillAt: 86, exportFrom: 84, exportMax: 5, exportPrice: 1.25, raiseIfCash: 1_000_000_000, lineup: 3, autoPrice: true, newMake: { from: 5, until: 60, stock: 300 }, exportDemand: true, ...(AUTORESTOCK ? { autoRestock: AUTORESTOCK } : {}), ...o, ...p8PolicyAll(o) });
 /** 새 X0(v16): #320 승리 시도(출시 + 게임 예비 4통) + F5a 대형 유통 납품(84~) + 핵심 전문가(영업) */
 const X0F: Partial<Policy> = { launch: 'new', gameTags: true, retailFrom: 84, specialist: 'sales' };
