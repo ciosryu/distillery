@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { bestVerdict, GRADE, lateGoalsOf, monthLabel, rulesVersionOf, timelineOf, type GameState, type GoalCheck } from '../sim';
 import { GRADE_NOTE } from './gradeHints'; // 결정 #339 결과 화면 문구(MGT)
 import { winLabel } from './winLabel'; // F5c-2 승리 채널 문구
@@ -68,8 +69,19 @@ function checkText(c: GoalCheck, legacy = true): string {
   return c.ok ? '버텼다' : '게임이 끝났다';
 }
 
+/**
+ * [P-ARCH-94 (나)] 결과 카드를 전체로 보일 달인가 — 닫지 않은 판정의 판정 달, 또는 닫지 않은 명작을 받은 달. 그 뒤로는 한 줄 띠로 접는다.
+ * 달로만 정한다(세이브 필드 없음). `verdict.month` · `masterpiece.month`는 그 달 결산이 적은 경과 개월(= 그 달 동안의 s.month)
+ */
+export function verdictFresh(s: GameState): boolean {
+  const v = bestVerdict(s);
+  const m = s.progress.masterpiece;
+  return (!!v && !v.acknowledged && v.month >= s.month) || (!!m && !m.acknowledged && m.month >= s.month);
+}
+
 export function Verdict({ s, onNewGame }: { s: GameState; onNewGame: () => void }) {
   const dispatch = useGame((g) => g.dispatch);
+  const [open, setOpen] = useState(false); // [P-ARCH-94] 접힌 띠에서 「결과 보기」로 펼침(훅은 조기 반환 앞)
   // [결정 #433] 등급은 승리 달 첫 판정 하나(bestVerdict = verdict). 「명작」을 받고 아직 닫지 않았으면 맨 위에 칭호 칸을 보인다
   const v = bestVerdict(s);
   if (!v) return null;
@@ -82,8 +94,24 @@ export function Verdict({ s, onNewGame }: { s: GameState; onNewGame: () => void 
   // 다음 목표 — 아직 결과가 없고, 앞 목표를 기다리지 않으며(18년은 15년 뒤), 기한이 남은 후반 목표 두 개까지(제목 앞부분)
   const doneIds = new Set((s.progress.lateGoals ?? []).map((g) => g.id));
   const nextGoals = lateGoalsOf(s).filter((g) => !doneIds.has(g.id) && (g.opens === 'win' || 'month' in g.opens) && (g.byMonth == null || s.month + 1 <= g.byMonth)).slice(0, 2).map((g) => g.title.split(' — ')[0]!);
+  const title = `${s.distilleryName} — ${mp ? (withWin ? `${TITLE[v.result]} · 「명작」 칭호` : '「명작」 칭호') : TITLE[v.result]}`;
+  const goOn = s.status === 'running' && <Button variant="primary" onClick={() => dispatch({ type: 'acknowledgeVerdict' })}>{nextGoals.length ? `계속 운영 — 다음 목표: ${nextGoals.join(' · ')}` : '계속 운영 (목표 없이)'}</Button>;
+  // [P-ARCH-94 (나) · 오너 2026-11-29] 전체 카드는 판정 달(명작은 받은 달)에만 — 다음 달부터는 닫지 않았어도 한 줄 띠로 접는다(10차: 승리 뒤 3개월 동안 620px 카드가 모든 탭 위에 남았다).
+  // 접힘은 달로만 정한다(세이브 필드 없음 — `verdict.month` · `masterpiece.month`는 그 달 결산이 적은 「다음 경과 개월」이라 그 달 동안 s.month와 같다). [결과 보기]로 그 자리에서 펼친다
+  const fresh = verdictFresh(s);
+  if (!fresh && !open) {
+    return (
+      <section aria-label="결과" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm dark:border-amber-700 dark:bg-amber-950/40">
+        <span className="font-semibold">{mp ? '🏅 ' : ''}{title}</span>
+        <span className="text-stone-600 dark:text-stone-300">등급 <b>{v.grade ?? '—'}</b></span>
+        <Button small variant="ghost" onClick={() => setOpen(true)}>결과 보기 ▾</Button>
+        {goOn}
+      </section>
+    );
+  }
   return (
-    <Card title={`${s.distilleryName} — ${mp ? (withWin ? `${TITLE[v.result]} · 「명작」 칭호` : '「명작」 칭호') : TITLE[v.result]}`}>
+    // [P-ARCH-94 (가)] 닫는 버튼을 카드 머리에도 — 맨 아래까지 내리지 않아도 닫힌다
+    <Card title={title} actions={<div className="flex flex-wrap items-center gap-2">{open && !fresh && <Button small variant="ghost" onClick={() => setOpen(false)}>접기 ▴</Button>}{goOn}</div>}>
       {mp && (
         <section className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:border-amber-700 dark:bg-amber-950" aria-label="명작">
           <div className="font-semibold text-amber-900 dark:text-amber-200">🏅 명작 — {mp}</div>
@@ -152,7 +180,7 @@ export function Verdict({ s, onNewGame }: { s: GameState; onNewGame: () => void 
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {/* [#388 ① G3 · #389] 12년 출하는 "장의 끝" — 후반 목표가 있으면 다음 목표를 버튼에 잇는다(MGT 확인). 없으면(옛 판) 그대로 */}
-        {s.status === 'running' && <Button variant="primary" onClick={() => dispatch({ type: 'acknowledgeVerdict' })}>{nextGoals.length ? `계속 운영 — 다음 목표: ${nextGoals.join(' · ')}` : '계속 운영 (목표 없이)'}</Button>}
+        {goOn}
         <Button onClick={onNewGame}>새 게임</Button>
         {v.result === 'heritage' && <Badge tone="good">내가 이 위스키를 키웠다</Badge>}
       </div>
