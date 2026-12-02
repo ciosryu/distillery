@@ -1041,6 +1041,15 @@ export function autoRestockRemedy(s: GameState, p: Product): string {
 }
 
 /**
+ * [P1 점검 · ARCH] 처방과 같은 곳으로 보내는 할 일 행선지 — 소주 용기(오크 · 옹기)는 통입 칸, 탱크 소주 · 뉴본은 생산 지시. 위스키 통은 null(띠 정책 · 판매 — 지금 갈래)
+ */
+export function autoRestockRemedyTarget(s: GameState, p: Product): { action: string; anchor: 'mvp-fill' | 'mvp-orders' } | null {
+  if (newmakeRestock(p, s)) return { action: '생산 지시', anchor: 'mvp-orders' };
+  if (isWhiskyCategory(p.category)) return null;
+  return autoRestockVesselNeed(s, p) ? { action: '통입', anchor: 'mvp-fill' } : { action: '생산 지시', anchor: 'mvp-orders' };
+}
+
+/**
  * [결정 #399] 위스키 자동 납품이 쓸 통이 없을 때 그 사유 — 띠 정책 · 상한 · 통 종류 가운데 무엇이 막았나(하나씩 풀어 다시 센다). 막은 것이 없으면(통이 정말 없다) null.
  * 결산 메모 · 판매 줄 경고가 같은 문구를 쓴다. 상태를 바꾸지 않는다
  */
