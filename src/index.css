@@ -15,3 +15,20 @@ body {
 input[type='number']::-webkit-inner-spin-button {
   opacity: 0.5;
 }
+
+/*
+ * 그리드 자식의 최소 폭을 0으로 — CSS grid 자식의 기본 최소 폭은 "내용 폭"이라, 긴 줄·넓은 표가 있으면 열이 커져 화면 전체가 창보다 넓어진다
+ * (7차 판: 홈 1,506px · 블렌딩 테이블 · 원액 B2B 탭 — 할 일 버튼 등이 화면 밖). 긴 글은 줄바꿈되고 넓은 표는 Table의 overflow-x-auto 안에서 스크롤한다.
+ * base 층이라 min-w-* 같은 유틸리티가 이긴다(필요한 곳은 그대로 넓힐 수 있다)
+ */
+@layer base {
+  .grid > * { min-width: 0; }
+}
+
+/*
+ * 바로가기 이동의 위 여백 = 고정 머리글 높이 + 여유 — App.tsx가 머리글 높이를 --hdr-h로 넣는다(빌드 변경 띠 · 현금 경고로 머리글이 커져도 가리지 않게).
+ * 층 밖(unlayered) 규칙이라 Tailwind 유틸리티 .scroll-mt-28(7rem 고정)보다 우선한다. 변수가 없으면(시험 · 첫 그리기) 예전 값 7rem
+ */
+.scroll-mt-28 {
+  scroll-margin-top: calc(var(--hdr-h, 6.25rem) + 0.75rem);
+}
