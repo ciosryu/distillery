@@ -31,5 +31,7 @@ describe('[P1 점검] 자동 납품 처방 — 범주에 맞게', () => {
     expect(t.text).toMatch(/「김포 오크소주」 자동 납품이 \d+달째 못 채웠다/);
     expect(t.text).toMatch(/탱크 소주를 오크 통에 넣으세요/);
     expect(t.text).not.toMatch(/몰트 생산|띠 정책/);
+    expect(t.target).toEqual({ anchor: 'mvp-fill' }); // 처방(통입)과 같은 곳 — ARCH
+    expect(t.action).toBe('통입');
   });
 });
