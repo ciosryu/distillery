@@ -4,7 +4,7 @@
 // 보호 · 예비 · 띠 정책 · 레시피 거름은 자동 납품과 같은 함수(autoRestockExcluded · agePolicyFilter · recipeFilter)다.
 import { agePolicyFilter } from './ageBand';
 import { CASK_FAMILY_LABEL, caskFamily, type CaskFamily } from './agedCombos';
-import { isCaskStrength, isWhiskyCategory, whiskyMinMonths, type BottleOptions } from './blending';
+import { isCaskStrength, isWhiskyCategory, previewBlend, whiskyMinMonths, type BottleOptions } from './blending';
 import { delegatePlan, knownReads } from './blendTable';
 import { regionOf } from './content/regions';
 import { autoRestockExcluded, newmakeRestock, productMonthlyPace, recipeFilter, RESTOCK_KIND } from './economics';
@@ -105,6 +105,11 @@ function fillYoungest(casks: Filled[], needLPA: number): { caskId: string; liter
 export function restockAutoPick(s: GameState, p: Product, cond: RestockPickCond): RestockPickResult {
   const held = { reserve: 0, policy: 0, lowQuality: 0, noRead: 0, family: 0 };
   const done = (components: { caskId: string; liters: number }[], method: RestockPickMethod, error?: string): RestockPickResult => {
+    // [P1 점검 · PM 2026-12-02] 병입 행동이 거절할 조합은 내놓지 않는다 — 고른 조합을 병입 미리보기(범주 · 피니시 · 도수 · 보충 검사)에 먼저 통과시킨다
+    if (components.length && !error) {
+      const pv = previewBlend(s, components.map((x) => ({ source: 'cask' as const, id: x.caskId, liters: x.liters })), restockBottleOptions(p));
+      if (!pv.ok) return { components: [], method, bottles: 0, held, error: `고른 통으로는 이 제품을 보충할 수 없다 — ${pv.errors[0] ?? '병입 검사 실패'}` };
+    }
     const lpa = components.reduce((t, x) => t + x.liters * (s.inventory.casks.find((c) => c.id === x.caskId)?.contents?.abv ?? 0), 0);
     const bottles = Math.floor(lpa / ((p.bottleMl / 1000) * p.abv) + 1e-6);
     return { components, method, bottles, held, ...(error ? { error } : {}) };
@@ -137,8 +142,17 @@ export function restockAutoPick(s: GameState, p: Product, cond: RestockPickCond)
   const needLPA = cond.bottles * (p.bottleMl / 1000) * p.abv;
 
   // 블렌디드 — 첫 병입의 레시피 비율(#399 C restockMix)을 지키고, 레시피마다 어린 통부터
+  // 한 레시피라도 통이 모자라면 모두 같은 몫으로 줄여 비율을 지킨다(자동 납품 `autoRestockPlan`과 같다) — 한쪽이 0이면 담지 않고 까닭을 말한다
+  //   (P1 점검: 몰트 통이 띠 정책 · 예비로 모두 걸러져 그레인 통만 담겼고, 병입이 「싱글 그레인이라 보충할 수 없다」로 거절했다)
   if (p.category === 'blended_whisky' && p.restockMix?.length) {
-    const out = p.restockMix.flatMap((m) => fillYoungest(allowed.filter((c) => c.contents.recipeId === m.recipeId), needLPA * m.share));
+    const groups = p.restockMix.map((m) => { const list = allowed.filter((c) => c.contents.recipeId === m.recipeId); return { m, list, avail: list.reduce((t, c) => t + lpaOf(c), 0) }; });
+    const f = Math.min(1, ...groups.map((g) => (g.m.share > 0 ? g.avail / (needLPA * g.m.share) : Infinity)));
+    const bottleLPA = (p.bottleMl / 1000) * p.abv;
+    if (!(f > 0) || f * needLPA < bottleLPA) {
+      const miss = groups.filter((g) => g.m.share > 0 && g.avail < bottleLPA * g.m.share) // 한 병 몫도 못 대는 레시피.map((g) => s.production.recipes.find((r) => r.id === g.m.recipeId)?.name ?? g.m.recipeId);
+      return done([], 'mix', `${miss.length ? `「${miss.join('」 · 「')}」 통이 없어` : '통이 모자라'} 블렌디드 비율(첫 병입)로 채울 수 없다`);
+    }
+    const out = groups.flatMap((g) => fillYoungest(g.list, needLPA * g.m.share * f));
     return done(out, 'mix', out.length ? undefined : '조건에 맞는 통이 없다');
   }
 
