@@ -170,6 +170,7 @@
 - 파트 확인 목록: [prod-stage-t.md](prod-stage-t.md)(T-PROD-1~11 · 실험 A·B) · [mkt-stage-t.md](mkt-stage-t.md)(T-MKT-1~12 · V-MKT-1~9) · [mgt-stage-t.md](mgt-stage-t.md)(M1~M5 · REQ-MGT-1~6) · STATUS "단계 T 확인 항목".
 - BAL이 먼저 정할 것: ① R 고정(§6) ② 보류 규칙(§5.3 — 오너 결정 뒤) ③ 두 봇의 순자산 정의 통일 확인(P-MGT-31) ④ 실험 손잡이 연결(`applyProdKnobs()`·`mgtKnobs`·`balance-sim.ts` MGT 2줄).
 - 단계 T 완료 기준(#277): F-MVP와 F-SBX를 **둘 다** 판정한다.
+- **순자산 정의가 둘이다** `[오너 결정 P-PM-8, 2026-12-02]`: 게임 순자산(`progress.ts` `netWorth` = 처분 예상액, 외부 지분을 빼지 않음)과 밸런스 도구 `balance-sim.ts` `netWorth`(× (1 − 투자자 지분) — 「내 몫」). F-MVP(캠페인)는 투자가 잠겨 있어 둘이 같다. F-SBX에서 투자를 받는 전략을 비교할 때는 어느 정의인지 표에 적는다
 
 ## 9. 열린 문제
 
