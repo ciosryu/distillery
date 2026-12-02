@@ -1025,6 +1025,22 @@ function whiskyCasks(s: GameState, p: Product, skip: { ceiling?: boolean; types?
 }
 
 /**
+ * [P1 점검 · PM 2026-12-02] 자동 납품이 연달아 못 채울 때의 처방 한 마디 — 제품 범주 · 채울 원액에 맞게(할 일 `restock-starved` 꼬리).
+ * 예전에는 모든 제품에 「띠 정책 · 통 범위를 바꾸거나 몰트 생산을 늘리세요」였다(소주 「김포 오크소주」의 실제 까닭은 오크 통에서 쉰 소주가 없음).
+ * 띠 정책 · 통 범위는 위스키 통에만 있으므로 위스키 갈래에만 말한다. 공개 값(범주 · 레시피 이름 · 용기 개월)만 읽는다
+ */
+export function autoRestockRemedy(s: GameState, p: Product): string {
+  if (newmakeRestock(p, s)) return '같은 레시피 몰트 · 그레인 생산을 늘리세요(탱크 원액으로 채운다)';
+  if (blendedRestock(p, s)) return '띠 정책 · 통 범위를 바꾸거나 몰트 · 그레인 생산을 늘리세요(첫 병입 비율의 레시피 모두)';
+  if (p.category === 'grain_whisky') return '띠 정책 · 통 범위를 바꾸거나 그레인 생산을 늘리세요';
+  if (isWhiskyCategory(p.category)) return '띠 정책 · 통 범위를 바꾸거나 몰트 생산을 늘리세요';
+  const vn = autoRestockVesselNeed(s, p);
+  if (vn?.vessel === 'oak') return `탱크 소주를 오크 통에 넣으세요 — 오크에서 ${vn.months}개월 이상 쉰 통이라야 쓴다`;
+  if (vn?.vessel === 'onggi') return `탱크 소주를 옹기에 넣으세요(통입 칸 자동 통입 「소주 → 옹기」) — 옹기에서 ${vn.months}개월 이상 쉰 통이라야 쓴다`;
+  return p.category === 'soju_distilled' ? '소주 생산 지시를 늘리세요' : '생산 지시를 늘리세요';
+}
+
+/**
  * [결정 #399] 위스키 자동 납품이 쓸 통이 없을 때 그 사유 — 띠 정책 · 상한 · 통 종류 가운데 무엇이 막았나(하나씩 풀어 다시 센다). 막은 것이 없으면(통이 정말 없다) null.
  * 결산 메모 · 판매 줄 경고가 같은 문구를 쓴다. 상태를 바꾸지 않는다
  */
