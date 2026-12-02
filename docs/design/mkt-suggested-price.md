@@ -29,8 +29,10 @@ PM 지시(2026-11-25, 결정 #410 묶음 T9)에 답하는 문서입니다. 9차 
 | 화면 「권장」 · 새 제품 첫 값 | 기준가 × 1.3 | `content/market.ts defaultPolicyPrice` |
 | 가격 계수 | (E/ref)^−ε × exp(−ε × (소비자가/E − 1)) (k = 1) | `market.ts priceResponse` |
 | 수요 | 시장 L × 도달률 × 매력 × 가격 계수 × … | `market.ts demandWithSplit` |
-| 자동 가격 후보 | 기준가 × {0.6 … 2} + 지금 값 | `economics.ts bestAutoPrice` |
+| 자동 가격 후보 | 기준가 × {0.6 … 2} + 지금 값 | `economics.ts bestAutoPrice` (정책 B는 「다 팔 값」 후보도 더한다 — 아래 줄) |
 | 정책 A · B · C 범위 | 기준가 × 0.6 ~ 2 | `pricePolicy.ts PRICE_POLICY` |
+| 정책 B 「다 팔 값」 후보 ([결정 #441] ③) | 6개월에 다 팔리는 값을 후보에 더한다. 플레이어가 상한을 정하지 않았고 그 후보가 뽑히면 ×2를 넘어 **×4까지** | `pricePolicy.ts profitPlan` · `decidePolicyPrice` |
+| 정책 D 「원액 소화」 범위 ([결정 #441] ①) | 기준가 × 0.6(또는 공헌 0 바닥 중 높은 쪽) ~ **4**. 기간 H 기본 12개월(6 · 12 · 24 · 36) | `pricePolicy.ts PRICE_POLICY.drainMin · drainMax · drainTarget` |
 | 피드 가성비 | 소비자가 / E(커뮤니티 품질) — 1.8 초과면 「창렬」 | `feed.ts feedSignals` · `feedSituation` |
 | 값 경고 | 기준가의 0.5배 미만 · 3배 초과 | `Sales.tsx PRICE_GUARD` |
 

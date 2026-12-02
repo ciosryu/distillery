@@ -166,6 +166,9 @@
 | REQ-MGT-4 | 판정 지표 하나로 | MGT | P-MGT-31 | mgt-stage-t.md | ② |
 | REQ-MGT-5 | Death Valley 생존 경로의 다양성 | MGT | P-MGT-33 | mgt-stage-t.md | ② |
 | REQ-MGT-6 | 규모 티어 난이도 원인 | MGT | P-MGT-34 | mgt-stage-t.md | ② |
+| REQ-MGT-7 | 보유 한계 손익 — 현물 기준과 병입 기준 한 표(G02-MGT-1) | MGT | #273·#117 | mgt-stage-t.md | ② |
+| REQ-MGT-8 | 회복 가능성 — 초반 실수를 바로잡을 기회(G05-MGT-1) | MGT | P-MGT-38 | mgt-stage-t.md | ② |
+| REQ-MGT-9 | 후반 자본 배분 — 8년 차 뒤 현금을 쓸 곳(G03-MGT-1) | MGT(+ARCH G03-ARCH-1) | #274 · P-MGT-39·40 | mgt-stage-t.md | ② |
 | REQ-ARCH-1 | 플래그십 예비 통 보호 | ARCH | #252·#260·#261 | 이 문서 §5 | ⑥ 부분 |
 | REQ-ARCH-2 | 정보 비대칭 계약 | ARCH | #167 외 · P-ARCH-41 | architecture.md §11 | ② |
 | REQ-ARCH-3 | 자동화 정책/실행 계층 | ARCH | #275 외 · P-ARCH-40·47 | architecture.md §10 | ② |
@@ -176,8 +179,8 @@
 | REQ-CORE-2 | 유상 출하 거래 기록(BottledLot·SaleEvent) | ARCH·MKT | #308 | core-integration.md §3·§4 | ④ |
 | REQ-CORE-3 | 배치 계보 보존(ComponentLedger) | ARCH·PROD | #166·#176·#243 변경 · CORE-19~21(근거 미확보 — 요약) · #308 | core-integration.md §3·§4 | ④ |
 | REQ-CORE-4 | 관측 경계(PlayerView) — 병입·판매 뒤도 참값 비공개 | ARCH | #167 변경 · P-ARCH-41 · CORE-18·82·101(요약) | core-integration.md §4 · architecture.md §11 | ④ #310 |
-| REQ-CORE-5 | 가치평가 3종·권리 원장 | MGT·ARCH | #146 변경 · CORE-77·80·101(요약) · #310 | core-integration.md §3·§4 | ④ |
-| REQ-CORE-6 | 난이도 6영역 × 3단계 · Easy/Normal/Hard/Custom | ARCH·MGT·MKT·PROD | **CORE-107·108(직접 문답)** · #313·#314 | core-integration.md §3·§4 | ④ |
+| REQ-CORE-5 | 가치평가 3종·권리 원장 | MGT·ARCH | #146 변경 · CORE-77·80·101(요약) · #310 | core-integration.md §3·§4 | ⑥ 부분 — F5b 머지(PR #534 · #537, `valuation.ts`). 권리는 최소형만(#326 — 전체 원장은 1.0) |
+| REQ-CORE-6 | 난이도 6영역 × 3단계 · Easy/Normal/Hard/Custom | ARCH·MGT·MKT·PROD | **CORE-107·108(직접 문답)** · #313·#314 | core-integration.md §3·§4 | ⑥ — F6a 코어 · F6b 파트 · F6c 화면 머지(core-integration §8 F6). Easy · Hard 손잡이 크기는 F7 측정 뒤 |
 | REQ-CORE-7 | 새 캠페인 범위 잠금 — 수출·상세 HR 1.0, 그레인·기본 블렌드·실험 제품 MVP | PM·MKT·MGT | #130·#135·#215·#232 변경 · CORE-87·88·99·102(요약) · #311 | core-integration.md §6 | ④ |
 | REQ-CORE-8 | 저장 규칙 버전·호환(v16, `rulesVersion`) | ARCH | #118·#285·#295 KEEP · #308 | core-integration.md §3 | ④ |
 
