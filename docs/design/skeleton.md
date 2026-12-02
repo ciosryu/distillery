@@ -39,7 +39,7 @@
 
 ## 2. 시스템 지도
 
-상태: ● 구현 · ◐ 일부 · ○ 설계만 · ✕ 설계도 없음
+상태: ● 구현 · ◐ 일부 · ○ 설계만 · ✕ 설계도 없음 — **코드 상태다.** MVP 캠페인(v16)에서 열리는지는 따로다: 시작 잠금 · 단계 해금은 `content/scenarios.ts`(`lockedV16` · `stagesV16`)를 본다(예: 연구 · 수출 · 상세 HR은 ●/◐이지만 캠페인 내내 잠김)
 
 | 시스템 | PRD | 상태 슬라이스 | 틱 단계 | 코드 | 상태 | 파트 |
 |---|---|---|---|---|---|---|
@@ -59,7 +59,7 @@
 | 재무 확장(이사회·헷징·보험) | §8.2, §8.4 | `finance.hedges`·`insurance`·`board?` (v13) | 1(재해 보험금 `settleClaims`, #171) · **7**: 보험료(#171) → 대출 → 선도계약 차액 정산(`settleForwards`, #179) → 담보 추가 상환 → **이사회는 7단계 끝**(`runBoard`, #180) | `insurance.ts`·`forwards.ts`·`board.ts`, 행동 `signForward`·`buyInsurance`·`cancelInsurance`, 화면 `Finance`(+ `Board`), 해임 = `GameEnding 'dismissed'`(S-9) | ● 보험·선도계약·이사회(#171·#179·#180, MVP에서 잠김) · ○ PRD §8.4 고급 상품(선물환·금리 스왑·신용보험·팩토링) | MGT |
 | HR(직군·에이징·하우스 스타일·마스터 블렌더) | §7, §16.6 | `hr` | 6·8 | `hr.ts`, `ops.ts`(일부) | ● | MGT |
 | 이벤트·예보·보정치 | §10 | `events`, `world.modifiers` | 1 | `events.ts`, `content/events.ts`, `modifiers.ts` | ● | MGT |
-| 연구·테크트리 | [tech-tree](tech-tree.md) | `research` | 8 (`runResearch`) | `research.ts`(게이트·시작 조건·진행), `content/tech.ts`(노드 스키마 + 4개), 행동 `startResearch`·`setResearch`·`cancelResearch` | ◐ (진행 규칙 구현 — 기간·연구비·담당자·일시정지·이탈. 노드 4개뿐, 게이트 꺼짐, 실적 보너스·본업 효율 −30%·실험실 슬롯·화면은 단계 P) | MGT |
+| 연구·테크트리 | [tech-tree](tech-tree.md) | `research` | 8 (`runResearch`) | `research.ts`(게이트·시작 조건·진행), `content/tech.ts`(노드 스키마 + 28개 — 효과가 다 들어간 것은 ENG-3 · BIZ-1b 둘, 나머지는 `pending` 표기), 행동 `startResearch`·`setResearch`·`cancelResearch` | ◐ (진행 규칙 구현 — 기간·연구비·담당자·일시정지·이탈. 노드 28개(효과는 대부분 `pending`), 게이트 켜짐(`TECH_GATING = true`, #174) · 캠페인에서는 `system:research` 잠금, 실적 보너스·본업 효율 −30%·실험실 슬롯·화면은 단계 P) | MGT |
 | 관광·비지터 센터 | §16.8 | `commerce.localBuzz` | 6 | `ops.ts`(일부) | ● | MKT |
 | 리포트·연 요약·데이터 수명 | §13 | `history` (월 보고서 `netWorth?`·연 요약 `netWorthEnd?`, #159) | 9 | `lifecycle.ts`, `step.ts` | ● | 코어 |
 | MVP 단일 화면 (증류소 탭) | [mvp.md](mvp.md) §5.1 | (읽기만) | — | `ui/MvpHome.tsx` — 현금·순자산 곡선, 생산 지시(`Orders`), 판매(`PriceDesk`), 커뮤니티 반응 요약(MKT `FeedCard compact` — 최근 글 3개, 오너 요청 2026-11-14), 아는 값만 보이는 숙성고(나무·옹기), 숙성고 공간·통입·빈 통 구매 | ● (#159. 생산 지시(PROD `Orders`)·판매(MKT `PriceDesk`)는 펼쳐서, 크래프팅 레버·설비(PROD `RecipeEditor`·`Equipment`)는 접어서 끼운다) | 코어 |

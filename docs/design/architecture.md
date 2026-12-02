@@ -365,7 +365,7 @@ interface GameState {
 
 | TypeScript (기준 구현) | C# (이식) | 검증 |
 |---|---|---|
-| `GameState` v15 (헤더 + 슬라이스) | `GameState` 클래스 + 슬라이스 클래스 1:1 | 같은 JSON 세이브를 양쪽이 읽고 쓴다 |
+| `GameState` v16 (헤더 + 슬라이스) | `GameState` 클래스 + 슬라이스 클래스 1:1 | 같은 JSON 세이브를 양쪽이 읽고 쓴다 |
 | `engine.ts` GameEngine(dispatch·advance·snapshot) | `IGameEngine` | 같은 명령 열 → 같은 스냅샷 |
 | `step.ts` 0~9단계 파이프라인 + `tick.ts` 컨텍스트 | 같은 단계 순서 | 단계별 중간 상태 비교 |
 | `rng.ts` mulberry32 + `rngFor(seed, month, stream)` | 같은 알고리즘·같은 스트림 이름 | 난수 열 일치 |
