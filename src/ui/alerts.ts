@@ -15,7 +15,7 @@ import { exportShortfalls } from '../sim/market';
 import { retailBreakRemaining, retailCancellationCost } from '../sim/deals';
 import { OVERHANG, overhangFactor, overhangMonths } from '../sim/retail';
 import { autoFillPreview, ONGGI_IDLE_NOTE_MONTHS, onggiAutoFillOn } from '../sim/autoFill';
-import { AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
+import { autoRestockRemedy, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
 import { reserveCaskIds } from '../sim/tags';
 import { tanninOutlook } from '../sim/warehouse'; // [결정 #411] 12년 탄닌 전망(PROD 계산 — 통 표와 같은 값)
 import { candidateHorizon, caskEligibility, isCampaignCandidate } from '../sim/ledger';
@@ -478,7 +478,7 @@ export function monthTodos(s: GameState): Todo[] {
     const { p, n } = starved[0]!;
     const why = autoRestockShortReason(s, p);
     const byPolicy = !!why && why.includes('띠는');
-    out.push({ id: 'restock-starved', level: 'warn', text: `「${p.name}」 자동 납품이 ${n}달째 못 채웠다${why ? ` — ${why}` : ''}. 띠 정책 · 통 범위를 바꾸거나 몰트 생산을 늘리세요${starved.length > 1 ? ` · 외 ${starved.length - 1}개 제품` : ''}`, action: byPolicy ? '숙성고 띠 정책' : '판매', target: byPolicy ? { anchor: 'mvp-warehouse' } : { tab: 'sales' } });
+    out.push({ id: 'restock-starved', level: 'warn', text: `「${p.name}」 자동 납품이 ${n}달째 못 채웠다${why ? ` — ${why}` : ''}. ${autoRestockRemedy(s, p)}${starved.length > 1 ? ` · 외 ${starved.length - 1}개 제품` : ''}`, action: byPolicy ? '숙성고 띠 정책' : '판매', target: byPolicy ? { anchor: 'mvp-warehouse' } : { tab: 'sales' } });
   }
   const starvedIds = new Set(starved.map((x) => x.p.id));
   // 자동 납품이 원액을 못 찾는 제품 (#243, 5차 판: 「안성 소주」가 탱크를 다 써 「옹기소주」가 못 채워졌는데 이유를 몰랐다)
