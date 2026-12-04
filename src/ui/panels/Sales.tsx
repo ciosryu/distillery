@@ -9,6 +9,7 @@ import { PRICE_MODE_LABEL, priceModeOf } from '../../sim/priceEngine';
 import { PRODUCT_NAME_MAX } from '../../sim/actions.prod';
 import { CATEGORY } from '../../sim/content/categories';
 import { AUTO_RESTOCK_LONG_FLOOR, autoRestockContest, autoRestockFloor, AUTO_RESTOCK_MONTHS, autoRestockShortReason, autoRestockSupported } from '../../sim/economics';
+import { agedLabelLossWarn, agedLabelWarnText } from '../agedLabelWarn';
 import { autoRestockQualityOptions, autoRestockRangeOptions, autoRestockSourceLine, autoRestockSourceOptions, autoRestockTitle, qualityKey, rangeKey, sourceKey } from '../autoRestockLine';
 import { whiskyMinMonths } from '../../sim/blending';
 import { AXIS } from '../../sim/content/axes';
@@ -17,7 +18,7 @@ import { caskShort } from './Bottling';
 import { categoryName, consumerPrice, regionOf, traditionalTaxFactor } from '../../sim/content/regions';
 import { agedWhiteLabel, finishLabel, hexOf, HEX_AXES, HEX_LABEL, topNotes, knownState, knownView, knownProductQuality, hidesProductQuality, type ProductCategory, type ProfileAxis, bottleMargin, calendar, coverage, demandFor, domesticDemands, DUTY_FREE, dutyFreeDemands, dutyFreeAgedAppeal, dutyFreeConsumerPrice, hasDutyFree, isWhiskyCategory, outboundLogistics, priceBreakdown, expectedPricePerL, priceOptions, productConsumerPrice, retailCapacityCases, suggestedPrice, type GameState, type Product, restockedDemand } from '../../sim';
 import { awarenessOf, brandMarketing, brandOf, rebrandCost, secondBrands } from '../../sim/brands';
-import { BRANDS, DEFAULT_POLICY_N, defaultPolicyPrice } from '../../sim/content/market';
+import { AGED_WHITE, BRANDS, DEFAULT_POLICY_N, defaultPolicyPrice } from '../../sim/content/market';
 import { isLocked } from '../../sim/scenario';
 import { retailCapacityOutlook } from '../../sim/market';
 import { OVERHANG, overhangFactor, overhangMonths } from '../../sim/retail';
@@ -239,6 +240,11 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
                 </select>
               </label>
             );
+          })()}
+          {/* [P-MKT-59 · 결정 #444 ⑤] 고른 채울 원액이 숙성 소주 표기(6개월↑)를 잃게 하면 미리 — 11차 「오크소주」 오크 1개월↑로 표기를 잃음 */}
+          {p.autoRestock && (() => {
+            const w = agedLabelLossWarn(ks, p, monthOfYear, p.autoRestockSource);
+            return w ? <div className="text-[11px] font-medium text-amber-800 dark:text-amber-300" title={`보충하면 제품의 숙성 개월은 남은 재고와 새 병 가운데 짧은 쪽이 된다(#221). 숙성 소주 표기는 같은 용기에서 ${AGED_WHITE.minMonths}개월 이상 쉬어야 붙고, 표기는 매력도 · 기대 가격을 함께 올린다. 자동 납품은 고른 개월 이상 통 중 어린 통부터 쓰므로 더 묵은 통만 있으면 덜 내려간다. 수요는 지금 값 · 진열 그대로 표기만 바꾼 이번 달 어림(아는 품질). 표기를 지키려면 채울 원액을 ${AGED_WHITE.minMonths}개월↑로 고른다`}>{agedLabelWarnText(w)}</div> : null;
           })()}
           {/* 자동 납품이 무엇으로 채우는지 (#369 옹기 · 오크에서 쉰 소주 · #370 뉴본 탱크) — 켰을 때만 */}
           {p.autoRestock && !isWhiskyCategory(p.category) && autoRestockSupported(p, s) && <AutoRestockSourceLine s={s} ks={ks} p={p} />}
