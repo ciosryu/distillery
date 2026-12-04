@@ -460,6 +460,30 @@ export function restockFinishOff(old: Pick<Product, 'finish' | 'finishMonths' | 
   return after < FINISH_EFFECT_MIN_MONTHS ? { before: old.finishMonths!, after, min: FINISH_EFFECT_MIN_MONTHS } : null;
 }
 
+/** [P-MKT-59 · 결정 #444 ⑤ PROD 몫] 제품 숙성 표기 한 줄 — 위스키 「n년」(연수 표기 없음이면 null) · 숙성 소주 「오크 1년 숙성」(6개월 미만이면 null) */
+export function productAgeLabel(p: Pick<Product, 'category' | 'ageYears' | 'oakMonths' | 'restMonths'>): string | null {
+  if (isWhiskyCategory(p.category)) return p.ageYears ? `${p.ageYears}년` : null;
+  return agedWhiteLabel(p.category, p.oakMonths, p.restMonths);
+}
+
+/**
+ * [P-MKT-59 · 결정 #444 ⑤ PROD 몫] 보충하면 숙성 표기가 바뀌는가 — `restockedProduct`와 같은 짧은 쪽 규칙(재고가 남아 있으면 min, 0이면 새 배치 그대로).
+ * 바뀌지 않으면 null. `lost` = 표기가 아예 없어진다(숙성 소주 6개월 미만 · 위스키 연수 표기 없음) — 화면은 이때 강조, 단계만 내려가면 회색(MKT #1366과 같은 문턱)
+ */
+export function restockLabelChange(
+  old: Pick<Product, 'category' | 'ageYears' | 'oakMonths' | 'restMonths' | 'stockBottles'>,
+  batch: { ageYears: number | null | undefined; oakMonths: number | undefined; restMonths: number | undefined },
+): { before: string; after: string | null; lost: boolean } | null {
+  const before = productAgeLabel(old);
+  if (!before) return null;
+  const fresh = old.stockBottles <= 0;
+  const ageYears = fresh ? batch.ageYears ?? undefined : old.ageYears == null || batch.ageYears == null ? (old.ageYears ?? batch.ageYears ?? undefined) : Math.min(old.ageYears, batch.ageYears);
+  const oakMonths = fresh ? batch.oakMonths : Math.min(old.oakMonths ?? batch.oakMonths ?? 0, batch.oakMonths ?? old.oakMonths ?? 0);
+  const restMonths = fresh ? batch.restMonths : Math.min(old.restMonths ?? 0, batch.restMonths ?? 0);
+  const after = productAgeLabel({ category: old.category, ageYears: ageYears ?? null, oakMonths, restMonths });
+  return after === before ? null : { before, after, lost: after == null };
+}
+
 /**
  * [결정 #362 · PROD 새 제품 안내] 새 제품으로 병입할 때 피니시 표기는 붙지만 피니시 통에 머문 개월이 문턱(`FINISH_EFFECT_MIN_MONTHS`) 미만이라 표기 효과가 없는가.
  * v16 판만(옛 판은 `finishMonths`를 남기지 않아 효과가 늘 중립 — 알릴 것이 없다). 피니시가 없으면 null
