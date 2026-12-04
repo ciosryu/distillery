@@ -1,6 +1,8 @@
 import { campaignWon, isFlagshipCandidate } from './ledger';
 import { vesselMaterial } from './maturation';
 import { PROD_TUNING } from './prodTuning';
+import { rulesVersionOf } from './rules';
+import { tanninOutlook } from './warehouse'; // [P-ARCH-96] 함수 안에서만 부른다(warehouse → tags 순환은 모듈 초기화에 닿지 않는다)
 import type { Cask, GameState, MonthReport, SpiritKind, TagColor, TagDef, TagEffect } from './types';
 
 // 캐스크 태그 (코어 ARCH — #249 QoL ①, 설계 qol.md §4) + 플래그십 예비 통 (#260, #252의 숨은 보호를 보이는 태그로).
@@ -36,6 +38,12 @@ export function tagDef(s: GameState, id: string): TagDef | undefined {
  * 후보 조건·순서는 #252 `economics.ts flagshipReserve`와 같다(원액 있음·고객 소유 아님·오염 확인 아님·나무 통·isFlagshipCandidate, 오크 긴 순 → id 순) —
  * 플레이어가 손대지 않으면 두 집합이 같다. 비거나 오염되면 다음 후보로 저절로 옮겨 간다(매번 다시 계산).
  * 매번 다시 계산하므로 상태에 저장하지 않는다 — 틱 순서·출력에 영향이 없다
+ *
+ * [제안 P-ARCH-96 · 결정 #444 ③] 새 캠페인(v16)의 자동 자리는 **12년 탄닌 감점이 `RESERVE_PENALTY_OK` 미만인 통 먼저(오크 긴 순) → 나머지(오크 긴 순)**으로 고른다.
+ * 감점을 그대로 정렬하면 감점 0인 어린 통(28 ~ 30개월)이 12년에 가까운 리필 통(66개월 · 감점 1)을 밀어낸다 — 그래서 두 갈래(작다 · 크다)로만 나눈다.
+ * 11차 판 72개월: 오크 긴 순이 첫 채움 4통(12년 어림 75 · 감점 약 15)을 지키고, S 품질(80)을 넘는 리필 14통(88 · 감점 1 ~ 4)은 보호 밖이었다(docs/playtest/11/arch.md ④).
+ * 갈래 키는 PROD `tanninOutlook().penalty`(활성도 · 목재 · 칸 평년 기후 — 공개 값, 루프 하나) — 어림 품질(`caskOutlookQuality`)은 달마다 새 상태에서 다시 셈해 비싸다(PROD 10차 측정).
+ * 활성도를 모르는 통(스팟)은 감점을 모르니 뒤로. 옛 판(legacy-v15)은 오크 긴 순 그대로(X0L 바이트 동일)
  */
 export function reserveCaskIds(s: GameState): Set<string> {
   if (!s.scenario || campaignWon(s)) return new Set();
@@ -47,9 +55,29 @@ export function reserveCaskIds(s: GameState): Set<string> {
   const manualIds = new Set(manual.map((c) => c.id));
   const auto = s.inventory.casks.filter((c) => !!c.contents && !c.owner && !c.contaminationKnown && vesselMaterial(c) === 'wood' && isFlagshipCandidate(s, c, 'reserve') // 예비 보호는 'reserve' 지평(F4)
       && !manualIds.has(c.id) && !optOut.has(c.contents.id))
-    .sort((a, b) => b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id))
-    .slice(0, room);
-  return new Set([...manualIds, ...auto.map((c) => c.id)]);
+    .sort(byOak);
+  return new Set([...manualIds, ...pickReserve(s, auto, room).map((c) => c.id)]);
+}
+
+const byOak = (a: Cask, b: Cask) => b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id);
+
+/** [P-ARCH-96] 이 감점 미만이면 「12년에 나무 맛 손실이 작은 통」으로 먼저 지킨다 — 할 일 「12년 후보 감점」(alerts `RESERVE_TANNIN_WARN` 10 이상이면 알림, #411)과 같은 문턱 `[튜닝]` */
+export const RESERVE_PENALTY_OK = 10;
+
+/**
+ * 자동 예비 고르기 — `sorted`는 오크 긴 순(→ id 순). 옛 판: 앞에서 `room`개. v16(P-ARCH-96): 감점 < RESERVE_PENALTY_OK인 통을 오크 긴 순으로 먼저 채우고,
+ * 모자라면 나머지(감점이 크거나 모르는 통)를 오크 긴 순으로. 감점은 앞에서부터 필요한 만큼만 셈한다(`tanninOutlook`은 통마다 144개월 루프 — 99통 다 세면 한 번에 약 4ms)
+ */
+function pickReserve(s: GameState, sorted: Cask[], room: number): Cask[] {
+  if (room <= 0) return [];
+  if (rulesVersionOf(s) === 'legacy-v15') return sorted.slice(0, room);
+  const good: Cask[] = [];
+  const rest: Cask[] = [];
+  for (const c of sorted) {
+    if (good.length >= room) break;
+    ((tanninOutlook(s, c)?.penalty ?? Infinity) < RESERVE_PENALTY_OK ? good : rest).push(c);
+  }
+  return [...good, ...rest, ...sorted.slice(good.length + rest.length)].slice(0, room);
 }
 
 /** 통의 태그 id — 원액의 태그 + (예비 통이면) 플래그십 예비. 정의가 지워진 태그는 뺀다 */

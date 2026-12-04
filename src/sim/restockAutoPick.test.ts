@@ -52,7 +52,8 @@ describe('[결정 #437 ①] 자동으로 골라 담기', () => {
     const r = restockAutoPick(s, prod(s, '김포 싱글몰트 5년'), keep(s, prod(s, '김포 싱글몰트 5년')));
     expect(r.components).toEqual([]);
     expect(r.error).toBeTruthy();
-    expect(r.held.reserve).toBeGreaterThan(0);
+    // [P-ARCH-96 · 결정 #444 ③] 10차 70개월의 5년 통은 첫 채움(12년 탄닌 감점 큼)이라 이제 자동 예비가 아니다 — 예비는 감점 작은 리필 통으로 갔다. 이 통들은 띠 정책이 지킨다
+    expect(r.held.reserve).toBe(0);
     expect(r.held.policy).toBeGreaterThan(0);
   });
   it('(A) 통 계열 — 고른 계열 통만 · 품질 하한 — 아는 품질이 하한 이상인 통만 · 숙성 범위', () => {
