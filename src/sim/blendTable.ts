@@ -6,6 +6,7 @@ import { rngFor, type Rng } from './rng';
 import type { AutoSampleGroup, AxisId, BlendCommission, Cask, GameState, Hex, HexAxis, MonthReport, ProductCategory, SampleRecord, SpiritKind, Staff, TrendShift } from './types';
 import { CATEGORY } from './content/categories';
 import { regionOf } from './content/regions';
+import { midGoalsForRules, SCENARIOS } from './content/scenarios';
 import type { BlendComponent, BottleOptions } from './blending';
 import { nid, staffOf } from './util';
 import { rulesVersionOf, sampleNoiseId } from './rules'; // [결정 #351] v16 캠페인은 채움마다 읽기 잡음을 새로
@@ -366,7 +367,7 @@ export const COMMISSION = {
 };
 
 /** 내 숙성 캐스크(2년↑) 2~3개를 섞은 육각형 근처를 의뢰한다 — 대체로 도달 가능하지만 정밀하게 맞춰야 한다 */
-export function makeCommission(s: GameState, rng: Rng): BlendCommission | null {
+export function makeCommission(s: GameState, rng: Rng, id?: string): BlendCommission | null {
   const pool = s.inventory.casks.filter((c) => c.contents && !c.owner && c.contents.oakMonths >= 24 && (c.contents.kind === 'malt' || c.contents.kind === 'grain'));
   if (pool.length < 3) return null;
   const picks = Array.from({ length: rng.int(2, 3) }, () => rng.pick(pool));
@@ -375,7 +376,7 @@ export function makeCommission(s: GameState, rng: Rng): BlendCommission | null {
   const focus = rng.pick(HEX_AXES);
   const client = rng.pick(COMMISSION_CLIENTS);
   return {
-    id: nid(s, 'Q'), client, label: `${client} — ${HEX_LABEL[focus]} 중심 블렌드`, hex, tolerance: COMMISSION.tolerance,
+    id: id ?? nid(s, 'Q'), client, label: `${client} — ${HEX_LABEL[focus]} 중심 블렌드`, hex, tolerance: COMMISSION.tolerance,
     weights: { [focus]: 3 }, expiresMonth: s.month + COMMISSION.months, reward: { ...COMMISSION.reward },
   };
 }
@@ -386,11 +387,34 @@ export function makeCommission(s: GameState, rng: Rng): BlendCommission | null {
  */
 export function refreshCommissions(s: GameState, rng: Rng, report: MonthReport): void {
   const open = s.commerce.commissions.filter((c) => !c.fulfilledBy && c.expiresMonth > s.month).length;
-  if (open >= COMMISSION.maxOpen || !rng.chance(COMMISSION.chance)) return;
-  const c = makeCommission(s, rng);
+  if (open >= COMMISSION.maxOpen) return;
+  // 확률 판정은 예전 그대로 먼저 한다 — 'commissions' 스트림이 바뀌지 않게(바닥 의뢰는 따로 'commissions:floor')
+  const c = rng.chance(COMMISSION.chance) ? makeCommission(s, rng) : open === 0 && commissionFloorDue(s) ? makeCommission(s, rngFor(s.seed, s.month, 'commissions:floor'), `QF${s.month}`) : null;
   if (!c) return;
   s.commerce.commissions.push(c);
-  report.notes.push(`블렌딩 의뢰 — ${c.label} · ${c.expiresMonth - s.month}개월 안에 블렌딩 테이블에서 병입`);
+  report.notes.push(`${COMMISSION_NOTE}${c.label} · ${c.expiresMonth - s.month}개월 안에 블렌딩 테이블에서 병입`);
+}
+
+/** 새 의뢰 메모의 머리 — 바닥 의뢰가 「지금까지 받은 의뢰」를 결산 기록(최근 120개월)에서 셀 때 같은 문자열을 쓴다 */
+export const COMMISSION_NOTE = '블렌딩 의뢰 — ';
+
+/** [결정 #444 ④ · P-ARCH-97] 바닥 의뢰 — 중반 목표 「블렌딩 의뢰 1건」 기한 몇 달 전부터 받은 의뢰가 없으면 확률 없이 하나 온다.
+ * id는 공용 nextId를 쓰지 않는 `QF<달>`(창 안에 하나뿐) — nextId가 밀리면 id 키 난수(통 · 로트)가 모두 바뀌어 의뢰와 무관한 판 결과까지 흔들린다 */
+export const COMMISSION_FLOOR = { leadMonths: 12 };
+
+/**
+ * 바닥 의뢰를 낼 달인가 — 이 판의 중반 목표에 commission_done이 있고, 아직 결과(달성 · 놓침)가 없고,
+ * 기한 − 12개월(108 → 96)부터 기한 − 의뢰 기간(6개월) 전까지(96 ~ 101)이고, **지금까지 받은 의뢰가 한 번도 없을 때**.
+ * 「받은 적」은 결산 기록 메모(COMMISSION_NOTE)로 센다 — 기록은 최근 120개월이 남고 의뢰는 60개월(y5_market)부터라 창(≤ 101)에서 모두 보인다.
+ * 상태 필드를 더하지 않는다(v16 그대로). 열린 의뢰가 있으면 부르지 않는다(open 0일 때만)
+ * 창 조건만 쓰면(받은 적 무시) 2,000시드 셈에서 91% 판에 의뢰가 하나 더 온다 — 「운에 닫히는 5% 판 구제」가 아니라 의뢰 수를 늘리는 규칙이 된다
+ */
+export function commissionFloorDue(s: GameState): boolean {
+  const def = s.scenario ? SCENARIOS[s.scenario.id] : undefined;
+  const goal = def && midGoalsForRules(def, rulesVersionOf(s)).find((g) => g.id === 'commission_done');
+  if (!goal || (s.progress.midGoals ?? []).some((g) => g.id === goal.id)) return false;
+  if (s.month < goal.byMonth - COMMISSION_FLOOR.leadMonths || s.month >= goal.byMonth - COMMISSION.months) return false;
+  return !s.history.reports.some((r) => r.notes.some((n) => n.startsWith(COMMISSION_NOTE)));
 }
 
 /** 0 준비 단계: 끝난 트렌드 이동 정리, 마감 지난 의뢰 정리 */
