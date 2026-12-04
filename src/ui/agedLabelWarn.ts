@@ -3,6 +3,7 @@
 // 남은 재고와 새 병 가운데 짧은 쪽)으로 「오크 숙성」 표기를 잃었다. 셈으로 표기만 잃어도 수요 ×0.79였다(docs/playtest/11/mkt.md §3). 알린 화면이 없었다.
 // 6개월 문턱(`AGED_WHITE.minMonths`)을 넘을 때만 알린다 — 1년 → 6개월처럼 단계만 내려가면 −4% 안팎이라 잡음이 된다. **읽기만** · 아는 품질(ks)로 센다(I2)
 import { domesticDemands, restockLabelChange, type GameState, type Product } from '../sim';
+import { restockedAgeFields } from '../sim/blending';
 import { AGED_WHITE } from '../sim/content/market';
 
 export interface AgedLabelWarn {
@@ -20,13 +21,6 @@ export interface AgedLabelWarn {
 /** 보충할 새 배치의 표기 필드 — PROD `restockLabelChange`의 두 번째 인자와 같다(병입 미리 보기 · 채울 원액) */
 export type LabelBatch = Parameters<typeof restockLabelChange>[1];
 
-/** 보충 뒤 제품 표기 필드 — `restockLabelChange` · `restockedProduct`와 같은 짧은 쪽 규칙(재고가 남아 있으면 min, 0이면 새 배치 그대로) */
-function afterFields(old: Product, b: LabelBatch): Pick<Product, 'ageYears' | 'oakMonths' | 'restMonths'> {
-  if (old.stockBottles <= 0) return { ageYears: b.ageYears ?? null, oakMonths: b.oakMonths, restMonths: b.restMonths };
-  const ageYears = old.ageYears == null || b.ageYears == null ? (old.ageYears ?? b.ageYears ?? null) : Math.min(old.ageYears, b.ageYears);
-  return { ageYears, oakMonths: Math.min(old.oakMonths ?? b.oakMonths ?? 0, b.oakMonths ?? old.oakMonths ?? 0), restMonths: Math.min(old.restMonths ?? 0, b.restMonths ?? 0) };
-}
-
 /**
  * [P-MKT-59 뒷정리] 보충하면 숙성 표기가 바뀌는가 + 이번 달 국내 수요 전 · 후(같은 값 · 같은 진열, 표기 필드만 바꾼 아는 품질 어림). 표기가 그대로면 null.
  * 표기 판정은 PROD `restockLabelChange` 그대로 — 판매 화면 「채울 원액」 경고와 병입 화면 보충 줄이 같은 판정 · 같은 수요 %를 말하게. ks = knownState(s), p는 참 상태 제품
@@ -35,7 +29,7 @@ export function labelDemandShift(ks: GameState, p: Product, monthOfYear: number,
   const change = restockLabelChange(p, batch);
   if (!change) return null;
   if (!ks.commerce.products.some((x) => x.id === p.id)) return null;
-  const fields = afterFields(p, batch);
+  const fields = restockedAgeFields(p, batch); // 짧은 쪽 규칙 한 곳(PROD #1380 — 실제 병입 restockedProduct와 같은 셈)
   const after: GameState = { ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map((x) => (x.id === p.id ? { ...x, ...fields } : x)) } };
   const demandNow = domesticDemands(ks, monthOfYear).get(p.id)?.demandBottles ?? 0;
   const demandAfter = domesticDemands(after, monthOfYear).get(p.id)?.demandBottles ?? 0;
