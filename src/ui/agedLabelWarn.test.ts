@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parsePlayFile } from '../store/playlog';
 import { agedWhiteLabel, calendar, knownState, type GameState, type Product } from '../sim';
-import { agedLabelLossWarn, agedLabelWarnText } from './agedLabelWarn';
+import { restockLabelChange } from '../sim/blending';
+import { agedLabelLossWarn, agedLabelWarnText, labelDemandShift } from './agedLabelWarn';
 
 const load = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/11/distillery-mvp-standard-y7m1-202612040614.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
 const withProduct = (s: GameState, name: string, patch: Partial<Product>): GameState =>
@@ -44,5 +45,20 @@ describe('[P-MKT-59] 숙성 소주 표기를 잃을 채울 원액', () => {
     const before = structuredClone(s);
     warnFor(s, '김포 오크소주');
     expect(s).toEqual(before);
+  });
+
+  it('[뒷정리] labelDemandShift — 판정은 PROD restockLabelChange 그대로 · 단계만 내려가도 수요 전후를 준다(병입 보충 줄용) · 재고 0이면 새 배치 그대로', () => {
+    const s = withProduct(load(), '김포 오크소주', { oakMonths: 24, restMonths: 0 });
+    const ks = knownState(s); const moy = calendar(s).monthOfYear;
+    const p = s.commerce.products.find((x) => x.name === '김포 오크소주')!;
+    const step = labelDemandShift(ks, p, moy, { ageYears: null, oakMonths: 12, restMonths: 0 })!;
+    expect(step.change).toEqual(restockLabelChange(p, { ageYears: null, oakMonths: 12, restMonths: 0 }));
+    expect(step.change).toEqual({ before: '오크 2년 숙성', after: '오크 1년 숙성', lost: false });
+    expect(step.demandAfter).toBeLessThan(step.demandNow);
+    expect(warnFor(s, '김포 오크소주', { vessel: 'oak', months: 12 })).toBeNull(); // 단계만 — 채울 원액 경고는 띄우지 않는다
+    expect(labelDemandShift(ks, p, moy, { ageYears: null, oakMonths: 24, restMonths: 0 })).toBeNull();
+    const empty = withProduct(s, '김포 오크소주', { stockBottles: 0 });
+    const e = empty.commerce.products.find((x) => x.name === '김포 오크소주')!;
+    expect(labelDemandShift(knownState(empty), e, moy, { ageYears: null, oakMonths: 36, restMonths: 0 })!.change.after).toBe('오크 3년 숙성');
   });
 });
