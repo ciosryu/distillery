@@ -53,7 +53,7 @@ describe('[P-MKT-59] 숙성 소주 표기를 잃을 채울 원액', () => {
     const p = s.commerce.products.find((x) => x.name === '김포 오크소주')!;
     const step = labelDemandShift(ks, p, moy, { ageYears: null, oakMonths: 12, restMonths: 0 })!;
     expect(step.change).toEqual(restockLabelChange(p, { ageYears: null, oakMonths: 12, restMonths: 0 }));
-    expect(step.change).toEqual({ before: '오크 2년 숙성', after: '오크 1년 숙성', lost: false });
+    expect(step.change).toMatchObject({ before: '오크 2년 숙성', after: '오크 1년 숙성', lost: false }); // PROD #1377이 fields를 더해도 그대로
     expect(step.demandAfter).toBeLessThan(step.demandNow);
     expect(warnFor(s, '김포 오크소주', { vessel: 'oak', months: 12 })).toBeNull(); // 단계만 — 채울 원액 경고는 띄우지 않는다
     expect(labelDemandShift(ks, p, moy, { ageYears: null, oakMonths: 24, restMonths: 0 })).toBeNull();
