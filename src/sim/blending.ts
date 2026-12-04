@@ -466,22 +466,36 @@ export function productAgeLabel(p: Pick<Product, 'category' | 'ageYears' | 'oakM
   return agedWhiteLabel(p.category, p.oakMonths, p.restMonths);
 }
 
+/** 보충 배치의 숙성 필드 — `restockLabelChange`의 둘째 인자 · `restockedAgeFields`가 받는 꼴(병입 미리보기면 ageYears · minOakMonths · minRestMonths) */
+export type RestockBatchAge = { ageYears?: number | null; oakMonths?: number; restMonths?: number };
+
 /**
- * [P-MKT-59 · 결정 #444 ⑤ PROD 몫] 보충하면 숙성 표기가 바뀌는가 — `restockedProduct`와 같은 짧은 쪽 규칙(재고가 남아 있으면 min, 0이면 새 배치 그대로).
- * 바뀌지 않으면 null. `lost` = 표기가 아예 없어진다(숙성 소주 6개월 미만 · 위스키 연수 표기 없음) — 화면은 이때 강조, 단계만 내려가면 회색(MKT #1366과 같은 문턱)
+ * 보충 뒤 매대 제품의 숙성 필드 — 짧은 쪽 규칙의 **한 곳**(#221 · 2026-11-08). 남은 재고가 있으면 min, 0이면 새 배치 그대로.
+ * `restockedProduct`(실제 병입) · `restockLabelChange`(화면 · 메모) · MKT `labelDemandShift`(#1375)가 같이 읽는다
+ */
+export function restockedAgeFields(old: Pick<Product, 'ageYears' | 'oakMonths' | 'restMonths' | 'stockBottles'>, batch: RestockBatchAge): { ageYears: number | null; oakMonths: number | undefined; restMonths: number | undefined } {
+  const fresh = Math.max(0, old.stockBottles) === 0;
+  const ageYears = fresh ? batch.ageYears ?? null : old.ageYears == null || batch.ageYears == null ? (old.ageYears ?? batch.ageYears ?? null) : Math.min(old.ageYears, batch.ageYears);
+  const oakMonths = fresh ? batch.oakMonths : Math.min(old.oakMonths ?? batch.oakMonths ?? 0, batch.oakMonths ?? old.oakMonths ?? 0);
+  // 옹기 개월도 매대에 섞이는 병 중 가장 짧은 값 (#221) — 없으면 0(옛 제품·탱크 원액)
+  const restMonths = fresh ? batch.restMonths : Math.min(old.restMonths ?? 0, batch.restMonths ?? 0);
+  return { ageYears, oakMonths, restMonths };
+}
+
+/**
+ * [P-MKT-59 · 결정 #444 ⑤ PROD 몫] 보충하면 숙성 표기가 바뀌는가 — `restockedAgeFields`(짧은 쪽 규칙)로 센다.
+ * 바뀌지 않으면 null. `lost` = 표기가 아예 없어진다(숙성 소주 6개월 미만 · 위스키 연수 표기 없음) — 화면은 이때 강조, 단계만 내려가면 회색(MKT #1366과 같은 문턱).
+ * `fields` = 보충 뒤 숙성 필드(MKT 수요 셈이 그대로 쓴다)
  */
 export function restockLabelChange(
   old: Pick<Product, 'category' | 'ageYears' | 'oakMonths' | 'restMonths' | 'stockBottles'>,
-  batch: { ageYears: number | null | undefined; oakMonths: number | undefined; restMonths: number | undefined },
-): { before: string; after: string | null; lost: boolean } | null {
+  batch: RestockBatchAge,
+): { before: string; after: string | null; lost: boolean; fields: ReturnType<typeof restockedAgeFields> } | null {
   const before = productAgeLabel(old);
   if (!before) return null;
-  const fresh = old.stockBottles <= 0;
-  const ageYears = fresh ? batch.ageYears ?? undefined : old.ageYears == null || batch.ageYears == null ? (old.ageYears ?? batch.ageYears ?? undefined) : Math.min(old.ageYears, batch.ageYears);
-  const oakMonths = fresh ? batch.oakMonths : Math.min(old.oakMonths ?? batch.oakMonths ?? 0, batch.oakMonths ?? old.oakMonths ?? 0);
-  const restMonths = fresh ? batch.restMonths : Math.min(old.restMonths ?? 0, batch.restMonths ?? 0);
-  const after = productAgeLabel({ category: old.category, ageYears: ageYears ?? null, oakMonths, restMonths });
-  return after === before ? null : { before, after, lost: after == null };
+  const fields = restockedAgeFields(old, batch);
+  const after = productAgeLabel({ category: old.category, ...fields });
+  return after === before ? null : { before, after, lost: after == null, fields };
 }
 
 /**
@@ -503,13 +517,12 @@ export function restockedProduct(old: Product, batch: Product): Product {
   // 숙성 표기·표기 조건은 매대에 실제로 섞이는 병 기준 — 남은 재고가 없으면 새 배치 그대로 (2026-11-08 수정: 재고 0에서 보충해도
   // 옛 배치의 어린 표기가 남아, 한 제품을 계속 보충하면 위스키가 영원히 "1년"으로 팔렸다 — 사람형 봇 8/8 파산)
   const fresh = a === 0;
-  const minAge = fresh ? batch.ageYears : old.ageYears == null || batch.ageYears == null ? (old.ageYears ?? batch.ageYears) : Math.min(old.ageYears, batch.ageYears);
+  const age = restockedAgeFields(old, batch); // 짧은 쪽 규칙 한 곳 — 화면 · 메모(restockLabelChange)와 같은 셈
   const merged: Product = {
     ...old,
-    ageYears: minAge,
-    oakMonths: fresh ? batch.oakMonths : Math.min(old.oakMonths ?? batch.oakMonths ?? 0, batch.oakMonths ?? old.oakMonths ?? 0),
-    // 옹기 개월도 매대에 섞이는 병 중 가장 짧은 값 (#221) — 없으면 0(옛 제품·탱크 원액)
-    restMonths: fresh ? batch.restMonths : Math.min(old.restMonths ?? 0, batch.restMonths ?? 0),
+    ageYears: age.ageYears,
+    oakMonths: age.oakMonths,
+    restMonths: age.restMonths,
     flavor,
     hex: hexOf(flavor),
     quality: Math.round(avg(old.quality, batch.quality) * 10) / 10,
