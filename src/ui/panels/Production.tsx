@@ -8,6 +8,7 @@ import type { PresetRecipe } from '../../sim/content/presets';
 import { CUTBACK_HINT, productionCutback, productionValue, rampOutlook, RAMP_HOLD_MONTHS, recipeEconomics, whiskyExportPace, STANDARD_BOTTLE, tankFillNeed, whiskyAnnualPace, whiskySupplyForecast } from '../../sim/economics';
 import { monthlyFixedCost } from '../../sim/loans';
 import { isLocked } from '../../sim/scenario';
+import { facilityRiskLine } from '../../sim/events'; // [결정 #444] ⑤ P-MGT-74 방재 설비 카드 — 이 입지에서 막는 재해 · 확률 · 한 번 피해(MGT)
 import { orderPlan, whiskySkipCheck } from '../../sim/production';
 import { useGame } from '../../store/game';
 import { OPEN_FOLD_EVENT } from '../AlertsView';
@@ -735,7 +736,7 @@ export function Equipment() {
               <tr key={d.id} className={done ? 'text-stone-400' : undefined}>
                 <Td><span className={done ? 'line-through' : undefined}>{d.nameKo}</span>{owned.length > 0 && !done && <span className="text-xs text-stone-500"> · 보유 {owned.length}</span>}{fresh.has(d.id) && <> <Badge tone="warn">새로 열림 · {Math.max(0, s.month - fresh.get(d.id)!) ? `${s.month - fresh.get(d.id)!}개월 전` : '이번 달'}</Badge></>}</Td>
                 <Td className="text-xs text-stone-500">
-                  {d.kind === 'still' ? `월 ${d.runsPerMonth}회 · 환류 ${d.reflux}${d.vacuum ? ' · 감압' : ''}${d.ginBasket ? ' · 진 바스켓' : ''}` : d.kind === 'fermenter' ? `${d.capacityL.toLocaleString()}L` : d.kind === 'warehouse' ? `+${d.casks} 캐스크 · ${d.warehouseType === 'dunnage' ? '더니지' : '랙'} ${d.tiers}단` : d.kind === 'facility' ? `${d.note}${reqText(d.requires)}` : `${d.note ?? `방문객 월 ${d.visitorsPerMonth}명 · 1인 ${won(d.spendPerVisitor)}`}${reqText(d.requires)}`}
+                  {d.kind === 'still' ? `월 ${d.runsPerMonth}회 · 환류 ${d.reflux}${d.vacuum ? ' · 감압' : ''}${d.ginBasket ? ' · 진 바스켓' : ''}` : d.kind === 'fermenter' ? `${d.capacityL.toLocaleString()}L` : d.kind === 'warehouse' ? `+${d.casks} 캐스크 · ${d.warehouseType === 'dunnage' ? '더니지' : '랙'} ${d.tiers}단` : d.kind === 'facility' ? <>{d.note}{reqText(d.requires)}{facilityRiskLine(s, d.id) && <div className="mt-0.5 text-stone-600">{facilityRiskLine(s, d.id)}</div>}</> : `${d.note ?? `방문객 월 ${d.visitorsPerMonth}명 · 1인 ${won(d.spendPerVisitor)}`}${reqText(d.requires)}`}
                 </Td>
                 <Td right>{won(equipmentCost(s, d))}{equipmentCost(s, d) !== d.cost && <div className="text-xs text-stone-500">입지 반영 (기준 {won(d.cost)})</div>}</Td>
                 <Td right>{d.leadMonths}개월</Td>
