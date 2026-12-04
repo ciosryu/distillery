@@ -1162,7 +1162,13 @@ export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar
     const byRecipe = p.restockMix!.map((m) => ({ m, list: src.filter((x) => x.lot.recipeId === m.recipeId), avail: src.filter((x) => x.lot.recipeId === m.recipeId).reduce((t, x) => t + x.lot.volumeL * x.lot.abv, 0) }));
     const f = Math.min(1, ...byRecipe.map((r) => (r.m.share > 0 ? r.avail / (lpaNeed * r.m.share) : Infinity)));
     if (!(f > 0) || f * lpaNeed < (p.bottleMl / 1000) * p.abv) return null;
-    for (const r of byRecipe) take(r.list, lpaNeed * r.m.share * f);
+    for (const r of byRecipe) {
+      const before = components.length;
+      take(r.list, lpaNeed * r.m.share * f);
+      // [11차 판 71개월] 모자란 양이 1 ~ 2병이면 작은 몫의 레시피가 통당 0.5L 미만이라 빠지고(`take`), 남은 레시피만으로 계획이 섰다 —
+      // 그레인만 남으면 병입이 「싱글 그레인이라 보충할 수 없다」로 거절해 「건너뜀」 메모가 떴다. 비율이 깨지는 달은 계획을 세우지 않는다(다음 달 모자란 양이 커지면 채운다 · 메모 없음 — 위 9차 뉴본 그레인과 같은 길)
+      if (r.m.share > 0 && components.length === before) return null;
+    }
   } else take(autoRestockSources(s, p), lpaNeed);
   if (!components.length) return null;
   const opts: BottleOptions = { name: '', targetAbv: isCaskStrength(p) ? 'cask' : p.abv, bottleMl: p.bottleMl, chillFilter: p.chillFiltered, packagingId: p.packagingId, restockId: p.id , ...(p.packaging ? { packaging: p.packaging } : {}) };
