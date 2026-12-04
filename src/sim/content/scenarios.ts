@@ -186,9 +186,14 @@ export const MVP_KR: ScenarioDef = {
     { id: 'y7_retail', month: 84, title: '8년 차 — 대형 유통이 납품을 제안한다',
       unlock: ['system:siteDeals', 'action:acceptRetail', 'action:cancelRetail'],
       text: '원액 B2B 탭에서 대형 유통의 납품 제안을 받을 수 있다. 출고가의 80%에 매달 정해진 병 수를 보내고 대금은 2개월 뒤에 받는다. 매대 노출로 인지도는 빨리 오르지만 계약 중에는 숙성 위스키의 프리미엄 매력이 깎이고, 못 채우면 병당 위약금을 문다 — 보상이 아니라 맞바꿈이다' },
-    { id: 'y9_casks', month: 108, title: '10년 차 — 숙성 통을 사려는 곳이 생기고, VIP 라운지를 지을 수 있다',
-      unlock: ['system:caskBids', 'action:acceptCaskBid', 'facility:visitor_vip'],
-      text: '독립 병입자(IB)가 3년 이상·품질 65 이상 통을 현물가의 1.35배에 사겠다고 가끔 제안한다(원액 B2B 탭, 2개월 안에 답). 병입해 팔 때보다는 싸서 다 못 팔 통에만 이득이고, 팔면 12년 승리 후보 통이 줄 수 있다. VIP 테이스팅 라운지(2억·월 400만)는 인지도와 입소문을 산다' },
+    // [제안 midgame.md M2 — 오너 2026-12-02 (나)] VIP 라운지 해금 108 → 84(옛 y9_casks에서 뗌). **새 id**인 까닭은 y5_finish와 같다 — 84 ~ 108개월 세이브도 다음 달 틱에 열린다.
+    // 108개월이 지난 세이브는 이미 열려 있어 잠금은 그대로이고, 다음 틱에 「새 기능 열림」 메모 한 줄만 붙는다. 값 · 효과는 market.ts visitor_vip 그대로 [튜닝]
+    { id: 'y7_vip', month: 84, title: '8년 차 — VIP 라운지를 지을 수 있다',
+      unlock: ['facility:visitor_vip'],
+      text: 'VIP 테이스팅 라운지(2억 · 월 400만, 짓는 데 6개월)는 비지터 센터 베이직이 있어야 짓는다. 관광 매출과 인지도 · 입소문을 산다 — 후반 목표 「최근 12개월 관광 매출 3억」도 이때부터 보인다' },
+    { id: 'y9_casks', month: 108, title: '10년 차 — 숙성 통을 사려는 곳이 생긴다',
+      unlock: ['system:caskBids', 'action:acceptCaskBid'],
+      text: '독립 병입자(IB)가 3년 이상·품질 65 이상 통을 현물가의 1.35배에 사겠다고 가끔 제안한다(원액 B2B 탭, 2개월 안에 답). 병입해 팔 때보다는 싸서 다 못 팔 통에만 이득이고, 팔면 12년 승리 후보 통이 줄 수 있다' },
     // #316 핵심 전문가 1인: 옛 y11_people(상세 HR) 자리 — 후보 3명 중 1명을 1회 고른다(안 고를 수도). 행동 `pickSpecialist`·후보 생성은 MGT(actions.mgt·hr.ts). system:hr·hire·fire는 잠긴 채
     { id: 'y11_specialist', month: 120, title: '11년 차 — 핵심 전문가 한 사람을 들일 수 있다',
       unlock: ['action:pickSpecialist'],
@@ -204,7 +209,7 @@ export const MVP_KR: ScenarioDef = {
   // [#388 ① G3] 후반 목표 사다리 — ARCH · MGT 맞춤 목록(endgame.md §7.2, 2026-11-24). 문턱 [튜닝 — 단계 T]. 판정 MGT(lateGoals.ts lateGoalMet)
   lateGoalsV16: [
     { id: 'ladder_mid', opens: { month: LADDER_MID_WINDOW.opens }, checkFrom: LADDER_MID_WINDOW.checkFrom, byMonth: LADDER_MID_WINDOW.byMonth, title: '숙성고 5 ~ 9년 띠 6통 — 12년 뒤를 이을 원액', hint: '12년만 보고 통을 비우지 말고 지금 넣은 통을 남겨 둔다(통입 · 통 사기)' },
-    { id: 'lounge_3', opens: { month: 108 }, byMonth: 168, title: 'VIP 라운지 — 최근 12개월 관광 매출 3억', hint: 'VIP 테이스팅 라운지(설비)를 짓는다' },
+    { id: 'lounge_3', opens: { month: 84 }, byMonth: 168, title: 'VIP 라운지 — 최근 12개월 관광 매출 3억', hint: 'VIP 테이스팅 라운지(설비)를 짓는다' },
     { id: 'flagship_300', opens: 'win', title: '12년 싱글 몰트 누적 300병 출하', hint: '12년 후보 통을 지키고 자동 채우기 연수 보호를 쓴다' },
     { id: 'aged15_sold', opens: 'win', title: '15년 싱글 몰트 첫 출하', hint: '15년까지 묵힐 통을 보호 태그로 묶는다' },
     { id: 'aged18_sold', opens: { after: 'aged15_sold' }, title: '18년 싱글 몰트 첫 출하', hint: '18년까지 묵힐 통을 남긴다' },

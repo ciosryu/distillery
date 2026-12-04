@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parsePlayFile } from '../store/playlog';
 import { newScenarioGame, type GameState } from '../sim';
-import { NEW_CHOICE_MONTHS, newChoices, opsOpenedMonth } from './newChoices';
+import { makeRetailOffer } from '../sim/deals';
+import { rngFor } from '../sim/rng';
+import { MID_NEWS, NEW_CHOICE_MONTHS, newChoices, opsOpenedMonth, refill12Outlook, RETAIL_OFFER_MONTHS } from './newChoices';
 import { stageTarget } from './alerts';
 
 // [결정 #416] 새 시설 · 새 선택 — 첫 화면 맨 위. 9차 판 세이브 두 개(133 · 159개월)와 새 판으로 본다
@@ -24,28 +26,35 @@ describe('#416 newChoices', () => {
     expect(newChoices({ ...v16, scenario: undefined } as never, false)).toEqual([]);
   });
 
-  it('9차 판을 120개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 운영 모드 → 핵심 전문가 단계 → 라운지 목표', () => {
+  it('9차 판을 120개월로 돌려 보면: 운영 모드 → 핵심 전문가 단계 — VIP 라운지(84개월 단계)는 12개월이 지나 "새로"가 아니다', () => {
     const s = { ...s133(), month: 120 };
     const list = newChoices(s, false);
-    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['ops', 'late:lounge_3']));
-    const vip = list.find((c) => c.facilities?.some((f) => f.id === 'visitor_vip'));
-    expect(vip?.openedMonth).toBe(108);
-    expect(vip?.go?.target).toEqual({ tab: 'b2b' }); // 같은 단계의 IB 입찰은 원액 B2B 탭
-    // 72개월에 열린 띠 목표는 12개월이 지나 "새로"가 아니다
+    expect(list[0]!.key).toBe('ops');
+    expect(list.some((c) => c.facilities?.some((f) => f.id === 'visitor_vip'))).toBe(false);
+    expect(list.some((c) => c.key === 'late:lounge_3')).toBe(false); // [제안 midgame.md M2] 84개월에 열린다
+    // 72개월에 열린 띠 목표도 12개월이 지나 "새로"가 아니다
     expect(list.some((c) => c.key === 'late:ladder_mid')).toBe(false);
-    expect(list[0]).toBe(vip); // 맨 위 3줄 안에 시설이 든다(9차: VIP 라운지 "못봤다")
-    expect(list[1]!.key).toBe('ops');
-    expect(list.at(-1)!.key).toBe('late:lounge_3');
   });
 
-  it('한 것은 빠진다 — 운영 모드를 켬 · 라운지를 삼(단계 줄은 남고 시설만 빠짐) · 목표 결과', () => {
+  // [제안 midgame.md M2] VIP 라운지 108 → 84 — 9차 판 세이브를 90개월 · y7_vip 연 상태로 돌려 본다(옛 세이브는 다음 틱에 연다)
+  const at90 = () => { const s = s133(); return { ...s, month: 90, scenario: { ...s.scenario!, stagesDone: [...(s.scenario!.stagesDone ?? []), 'y7_vip'] } }; };
+  it('90개월: VIP 라운지 단계(시설만 · 짓기 버튼)가 맨 앞 → 라운지 목표(84개월에 열림)', () => {
+    const list = newChoices(at90(), false);
+    const vip = list.find((c) => c.facilities?.some((f) => f.id === 'visitor_vip'));
+    expect(vip?.key).toBe('stage:y7_vip');
+    expect(vip?.openedMonth).toBe(84);
+    expect(vip?.go).toBeUndefined(); // 시설만 여는 단계 — 버튼은 「짓기」 하나
+    expect(list[0]).toBe(vip); // 맨 위 3줄 안에 시설이 든다(9차: VIP 라운지 "못봤다")
+    expect(list.map((c) => c.key)).toContain('late:lounge_3');
+  });
+
+  it('한 것은 빠진다 — 운영 모드를 켬 · 라운지를 삼(시설만 여는 단계라 줄째 빠짐) · 목표 결과', () => {
     const s = { ...s133(), month: 120 };
     expect(keys(s, true)).not.toContain('ops');
-    const bought = { ...s, production: { ...s.production, equipment: [...s.production.equipment, { id: 'E-t', catalogId: 'visitor_vip', readyMonth: 120 } as never] } };
-    const st = newChoices(bought, false).find((c) => c.title.includes('VIP'));
-    expect(st).toBeDefined();
-    expect(st!.facilities).toBeUndefined();
-    const won = { ...s, progress: { ...s.progress, lateGoals: [...(s.progress.lateGoals ?? []), { id: 'lounge_3' as const, month: 119, result: 'done' as const }] } };
+    const s90 = at90();
+    const bought = { ...s90, production: { ...s90.production, equipment: [...s90.production.equipment, { id: 'E-t', catalogId: 'visitor_vip', readyMonth: 90 } as never] } };
+    expect(keys(bought)).not.toContain('stage:y7_vip');
+    const won = { ...s90, progress: { ...s90.progress, lateGoals: [...(s90.progress.lateGoals ?? []), { id: 'lounge_3' as const, month: 89, result: 'done' as const }] } };
     expect(keys(won)).not.toContain('late:lounge_3');
   });
 
@@ -58,5 +67,72 @@ describe('#416 newChoices', () => {
 
   it('#412 직원 단계(MGT y1_staff — 행동 키만 연다)도 직원 탭으로 간다', () => {
     expect(stageTarget({ unlock: ['action:trainStaff', 'action:fire', 'action:assignStaffTask'] })).toEqual({ tab: 'staff', label: '직원' });
+  });
+});
+
+// [제안 midgame.md M1] 중반 소식 G · I · D — 화면만. 10차 판 세이브(70개월)와 새 판으로 본다
+describe('midgame M1 — 중반 소식', () => {
+  const s70 = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/10/distillery-mvp-standard-y6m11-202611261003.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
+  const v16 = (seed = 5) => newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed, rules: 'v16' });
+
+  it('G 72개월: 첫 채움 vs 리필 12년 어림 — 10차 판 값(#1211 줄: 약 75 · 나무 맛 −15 · 리필 약 89)', () => {
+    const g = refill12Outlook(s70())!;
+    expect(Math.round(g.first.q)).toBe(75);
+    expect(Math.round(g.first.woodLoss)).toBe(15);
+    expect(Math.round(g.refill.q)).toBe(89);
+    const c = newChoices({ ...s70(), month: MID_NEWS.refill12 }, false).find((x) => x.key === 'mid:refill12')!;
+    expect(c.text).toContain('약 75점 — 나무 맛이 넘쳐 약 15점 깎인다 · 리필(한 번 쓴) 통이면 약 89점');
+    expect(c.go?.target).toEqual({ anchor: 'mvp-space' });
+  });
+
+  it('G는 비교만 — 권고(「리필 통에」 · 「~하라」)도, 기다리면 n개월 뒤 S(#439)도 말하지 않는다', () => {
+    const c = newChoices({ ...s70(), month: MID_NEWS.refill12 }, false).find((x) => x.key === 'mid:refill12')!;
+    expect(c.text).not.toMatch(/리필 통에|하라|권장|추천|S 등급|개월 뒤/);
+  });
+
+  it('G · I는 그 달부터 12개월만 · 옛 판(legacy)에는 없다 · 단식 증류기가 공사 중이면 I는 없다', () => {
+    const s = s70();
+    expect(keys({ ...s, month: MID_NEWS.refill12 - 1 })).not.toContain('mid:refill12');
+    expect(keys({ ...s, month: MID_NEWS.refill12 + NEW_CHOICE_MONTHS + 1 })).not.toContain('mid:refill12');
+    expect(keys({ ...s, month: MID_NEWS.stillRefit })).toContain('mid:still-refit');
+    expect(keys({ ...s, month: MID_NEWS.stillRefit - 1 })).not.toContain('mid:still-refit');
+    const busy = { ...s, month: MID_NEWS.stillRefit, production: { ...s.production, equipment: s.production.equipment.map((e) => ({ ...e, refitUntil: 70 })) } };
+    expect(keys(busy)).not.toContain('mid:still-refit');
+    const legacy = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed: 5, rules: 'legacy-v15' });
+    expect(keys({ ...legacy, month: MID_NEWS.refill12 }).filter((k) => k.startsWith('mid:'))).toEqual([]);
+  });
+
+  it('G 새 판에도 몰트 레시피로 어림이 선다(통을 채운 적 없어도)', () => {
+    const g = refill12Outlook(v16())!;
+    expect(g.refill.q).toBeGreaterThan(g.first.q);
+  });
+
+  it('D: 대형 유통 제안이 와 있으면 「받을 제안」 한 줄 → 원액 B2B 탭 · 잠김 · 계약 중 · 제안 없음이면 없다', () => {
+    const base = v16();
+    const offer = { id: 'U-1', partner: '한빛마트', category: 'whisky' as const, bottlesPerMonth: 300, priceFactor: 0.8, termMonths: 12, paymentDelay: 2, penaltyPerBottle: 4_000, expiresMonth: 88 };
+    const open = { ...base, month: 86, scenario: { ...base.scenario!, locked: base.scenario!.locked.filter((k) => k !== 'action:acceptRetail') }, commerce: { ...base.commerce, retailOffers: [offer, { ...offer, id: 'U-2' }] } };
+    const c = newChoices(open, false).find((x) => x.key === 'mid:retail:U-1')!;
+    expect(c.openedMonth).toBe(85);
+    expect(c.text).toContain('한빛마트');
+    expect(c.text).toContain('월 300병');
+    expect(c.text).toContain('2개월 후 만료');
+    expect(c.text).toContain('(외 1건)');
+    expect(c.go?.target).toEqual({ tab: 'b2b' });
+    expect(keys({ ...open, scenario: base.scenario })).not.toContain('mid:retail:U-1'); // 아직 잠김(84개월 전)
+    expect(keys({ ...open, commerce: { ...open.commerce, retailOffers: [] } }).some((k) => k.startsWith('mid:retail'))).toBe(false);
+    expect(keys({ ...open, commerce: { ...open.commerce, retailContracts: [{ ...offer, startMonth: 80, monthsDone: 6, delivered: 0, shortfall: 0 }] } }).some((k) => k.startsWith('mid:retail'))).toBe(false);
+  });
+
+  it('D의 열린 달 = 만료 − RETAIL_OFFER_MONTHS — deals.ts 제안 기간과 같다', () => {
+    const s = { ...newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed: 5, rules: 'legacy-v15' }), month: 90 };
+    const o = makeRetailOffer(s, rngFor(5, 90, 'test'))!;
+    expect(o.expiresMonth - RETAIL_OFFER_MONTHS).toBe(s.month);
+  });
+
+  it('화면만 — 상태를 바꾸지 않는다', () => {
+    const s = { ...s70(), month: MID_NEWS.refill12 };
+    const snap = JSON.stringify(s);
+    newChoices(s, false); refill12Outlook(s);
+    expect(JSON.stringify(s)).toBe(snap);
   });
 });
