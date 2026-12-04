@@ -403,15 +403,17 @@ export const COMMISSION_NOTE = '블렌딩 의뢰 — ';
 export const COMMISSION_FLOOR = { leadMonths: 12 };
 
 /**
- * 바닥 의뢰를 낼 달인가 — 이 판의 중반 목표에 commission_done이 있고, 아직 결과(달성 · 놓침)가 없고,
+ * 바닥 의뢰를 낼 달인가 — 새 캠페인(v16) 판이고, 중반 목표에 commission_done이 있고, 아직 결과(달성 · 놓침)가 없고,
  * 기한 − 12개월(108 → 96)부터 기한 − 의뢰 기간(6개월) 전까지(96 ~ 101)이고, **지금까지 받은 의뢰가 한 번도 없을 때**.
  * 「받은 적」은 결산 기록 메모(COMMISSION_NOTE)로 센다 — 기록은 최근 120개월이 남고 의뢰는 60개월(y5_market)부터라 창(≤ 101)에서 모두 보인다.
  * 상태 필드를 더하지 않는다(v16 그대로). 열린 의뢰가 있으면 부르지 않는다(open 0일 때만)
  * 창 조건만 쓰면(받은 적 무시) 2,000시드 셈에서 91% 판에 의뢰가 하나 더 온다 — 「운에 닫히는 5% 판 구제」가 아니라 의뢰 수를 늘리는 규칙이 된다
  */
 export function commissionFloorDue(s: GameState): boolean {
+  const rules = rulesVersionOf(s);
+  if (rules === 'legacy-v15') return false; // 옛 판 묶음은 옛 규칙 그대로(#308 · X0L 바이트 동일 — ARCH · MGT 2026-12-04)
   const def = s.scenario ? SCENARIOS[s.scenario.id] : undefined;
-  const goal = def && midGoalsForRules(def, rulesVersionOf(s)).find((g) => g.id === 'commission_done');
+  const goal = def && midGoalsForRules(def, rules).find((g) => g.id === 'commission_done');
   if (!goal || (s.progress.midGoals ?? []).some((g) => g.id === goal.id)) return false;
   if (s.month < goal.byMonth - COMMISSION_FLOOR.leadMonths || s.month >= goal.byMonth - COMMISSION.months) return false;
   return !s.history.reports.some((r) => r.notes.some((n) => n.startsWith(COMMISSION_NOTE)));

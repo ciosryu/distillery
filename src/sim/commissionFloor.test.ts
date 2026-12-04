@@ -38,11 +38,13 @@ describe('P-ARCH-97 바닥 의뢰', () => {
     expect(at(s, 96)).toBe(1);
   });
 
-  it('목표 결과(달성 · 놓침)가 이미 있으면 오지 않는다 · 옛 판(legacy-v15)도 같은 목표가 있어 온다', () => {
+  it('목표 결과(달성 · 놓침)가 이미 있으면 오지 않는다 · 옛 판(legacy-v15)에는 걸지 않는다(같은 목표가 있어도)', () => {
     const done = game();
     done.progress.midGoals = [{ id: 'commission_done', month: 80, result: 'done' }];
     expect(at(done, 96)).toBe(0);
-    expect(at(game('legacy-v15'), 96)).toBe(1);
+    const old = game('legacy-v15');
+    expect(at(old, 96)).toBe(0);
+    expect(commissionFloorDue(old)).toBe(false);
   });
 
   it('숙성 통이 3개 미만이면 창 안에서도 안 오고(makeCommission null), 통이 생긴 달에 온다', () => {
