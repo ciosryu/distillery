@@ -5,7 +5,7 @@
 import { isFlagshipCandidate } from '../sim/delegateCheck';
 import { caskOutlookQuality, refillOutlookQuality } from '../sim/agedOutlook'; // [H1] 12년 품질 어림(PROD)
 import { regionOf } from '../sim/content/regions';
-import { GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
+import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
 import { EQUIPMENT } from '../sim/content/catalog';
 import { isLocked } from '../sim/scenario';
@@ -349,12 +349,33 @@ export function maltStoppedMonths(s: GameState): number {
  * 결품(#204, 다음 달 매출을 잃는다)은 #203 뒤에 들어와 목록에 없었고 샘플 바로 위로 밀려 있었다 → 비지터 센터 다음
  */
 // IB 입찰(#224)은 답할 기한이 있는 제안이라 결품 바로 다음으로 올렸다 — 후반 확인 판 오너: 제안이 왔는데 못 봐서 사라졌다(#253)
-export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
-// 꼬리 7개(defense·whisky·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
+export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
+// 꼬리 8개(defense·whisky·aged3·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
 // `stage-<단계>` 할 일(#215)은 #416 맨 위 띠로 옮겼다 — 아래 순위 처리는 옛 id가 다시 들어와도 맨 위에 두려는 것
 const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const i = TODO_ORDER.indexOf(id); return i < 0 ? TODO_ORDER.indexOf('sample') - 0.5 : i; };
 // danger 등급은 새 기능 바로 아래로 올린다(같은 danger끼리는 위 순서) — 6차 판: 오래 통입 대기(fill danger)가 할 일 3번째에 묻혔다
 const todoKey = (t: Todo) => (t.level === 'danger' && !t.id.startsWith('stage-') ? -1 + todoRank(t.id) / 100 : todoRank(t.id));
+
+/** [P-ARCH-99] 「3년 숙성 위스키를 판다」 안내를 띄우는 마감 전 개월 수 `[튜닝]` */
+export const AGED3_TODO_MONTHS = 24;
+/** 3년 표기에 필요한 목재 숙성(개월) — 표기 연수는 가장 어린 원액 기준(blending.ts) */
+const AGED3_OAK_MONTHS = 36;
+
+/**
+ * [P-ARCH-99] 중반 목표 「3년 숙성 위스키를 판다」 — 아직 결과가 없고 마감 AGED3_TODO_MONTHS개월 안이며, 3년 넘은 자사 몰트 · 그레인 통(플래그십 예비 · 아는 오염 통 빼고)이 있는데
+ * 3년 이상 표기 위스키 제품이 목록에 없으면 통 수와 남은 달. 판정(`progress.ts midGoalMet`)은 그대로다 — 화면만
+ */
+export function aged3Todo(s: GameState): { casks: number; left: number } | null {
+  if (!s.scenario || campaignWon(s)) return null;
+  const goal = midGoalsOf(s).find((g) => g.id === 'aged3_sold');
+  if (!goal || (s.progress.midGoals ?? []).some((g) => g.id === 'aged3_sold')) return null;
+  const left = goal.byMonth - s.month;
+  if (left <= 0 || left > AGED3_TODO_MONTHS) return null;
+  if (s.commerce.products.some((p) => WHISKY_CATS.has(p.category) && (p.ageYears ?? 0) >= 3)) return null;
+  const reserve = reserveCaskIds(s);
+  const casks = s.inventory.casks.filter((c) => c.contents && !c.owner && !c.contaminationKnown && !reserve.has(c.id) && (c.contents.kind === 'malt' || c.contents.kind === 'grain') && c.contents.oakMonths >= AGED3_OAK_MONTHS).length;
+  return casks > 0 ? { casks, left } : null;
+}
 
 /**
  * 이번 달 할 일 — 급한 순서. 시나리오 게임(MVP) 증류소 탭에 보인다. 규칙이 아니라 놓치기 쉬운 신호를 모은 안내다
@@ -665,6 +686,12 @@ export function monthTodos(s: GameState): Todo[] {
   if (wh.months < RESTOCK_MONTHS) {
     if (ready > 0) out.push({ id: 'whisky', level: 'info', text: `위스키 재고 ${wh.stock ? `${wh.months.toFixed(1)}개월 치` : '없음'} — 숙성 ${min}개월을 채운 통 ${ready}개를 병입할 수 있다${readyReserved ? ` (플래그십 예비 ${readyReserved}통은 빼고 셌다)` : ''}`, action: '블렌딩·병입', target: { tab: 'bottling' } });
     else if (readyReserved > 0) out.push({ id: 'whisky', level: 'info', text: `위스키 재고 ${wh.stock ? `${wh.months.toFixed(1)}개월 치` : '없음'} — 숙성 ${min}개월을 채운 통은 플래그십 예비 ${readyReserved}통뿐이다. 예비 통을 병입하면 12년 목표가 늦어진다 — 다음 통이 ${min}개월을 채울 때까지 기다리거나, 꼭 필요하면 예비를 풀고 쓴다`, action: '블렌딩·병입', target: { tab: 'bottling' } });
+  }
+  // [제안 P-ARCH-99 · 결정 #444 ②] 중반 목표 「3년 숙성 위스키를 판다」가 아직인데 3년 넘은 통이 있고 3년 표기 제품이 없다 — 11차 판: 38개월부터 낼 수 있었는데
+  // 71개월(마감 한 달 전)에 냈다(오너 답 「까먹었다」, docs/playtest/11/arch.md ③). 목표 칸에는 마감만 보여 「이제 낼 수 있다」를 알리지 않았다. info · 마감 AGED3_TODO_MONTHS개월 전부터만(숙제 목록 반론)
+  {
+    const aged = aged3Todo(s);
+    if (aged) out.push({ id: 'aged3', level: 'info', text: `3년 넘게 숙성한 통 ${aged.casks}개 — 3년 표기 위스키를 낼 수 있다(중반 목표 「3년 숙성 위스키를 판다」 · ${aged.left}개월 남음). 블렌딩·병입에서 3년 넘은 통만 골라 새 제품으로 병입한다`, action: '블렌딩·병입', target: { tab: 'bottling' } });
   }
   // 방재 설비가 있었으면 막았을 재해를 최근 2년에 겪었다 ([제안 P-MGT-61] — 7차 판: 폭설 3회·한파 1회로 생산 4개월 정지, 제설·난방을 짓지 않았다). 설비 값을 낼 현금이 있을 때만
   if (s.scenario) {

@@ -10,7 +10,16 @@ import { outboundLogistics } from '../sim/sites';
 
 /** 다 팔 값의 기간 — 제품을 몇 개월 동안 팔 것인가 */
 export const PRICE_TABLE_HORIZONS = [6, 12, 24, 36] as const;
-export type SupplyMode = 'bottles' | 'withCasks';
+/**
+ * 다 팔 값의 공급 — 'card' = 판매 카드와 같게(자동 납품 제품은 병 + 맞는 원액, 아니면 병만 · [P-MKT-56] 기본) · 'bottles' 병만 · 'withCasks' 병 + 맞는 원액.
+ * 11차 「더 퍼스트」: 기본(병만)이 「×4로 올려라」, 판매 카드(병 + 원액)가 「×0.6으로 내려라」 — 한 제품에 6.7배 다른 두 길잡이(docs/playtest/11/mkt.md §1.3)
+ */
+export type SupplyMode = 'card' | 'bottles' | 'withCasks';
+/** [P-MKT-56] 병만 셈과 병 + 원액 셈이 이 배수 넘게 다르면 다른 쪽 값과 풀이 한 줄을 보인다 */
+export const SUPPLY_GAP_RATIO = 2;
+/** 이 줄이 실제로 쓰는 공급 — 'card'는 판매 카드(`SellThroughNote`)와 같은 규칙 */
+export const rowSupply = (p: { autoRestock?: number | boolean | null }, supply: SupplyMode): 'bottles' | 'withCasks' =>
+  supply === 'card' ? (p.autoRestock ? 'withCasks' : 'bottles') : supply;
 
 export interface PriceRow {
   id: string;
@@ -41,6 +50,13 @@ export interface PriceRow {
   edge: 'cap' | 'floor' | null;
   /** edge가 'floor'일 때 — 바닥 값이면 공급이 몇 개월 가나(계절 없는 어림). 아니면 null */
   coverMonths: number | null;
+  /** 이 줄이 쓴 공급(`rowSupply`) */
+  supplyUsed: 'bottles' | 'withCasks';
+  /**
+   * [P-MKT-56] 다른 공급으로 센 다 팔 값 — 두 셈이 `SUPPLY_GAP_RATIO`배 넘게 다를 때만(맞는 원액이 있고 둘 다 셀 수 있을 때). 아니면 null.
+   * 자동 납품은 병을 판매 몇 개월 치만 채우므로 병만 보면 늘 모자라고(올려라), 원액까지 보면 넉넉하다(내려라)
+   */
+  alt: { supply: 'bottles' | 'withCasks'; price: number; edge: 'cap' | 'floor' | null } | null;
   /** 다 팔 값이 지금 값의 ±5% 안이다 */
   nearNow: boolean;
   /** 지난 3개월(오래된 것부터) — 판매 병 · 판매 값 */
@@ -65,14 +81,21 @@ export function priceTableRows(s: GameState, ks: GameState, monthOfYear: number,
   return s.commerce.products.filter((p) => !p.dutyFreeOnly).map((p) => {
     const kp = ks.commerce.products.find((x) => x.id === p.id) ?? p;
     const caskBottles = matchingCaskBottles(s, p);
-    const sup = p.stockBottles + (supply === 'withCasks' ? caskBottles : 0);
+    const b = drainBounds(ks, kp);
     // 병 재고 0인데 맞는 원액을 공급으로 보면 — 그만큼 병입했다고 보고 센다(다 팔 값 셈은 진열에 재고가 있어야 돈다).
     // 양쪽으로 찾으니 이 제품의 지금 값 · 고친 값과 무관하다 — 「이 값으로」를 눌러도 값이 그대로 남는다
-    const stState = p.stockBottles <= 0 && sup > 0 ? withStock(draftState, p.id, sup) : draftState;
-    const b = drainBounds(ks, kp);
-    const r = sup > 0 && b ? sellOutPrice(stState, p.id, monthOfYear, horizon, sup, b.lo, b.hi) : null;
+    const sellOut = (mode: 'bottles' | 'withCasks') => {
+      const sup = p.stockBottles + (mode === 'withCasks' ? caskBottles : 0);
+      const stState = p.stockBottles <= 0 && sup > 0 ? withStock(draftState, p.id, sup) : draftState;
+      return { sup, stState, r: sup > 0 && b ? sellOutPrice(stState, p.id, monthOfYear, horizon, sup, b.lo, b.hi) : null };
+    };
+    const supplyUsed = rowSupply(p, supply);
+    const { sup, stState, r } = sellOut(supplyUsed);
     const sellThrough = r?.price ?? null;
     const edge = r?.at ?? null;
+    const altMode: 'bottles' | 'withCasks' = supplyUsed === 'withCasks' ? 'bottles' : 'withCasks';
+    const o = caskBottles > 0 && sellThrough != null ? sellOut(altMode).r : null;
+    const alt = o && Math.max(o.price, sellThrough!) > Math.min(o.price, sellThrough!) * SUPPLY_GAP_RATIO ? { supply: altMode, price: o.price, edge: o.at } : null;
     const restocked = p.stockBottles <= 0;
     const ownAt = (st: GameState, price: number) => { const q = { ...st.commerce.products.find((x) => x.id === p.id)!, price }; const t = { ...st, commerce: { ...st.commerce, products: st.commerce.products.map((x) => (x.id === p.id ? q : x)) } }; return domesticDemands(t, monthOfYear).get(p.id)?.demandBottles ?? 0; };
     const nearNow = sellThrough != null && p.price > 0 && Math.abs(sellThrough - p.price) <= p.price * 0.05;
@@ -85,7 +108,7 @@ export function priceTableRows(s: GameState, ks: GameState, monthOfYear: number,
     return {
       id: p.id, name: p.name, ageYears: p.ageYears ?? null, autoPrice: !!p.autoPrice, autoRestock: !!p.autoRestock,
       stock: p.stockBottles, caskBottles, price: p.price, draft: drafts[p.id] ?? p.price, suggested: currentSuggested(ks, kp),
-      demand, restocked, demandNow, sellThrough, edge, coverMonths, nearNow, last3, stockoutLast: so,
+      demand, restocked, demandNow, sellThrough, edge, supplyUsed, alt, coverMonths, nearNow, last3, stockoutLast: so,
     };
   });
 }

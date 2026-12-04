@@ -3,7 +3,7 @@ import { calendar, knownState } from '../sim';
 import { useGame } from '../store/game';
 import { Button, Card, NumberField, Table, Td } from './kit';
 import { num, won, wonFull } from './format';
-import { PRICE_TABLE_HORIZONS, priceTableRows, priceTableTotals, type SupplyMode } from './priceTableCalc';
+import { PRICE_TABLE_HORIZONS, priceTableRows, priceTableTotals, SUPPLY_GAP_RATIO, type SupplyMode } from './priceTableCalc';
 
 // [결정 #438 묶음 ③] 한 화면 가격표 (MKT · 화면만 — mkt-pricing-postrun.md §6.6 (ㄴ)). 셈은 `priceTableCalc.ts`(아는 품질 상태만 · 읽기만).
 // 값을 여러 줄 고친 뒤 합(판매 · 매출 · 공헌)을 보고 「한 번에 적용」 — 적용은 있는 행동 `setPrice`를 줄마다 보낸다. 자동 가격을 켠 제품은 고치지 않는다(정책이 정함)
@@ -30,7 +30,8 @@ export function PriceTable() {
   const setOpen = (v: boolean) => { setOpenRaw(v); writeFold(v); };
   const [drafts, setDrafts] = useState<Record<string, number>>({});
   const [horizon, setHorizon] = useState<number>(6);
-  const [supply, setSupply] = useState<SupplyMode>('bottles');
+  // [P-MKT-56] 기본 = 판매 카드와 같게(자동 납품 제품은 병 + 맞는 원액) — 11차: 기본(병만) 「×4로 올려라」 · 카드 「×0.6으로 내려라」가 한 제품에 함께였다
+  const [supply, setSupply] = useState<SupplyMode>('card');
   // 「적용 전 값으로」 — 한 번에 적용 직전 값들(그 달 안에서만). 엔진 되돌리기 없이 같은 setPrice를 옛 값으로 다시 보낸다(ARCH 2026-11-27)
   const [undo, setUndo] = useState<{ month: number; prev: Record<string, number> } | null>(null);
   const moy = calendar(s).monthOfYear;
@@ -60,8 +61,9 @@ export function PriceTable() {
                 {PRICE_TABLE_HORIZONS.map((h) => <option key={h} value={h}>{h}개월</option>)}
               </select>
             </label>
-            <label className="flex items-center gap-1" title="병 = 병입된 재고만 · 병 + 맞는 원액 = 자동 납품 후보와 같은 통 · 탱크 원액까지(같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 센다 — 자동 가격 D와 같은 셈)">공급
+            <label className="flex items-center gap-1" title="판매 카드와 같게 = 자동 납품을 켠 제품은 병 + 맞는 원액, 아니면 병만(판매 화면 「6개월에 다 팔 값」과 같은 공급) · 병 = 병입된 재고만 · 병 + 맞는 원액 = 자동 납품 후보와 같은 통 · 탱크 원액까지(같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 센다 — 자동 가격 D와 같은 셈)">공급
               <select className="rounded border border-stone-300 bg-white px-1 py-0 dark:border-stone-700 dark:bg-stone-800" value={supply} onChange={(e) => setSupply(e.target.value as SupplyMode)} aria-label="다 팔 값 공급">
+                <option value="card">판매 카드와 같게</option>
                 <option value="bottles">병 재고만</option>
                 <option value="withCasks">병 + 맞는 원액</option>
               </select>
@@ -97,6 +99,7 @@ export function PriceTable() {
                     {wonFull(r.sellThrough)}
                     {r.edge === 'cap' && <div className="text-xs text-stone-500" title="기준가 × 4(정책 D와 같은 상한)에서도 이 기간에 다 팔린다">상한 — 그래도 다 팔림</div>}
                     {r.edge === 'floor' && <div className="text-xs text-stone-500" title="이익 나는 바닥 값(정책 D와 같은 바닥)에서도 이 기간에 다 못 판다(계절 없는 어림)">바닥 — 그래도 남음{r.coverMonths != null ? ` · ${monthsText(r.coverMonths)}` : ''}</div>}
+                    {r.alt && <div className="text-xs text-amber-800 dark:text-amber-300" title={`병만 센 값과 병 + 맞는 원액으로 센 값이 ${SUPPLY_GAP_RATIO}배 넘게 다르다. ${r.autoRestock ? '자동 납품은 병을 판매 몇 개월 치만 채우므로 병 재고만 보면 늘 모자라 보이고(값을 올리라), 맞는 통 · 탱크 원액까지 보면 넉넉해 보인다(내리라).' : '이 제품은 자동 납품을 켜지 않아 병입한 만큼만 판다 — 맞는 통 · 탱크 원액은 병입해야 공급이 된다.'} 어느 쪽이 맞는지는 그 원액을 얼마 동안 팔 생각인가에 달렸다 — 「공급을 팔 기간」을 늘려 보라`}>{r.alt.supply === 'bottles' ? '병만 보면' : '원액까지 보면'} {wonFull(r.alt.price)}{r.alt.edge === 'cap' ? '(상한)' : r.alt.edge === 'floor' ? '(바닥)' : ''} — {r.autoRestock ? '자동 납품이 병을 조금씩 채워서' : '아직 병입하지 않은 원액'}</div>}
                     {r.nearNow ? <div className="text-xs text-stone-600 dark:text-stone-400" title="지금 값의 ±5% 안">≈ 지금 값</div>
                       : !r.autoPrice && r.sellThrough !== r.draft && <button className="ml-1 text-xs underline decoration-dotted" onClick={() => setDraft(r.id, r.sellThrough!)} aria-label={`${r.name} 다 팔 값을 고치는 값으로`}>이 값으로</button>}
                   </> : <span className="text-stone-400">—</span>}</Td>
