@@ -38,6 +38,18 @@ describe('P-ARCH-97 바닥 의뢰', () => {
     expect(at(s, 96)).toBe(1);
   });
 
+  it('쓰는 쪽과 읽는 쪽이 같은 메모 — 확률 의뢰가 실제로 온 달의 결산 메모가 기록에 있으면 바닥 의뢰가 안 생긴다', () => {
+    const s = game();
+    s.month = 70;
+    const always = { chance: () => true, int: (a: number) => a, pick: <T,>(xs: T[]) => xs[0]!, range: (a: number) => a, normal: () => 0 } as unknown as Rng;
+    const r2 = report();
+    refreshCommissions(s, always, r2);
+    expect(r2.notes.some((n) => n.startsWith(COMMISSION_NOTE))).toBe(true); // 쓰는 쪽이 상수 머리로 쓴다
+    s.history.reports = [r2];
+    s.commerce.commissions = []; // 마감돼 정리된 뒤
+    expect(at(s, 96)).toBe(0);
+  });
+
   it('목표 결과(달성 · 놓침)가 이미 있으면 오지 않는다 · 옛 판(legacy-v15)에는 걸지 않는다(같은 목표가 있어도)', () => {
     const done = game();
     done.progress.midGoals = [{ id: 'commission_done', month: 80, result: 'done' }];
