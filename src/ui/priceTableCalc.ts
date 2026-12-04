@@ -80,7 +80,7 @@ export function priceTableRows(s: GameState, ks: GameState, monthOfYear: number,
   const lastR = reports.at(-1);
   return s.commerce.products.filter((p) => !p.dutyFreeOnly).map((p) => {
     const kp = ks.commerce.products.find((x) => x.id === p.id) ?? p;
-    const caskBottles = matchingCaskBottles(s, p);
+    const caskBottles = matchingCaskBottles(s, p, horizon);
     const b = drainBounds(ks, kp);
     // 병 재고 0인데 맞는 원액을 공급으로 보면 — 그만큼 병입했다고 보고 센다(다 팔 값 셈은 진열에 재고가 있어야 돈다).
     // 양쪽으로 찾으니 이 제품의 지금 값 · 고친 값과 무관하다 — 「이 값으로」를 눌러도 값이 그대로 남는다

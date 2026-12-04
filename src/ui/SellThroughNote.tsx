@@ -32,7 +32,7 @@ export function sellThroughView(s: GameState, ks: GameState, p: Product, monthOf
   const kp = ks.commerce.products.find((x) => x.id === p.id) ?? p;
   const b = drainBounds(ks, kp);
   if (!b) return null;
-  const refill = p.autoRestock ? matchingCaskBottles(s, p) : 0;
+  const refill = p.autoRestock ? matchingCaskBottles(s, p, SELL_THROUGH_MONTHS) : 0;
   const supply = p.stockBottles + refill;
   const r = sellOutPrice(ks, p.id, monthOfYear, SELL_THROUGH_MONTHS, supply, b.lo, b.hi);
   if (!r) return null;
@@ -55,7 +55,7 @@ export function SellThroughNote({ s, ks, p, suggested, monthOfYear, onApply }: {
   if (!v) return null;
   const what = v.refill > 0 ? `병 + 맞는 원액(약 ${v.supply.toLocaleString()}병)을` : `병 재고(${v.supply.toLocaleString()}병)를`;
   const edge = v.edge === 'cap' ? ' — 기준가 × 4에서도 다 팔린다' : v.edge === 'floor' ? ` — 이익 나는 바닥 값에서도 남는다${v.coverMonths != null && Number.isFinite(v.coverMonths) ? `(약 ${Math.round(v.coverMonths)}개월 치)` : ''}` : '';
-  const title = `${v.refill > 0 ? `병 재고 ${p.stockBottles.toLocaleString()}병 + 맞는 원액 약 ${v.refill.toLocaleString()}병(자동 납품이 쓸 수 있는 통 · 탱크 원액 — 같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 셈)` : `병 재고 ${p.stockBottles.toLocaleString()}병(자동 납품을 끈 제품은 병만 센다)`}이 앞으로 ${SELL_THROUGH_MONTHS}개월 국내 수요(계절 · 같은 범주 제품과 나눔 포함, 잡음 없는 어림)와 같아지는 출고가. 「한 화면 가격표」에서 같은 기간 · 같은 공급을 고르면 같은 값이고, 자동 가격 D와 같은 셈이다. 아는 품질(리뷰 · 샘플 어림)로 셌고, 다른 제품 값 · 재고는 그대로라고 본다. 수출 · 면세는 빠진다. 이익이 가장 큰 값이 아니다`;
+  const title = `${v.refill > 0 ? `병 재고 ${p.stockBottles.toLocaleString()}병 + 맞는 원액 약 ${v.refill.toLocaleString()}병(자동 납품이 쓸 수 있는 통 · 탱크 원액 — 같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 셈, ${SELL_THROUGH_MONTHS}개월 안에 통 범위 상한을 넘을 통은 넘기 전 개월만큼만)` : `병 재고 ${p.stockBottles.toLocaleString()}병(자동 납품을 끈 제품은 병만 센다)`}이 앞으로 ${SELL_THROUGH_MONTHS}개월 국내 수요(계절 · 같은 범주 제품과 나눔 포함, 잡음 없는 어림)와 같아지는 출고가. 「한 화면 가격표」에서 같은 기간 · 같은 공급을 고르면 같은 값이고, 자동 가격 D와 같은 셈이다. 아는 품질(리뷰 · 샘플 어림)로 셌고, 다른 제품 값 · 재고는 그대로라고 본다. 수출 · 면세는 빠진다. 이익이 가장 큰 값이 아니다`;
   const tone = v.kind === 'up' ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100' : 'border-stone-200 bg-stone-50 text-stone-700 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300';
   return (
     <div className={`mt-0.5 rounded border px-1 py-0.5 text-[11px] ${tone}`} title={title}>
