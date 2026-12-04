@@ -19,7 +19,7 @@ describe('[결정 #424 · #441] 다 팔 값 — 가격표 · D와 같은 셈', (
     const s = p10();
     const v = view(s, '김포 오크소주')!;
     expect(v.kind).toBe('up');
-    expect(v.refill).toBe(matchingCaskBottles(s, byName(s, '김포 오크소주')));
+    expect(v.refill).toBe(matchingCaskBottles(s, byName(s, '김포 오크소주'), SELL_THROUGH_MONTHS));
     expect(v.refill).toBeGreaterThan(0);
     expect(v.price).toBeGreaterThan(byName(s, '김포 오크소주').price);
   });
