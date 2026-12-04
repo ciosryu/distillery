@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advanceMonths, newScenarioGame, SAVE_VERSION } from '../sim';
-import { activeMsAt, advanceKindOf, buildDrift, freshPlaylog, opsAdvanceSummary, parsePlayFile, recentActionCount, withAction, withAdvance, withBuild, withTurns, type PlayFile } from './playlog';
+import { activeMsAt, advanceKindOf, buildDrift, freshPlaylog, opsAdvanceSummary, parsePlayFile, recentActionCount, withAction, withAdvance, withBuild, withTick, withTurns, type PlayFile } from './playlog';
 
 // 플레이 기록 (mvp.md §7.2) — 순수한 부분만. 시계(입력·화면 보임)는 브라우저에서만 돈다
 
@@ -64,6 +64,18 @@ describe('플레이 기록', () => {
     expect(l.turns.at(-1)).toEqual({ month: 4, activeMs: 0, actions: 3 });
     expect(withAction(freshPlaylog(1)).pendingKinds).toBeUndefined(); // 종류 없이 부르면 수만
     expect([1, 3, 12, 24].map(advanceKindOf)).toEqual(['month', 'quarter', 'year', 'other']);
+  });
+  it('탭별 머문 시간 (P-ARCH-98) — 시계 칸이 탭에 쌓이고 다음 턴 첫 달에 붙는다 · 탭을 모르면 시간만 · 옛 모양은 그대로', () => {
+    let l = freshPlaylog(1);
+    l = withTick(withTick(withTick(l, 5000, 'dashboard'), 5000, 'sales'), 5000, 'dashboard');
+    l = withTick(l, 5000); // 탭을 모르는 칸 — 누적 시간에만
+    expect(l.activeMs).toBe(20000);
+    expect(l.pendingTabMs).toEqual({ dashboard: 10000, sales: 5000 });
+    l = withTurns(l, 0, 3, 'quarter');
+    expect(l.turns.map((x) => x.tabMs)).toEqual([{ dashboard: 10000, sales: 5000 }, undefined, undefined]);
+    expect(l.pendingTabMs).toBeUndefined();
+    l = withTurns(l, 3, 4); // 시간이 흐르지 않은 턴 → 옛 모양
+    expect(l.turns.at(-1)).toEqual({ month: 4, activeMs: 20000, actions: 0 });
   });
   it('최근 행동 횟수 — 기준 달 뒤의 턴 기록 + 이번 달 (P-ARCH-65 자동 통입 권유)', () => {
     let l = freshPlaylog(1);
