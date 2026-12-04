@@ -9,7 +9,7 @@ const stars = (n?: number) => (n ? ` ${'★'.repeat(n)}` : '');
 import { startedFresh, useGame } from './store/game';
 import { loadIssue, preRepairSave } from './store/persist';
 import { BusinessPlan } from './ui/BusinessPlan';
-import { ackBuild, buildDrift, exportPlayFile, getPlaylog, recordBuild, startPlayClock } from './store/playlog';
+import { ackBuild, buildDrift, exportPlayFile, getPlaylog, recordBuild, setPlayTab, startPlayClock } from './store/playlog';
 import { BUILD_ID } from './build';
 import { MvpHome } from './ui/MvpHome';
 import { useUnseenFacilities } from './ui/seenFacilities';
@@ -82,6 +82,7 @@ export default function App() {
   const opsOn = opsOffered && opsMode;
   const unseenFacilities = useUnseenFacilities(s); // #388 ① A3 — 증류소 탭 점
   const tab = tabs.some((x) => x.id === rawTab) ? rawTab : tabs[0]!.id;
+  useEffect(() => { setPlayTab(tab); }, [tab]); // [P-ARCH-98] 플레이 기록 — 탭별 머문 시간
   const [planOpen, setPlanOpen] = useState(startedFresh);
   const [newGameOpen, setNewGameOpen] = useState(false);
   const [ngName, setNgName] = useState('');

@@ -25,6 +25,12 @@ export interface PlayTurn {
    * 행동 수만 있어 덜 찬 통이 덜 채운 것인지 일부 병입한 것인지 가릴 수 없었다). 손 통입이 없던 턴 · 옛 기록에는 없다
    */
   fill?: FillTally;
+  /**
+   * [제안 P-ARCH-98 · 결정 #444 ⑥] 이 달로 넘어오기 전(지난 턴) 탭마다 머문 플레이 시간(ms) — 탭 id(`dashboard`·`sales`·`bottling`…) → ms.
+   * `activeMs`와 같은 시계(화면이 보이고 최근 입력이 있던 5초 단위)라 합이 그 턴의 시간과 같다. 확인 창 · 결과 카드처럼 탭 위에 뜬 창의 시간은 그 아래 탭에 잡힌다.
+   * 10 · 11차 판: 「시간이 어디서 나갔나」를 행동 수 회귀로만 짐작했다(docs/playtest/11/arch.md ②). 여러 달을 한 번에 넘기면 첫 달에만 붙는다 · 옛 기록에는 없다
+   */
+  tabMs?: Record<string, number>;
 }
 
 export interface FillTally { casks: number; partial: number }
@@ -50,6 +56,8 @@ export interface Playlog {
   pendingKinds?: Record<string, number>;
   /** 다음 턴 기록에 붙일, 이번 턴 손 통입 합계(기록하면 비운다 · P-ARCH-88) */
   pendingFill?: FillTally;
+  /** 다음 턴 기록에 붙일, 이번 턴 탭별 머문 시간(기록하면 비운다 · P-ARCH-98) */
+  pendingTabMs?: Record<string, number>;
   /**
    * [#388 ① A1] 여러 달 진행 한 번마다 — 시작 달 · 진행 종류 · 운영 모드였나 · 고른 달 수 · 실제로 간 달 수 · 멈춘 사유(끝까지 가면 없음).
    * PM 요청: 사람 판에서 「분기 진행이 끝까지 간 횟수」 · 중간 멈춤 사유별(IB 입찰 멈춤을 둘지 정하는 근거). 옛 기록에는 없다
@@ -83,10 +91,12 @@ export function withTurns(log: Playlog, fromMonth: number, toMonth: number, adva
   const add: PlayTurn[] = [];
   const kinds = log.pendingKinds && Object.keys(log.pendingKinds).length ? log.pendingKinds : undefined;
   const fill = log.pendingFill && log.pendingFill.casks > 0 ? log.pendingFill : undefined;
+  const tabMs = log.pendingTabMs && Object.keys(log.pendingTabMs).length ? log.pendingTabMs : undefined;
   for (let m = fromMonth + 1; m <= toMonth; m++) {
-    add.push({ month: m, activeMs: log.activeMs, actions: log.actions, ...(m === fromMonth + 1 && kinds ? { kinds } : {}), ...(m === fromMonth + 1 && fill ? { fill } : {}), ...(advance ? { advance } : {}) });
+    const first = m === fromMonth + 1;
+    add.push({ month: m, activeMs: log.activeMs, actions: log.actions, ...(first && kinds ? { kinds } : {}), ...(first && fill ? { fill } : {}), ...(first && tabMs ? { tabMs } : {}), ...(advance ? { advance } : {}) });
   }
-  const { pendingKinds: _done, pendingFill: _fill, ...rest } = log;
+  const { pendingKinds: _done, pendingFill: _fill, pendingTabMs: _tabs, ...rest } = log;
   return { ...rest, turns: [...log.turns, ...add] };
 }
 
@@ -102,6 +112,12 @@ export function recentActionCount(log: Pick<Playlog, 'turns' | 'pendingKinds'>, 
 export function withAction(log: Playlog, type?: string): Playlog {
   if (!type) return { ...log, actions: log.actions + 1 };
   return { ...log, actions: log.actions + 1, pendingKinds: { ...log.pendingKinds, [type]: (log.pendingKinds?.[type] ?? 0) + 1 } };
+}
+
+/** 플레이 시계 한 칸 (순수 함수 · P-ARCH-98) — 누적 시간에 더하고, 탭을 알면 이번 턴 그 탭 몫에도 더한다 */
+export function withTick(log: Playlog, ms: number, tab?: string): Playlog {
+  const next = { ...log, activeMs: log.activeMs + ms };
+  return tab ? { ...next, pendingTabMs: { ...log.pendingTabMs, [tab]: (log.pendingTabMs?.[tab] ?? 0) + ms } } : next;
 }
 
 /**
@@ -172,6 +188,9 @@ export function recordAction(type?: string): void { log = withAction(log, type);
 export function recordFill(t: FillTally): void { const next = withFill(log, t); if (next !== log) { log = next; store(); } }
 /** 다음 진행의 종류 — store가 엔진을 부르기 직전에 정하고, 달이 넘어간 기록에 붙인 뒤 비운다 */
 let nextAdvance: AdvanceKind | undefined;
+/** 지금 보고 있는 탭 (App이 알린다 · P-ARCH-98) — 시계가 한 칸 갈 때 이 탭에 시간을 단다 */
+let currentTab: string | undefined;
+export function setPlayTab(tab: string | undefined): void { currentTab = tab; }
 export function setNextAdvance(k: AdvanceKind | undefined): void { nextAdvance = k; }
 /** 여러 달 진행 한 번 (순수 함수 · #388 ① A1) — 1개월 진행은 남기지 않는다(턴 기록 `advance`로 이미 센다) */
 export function withAdvance(log: Playlog, r: AdvanceRecord): Playlog {
@@ -205,7 +224,7 @@ export function startPlayClock(): void {
   const touch = () => { lastInput = Date.now(); };
   for (const ev of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(ev, touch, { passive: true });
   clock = setInterval(() => {
-    if (document.visibilityState === 'visible' && Date.now() - lastInput < IDLE_MS) { log = { ...log, activeMs: log.activeMs + TICK_MS }; store(); }
+    if (document.visibilityState === 'visible' && Date.now() - lastInput < IDLE_MS) { log = withTick(log, TICK_MS, currentTab); store(); }
   }, TICK_MS);
 }
 
