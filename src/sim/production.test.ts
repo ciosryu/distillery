@@ -1381,6 +1381,29 @@ describe('자동 납품 함정 경고·하한 올리기 (#297, MGT P-MGT-45)', (
     expect(p().autoRestockMinMonths).toBeUndefined();
   });
 
+  it('[결정 #451] 자동 납품이 표기를 내린 달 — 메모에 수요 · 「지금 값은 새 기준가 × k」, 값이 그대로(× 1.5 이상)면 ⚠', async () => {
+    const { applyAutoRestock, LABEL_SHIFT_LOUD_MULTIPLE } = await import('./economics');
+    const run = (price: number) => {
+      const t = setup();
+      t.s.commerce.products = [t.p('W3')]; // 다툼 없이 3년 제품 하나
+      t.s.commerce.products[0]!.autoRestockMinMonths = 12; // 11차 턴 158: 하한을 표기 아래로(화면은 통 범위 고르기)
+      t.s.commerce.products[0]!.price = price;
+      t.mk('A', 20);
+      const report = { notes: [] as string[], expenses: {} } as never as import('./types').MonthReport;
+      applyAutoRestock(t.s, report);
+      return report.notes.find((n) => n.startsWith('자동 납품 「3년」 +')) ?? report.notes.join(' / ');
+    };
+    const loud = run(600000); // 앞 표기에 맞춘 값 그대로 — 새 기준가의 몇 배
+    expect(loud).toContain('「3년」 → 「1년」 표기');
+    expect(loud).toContain('지금 값은 새 기준가 ×');
+    expect(loud).toContain('— ⚠ ');
+    const k = Number(/새 기준가 × ([\d.]+)/.exec(loud)![1]);
+    expect(k).toBeGreaterThanOrEqual(LABEL_SHIFT_LOUD_MULTIPLE);
+    const quiet = run(1000); // 값을 이미 내렸다 — 표기 변화만 알리고 ⚠는 없다
+    expect(quiet).toContain('「3년」 → 「1년」 표기');
+    expect(quiet).not.toContain('⚠');
+  });
+
   it('① 하한이 긴 제품이 통이 모자라 굶는 달에만, 짧은 제품이 어린 통을 가져가면 다툼으로 알린다', async () => {
     const { autoRestockContest, applyAutoRestock } = await import('./economics');
     const t = setup();

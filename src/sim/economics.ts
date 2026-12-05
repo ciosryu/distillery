@@ -7,10 +7,11 @@ import { CASK_COST_SHARE_PER_FILL, CASK_STORAGE, CASKS } from './content/catalog
 import { stillStyleOf } from './stillShape'; // [결정 #422] 자동 납품 스타일 가름
 import { regionOf, siteOf, traditionalTaxFactor } from './content/regions';
 import { defaultPolicyPrice } from './content/market'; // 기본 정책 가격 (B1-4, MKT)
-import { agedWhiteLabel, agedWhiteLabelMonths, executeBlend, productAgeLabel, isCaskStrength, isWhiskyCategory, previewBlend, restockFinishOff, suggestedPrice, whiskyMinMonths, type BlendComponent, type BottleOptions } from './blending';
+import { agedWhiteLabel, agedWhiteLabelMonths, executeBlend, productAgeLabel, restockLabelChange, isCaskStrength, isWhiskyCategory, previewBlend, restockFinishOff, suggestedPrice, whiskyMinMonths, type BlendComponent, type BottleOptions } from './blending';
 import { finishOf, matureCask, vesselMaterial } from './maturation';
 import { capacityReport, orderPlan, steadyBatch } from './production';
-import { demandFor, distributionCostPerBottle, domesticDemands, priceOptions } from './market';
+import { demandFor, distributionCostPerBottle, domesticDemands, knownState, priceOptions } from './market';
+import { labelShift, labelShiftParts, labelShiftText, type LabelShift } from './labelShift'; // [결정 #451] 표기가 내려가면 값을 함께 (MKT 셈 한 곳 — 순환은 labelShift가 함수 안에서만 써서 안전)
 import { outboundLogistics } from './sites';
 import { calendar, slotsUsed, warehouseCapacity } from './util';
 import { FLAGSHIP_RESERVE_TAG, preferredCaskIds, protectedCaskIds, reserveCaskIds, tagDef } from './tags';
@@ -1250,6 +1251,18 @@ export function autoRestockContestChoices(s: GameState, p: Product, c: { rival: 
   return `(1) 「${p.name}」 통 하한을 ${Math.floor(c.rivalFloor / 12)}년으로 올린다 (2) 「${c.rival.name}」 통 하한을 내린다${drop} (3) 아껴 둘 통에 「보호」 태그(자동 납품이 쓰지 않는다)`;
 }
 
+// ───────────── [결정 #451] 표기가 내려가면 값을 함께 — 눈에 띄게 할 문턱 ─────────────
+
+/** 보충 뒤 지금 값이 새 기준가의 이 배수 이상이면(값이 앞 표기에 맞춘 그대로) 눈에 띄게 알린다 `[튜닝]` — 11차 넷은 × 5.9 ~ 6.9였다 */
+export const LABEL_SHIFT_LOUD_MULTIPLE = 1.5;
+
+/** 결산 메모 · 병입 화면 보충 줄이 「⚠」(주황)로 보일까 — 표기를 아예 잃거나, 지금 값이 새 기준가 × `LABEL_SHIFT_LOUD_MULTIPLE` 이상 */
+export function labelShiftLoud(sh: Pick<LabelShift, 'change' | 'demandNow' | 'demandAfter' | 'price' | 'suggestedAfter'>): boolean {
+  if (sh.change.lost) return true;
+  const { multiple } = labelShiftParts(sh);
+  return multiple != null && multiple >= LABEL_SHIFT_LOUD_MULTIPLE;
+}
+
 /** 용기 통이 필요한 제품의 "못 채웠다" 사유 (#369) — 탱크로 대신하지 않는다 */
 const vesselNeedText = (s: GameState, p: Product): string | null => {
   const vn = autoRestockVesselNeed(s, p);
@@ -1290,12 +1303,17 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     const before = p.stockBottles;
     const labelBefore = productAgeLabel(p); // [P-MKT-59 · #444 ⑤] 표기가 바뀐 달만 메모에 덧붙인다(11차: 「오크소주」가 1개월 통으로 표기를 잃었는데 기록이 없었다)
     const finishOff = restockFinishOff(p, pv.finishMonths); // [결정 #362] 이 보충으로 피니시 표기 효과가 꺼지면 알린다(채우는 것은 그대로 — 판단은 플레이어)
+    // [결정 #451] 표기가 바뀌면 수요 · 값 배수를 함께 — 보충 전 상태(아는 품질)로 센다(보충 뒤로 세면 「지금 = 새」가 된다). 표기가 그대로인 달은 셈하지 않는다
+    const batchAge = { ageYears: pv.ageYears, oakMonths: pv.minOakMonths, restMonths: pv.minRestMonths };
+    const shift = restockLabelChange(p, batchAge) ? labelShift(knownState(s), p, monthOfYear, batchAge) : null;
     const res = executeBlend(s, plan.components, plan.opts);
     if (res.error || !res.product) { report.notes.push(`자동 납품 「${p.name}」 실패 — ${res.error ?? ''}`); continue; }
     const used = plan.components.map((c) => c.source === 'cask' ? c.id : '탱크').filter((v, i, a) => a.indexOf(v) === i).join(', ');
     const short = res.product.stockBottles < plan.target ? ` — 원액이 모자라 목표의 ${Math.round((res.product.stockBottles / plan.target) * 100)}%까지만` : '';
     const labelAfter = productAgeLabel(res.product);
-    const relabel = labelBefore && labelAfter !== labelBefore ? ` — 표기 「${labelBefore}」 → ${labelAfter ? `「${labelAfter}」` : '없음'}` : '';
+    const relabel = labelBefore && labelAfter !== labelBefore
+      ? shift ? ` — ${labelShiftLoud(shift) ? '⚠ ' : ''}${labelShiftText(shift)}` : ` — 표기 「${labelBefore}」 → ${labelAfter ? `「${labelAfter}」` : '없음'}`
+      : '';
     report.notes.push(`자동 납품 「${res.product.name}」 +${(res.product.stockBottles - before).toLocaleString()}병 (목표 ${plan.target.toLocaleString()}병 = ${p0.autoRestock}개월분, 원액 ${used})${short}${relabel}`);
     if (finishOff) report.notes.push(`자동 납품 「${res.product.name}」 — 피니시 ${finishOff.after}개월 원액이 섞여 피니시 표기 효과가 꺼졌다(${finishOff.min}개월 이상이어야 켜진다 · 전 ${finishOff.before}개월)`);
     // 결산표에 보이게 — 현금은 executeBlend가 이미 뺐다(리포트 표시용)

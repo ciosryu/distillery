@@ -7,9 +7,9 @@ import { CATEGORY } from '../../sim/content/categories';
 import { AXIS } from '../../sim/content/axes';
 import { agePerception, calendar, estimateBlend, finishOf, type Cask, type CaskTypeId, hexOf, whiskyMinMonths, type ProfileAxis, type SpiritLot, priceAtQuality, weightedAverage, finishLabel, HEX_AXES, HEX_LABEL, knownReads, type Hex, DUTY_FREE, isWhiskyCategory, dutyFreeAgedAppeal, dutyFreeSlotBlocker, hasDutyFree, nextDutyFreeEdition, previewBlend, productDutyFreeDemand, demandFor, topNotes, type BlendComponent, type BottleOptions, type Product, type SpiritKind, type AxisId, type KnownRead, vesselMaterial, sampleAxesOf, restockable, monthLabel, skuSplitEqual, isCaskStrength, knownProductQuality, restockMix, restockPrior, recipeSharesOf, RESTOCK_PRIOR_SIGMA_FLOOR, batchQualityKnown, hidesProductQuality, newFinishShort, restockFinishOff, restockLabelChange, caskStrengthCompare, CS_COMPARE_ABV, knownState } from '../../sim';
 import { agedWhitePerception } from '../../sim/content/market';
-import { labelDemandShift } from '../agedLabelWarn'; // [P-MKT-59 뒷정리 · MKT #1375] 보충 뒤 숙성 표기 → 이번 달 수요 전후
+import { labelShift, labelShiftText } from '../../sim/labelShift'; // [결정 #451] 보충 뒤 숙성 표기 → 수요 · 값 배수 (MKT 셈 한 곳)
 import { regionOf } from '../../sim/content/regions';
-import { autoRestockCeiling, autoRestockFloor, autoRestockHint, currentSuggested, handRestockCount, STANDARD_BOTTLE, stockMonthsAfter, STOCK_STRONG_WARN_MONTHS, STOCK_WARN_MONTHS } from '../../sim/economics';
+import { autoRestockCeiling, autoRestockFloor, autoRestockHint, currentSuggested, handRestockCount, labelShiftLoud, STANDARD_BOTTLE, stockMonthsAfter, STOCK_STRONG_WARN_MONTHS, STOCK_WARN_MONTHS } from '../../sim/economics';
 import { overhangFactor } from '../../sim/retail'; // 제품 재고 적체 → 수요 배수(시장이 쓰는 그 함수 — 9차 중간 기록: 오크소주 31.8개월 ×0.60이 어느 화면에도 없었다)
 import { protectedCaskIds, reserveCaskIds } from '../../sim/tags';
 import { campaignMinOakMonths, campaignWon, isFlagshipCandidate, rulesVersionOf } from '../../sim';
@@ -536,19 +536,18 @@ export function Bottling() {
                     const off = restockFinishOff(restockTarget, preview.finishMonths);
                     return off ? <span className="block font-medium text-amber-800 dark:text-amber-300">⚠ 보충 뒤 피니시 {off.before}개월 → <b>{off.after}개월</b> — {off.min}개월 미만이라 「{finishLabel(restockTarget.finish!)}」 표기 효과(매력도 · 기대 가격)가 꺼진다. 피니시 통에서 {off.min}개월 이상 쉰 원액으로 보충하세요(새 배치가 {off.min}개월 미만이면 재고를 다 판 뒤에도 꺼진다)</span> : null;
                   })()}
-                  {/* [P-MKT-59 · 결정 #444 ⑤ PROD 몫] 보충 뒤 숙성 표기 — 짧은 쪽 규칙(restockedProduct). 표기를 잃으면 강조, 단계만 내려가면 회색(MKT #1366 「채울 원액」 경고와 같은 문턱).
-                      수요 %는 MKT labelDemandShift(#1375) — 판매 화면 「채울 원액」 경고와 같은 셈(아는 품질 · 지금 값 · 진열 그대로 표기만 바꾼 이번 달 어림) */}
+                  {/* [P-MKT-59 · 결정 #444 ⑤ · 결정 #451 PROD 몫] 보충 뒤 숙성 표기 — 짧은 쪽 규칙(restockedProduct). 수요 % · 「지금 값은 새 기준가 × k」는 MKT labelShift(셈 한 곳 —
+                      판매 화면 통 하한 경고 · 자동 납품 결산 메모와 같은 숫자). 표기를 잃거나 값이 새 기준가 × LABEL_SHIFT_LOUD_MULTIPLE 이상이면 주황(11차 포트캐스크: 20개월 원액으로 1년 표기 · 353,400원 그대로 0병) */}
                   {(() => {
                     const batch = { ageYears: preview.ageYears, oakMonths: preview.minOakMonths, restMonths: preview.minRestMonths };
                     const ch = restockLabelChange(restockTarget, batch);
                     if (!ch) return null;
-                    const sh = labelDemandShift(knownState(s), restockTarget, calendar(s).monthOfYear, batch);
-                    const d = sh && sh.demandNow > 0 ? Math.round((sh.demandAfter / sh.demandNow - 1) * 100) : null;
-                    const demand = d != null && d < 0 ? <> · 이번 달 국내 수요 약 <b>−{Math.abs(d)}%</b>(어림)</> : null;
-                    const tip = '수요는 지금 값 · 진열 그대로 숙성 표기만 바꾼 이번 달 국내 수요 어림(아는 품질) — 판매 화면 「채울 원액」 경고와 같은 셈';
-                    return ch.lost
-                      ? <span className="block font-medium text-amber-800 dark:text-amber-300" title={tip}>⚠ 보충 뒤 숙성 표기 「{ch.before}」 → <b>없음</b>{demand} — 매대에 섞이는 병 중 짧은 쪽을 따른다. 표기를 잃으면 수요 · 기대 가격이 함께 내려간다(남은 재고를 다 판 뒤 보충하거나, 표기 이상 쉰 원액으로 채우세요)</span>
-                      : <span className="block text-stone-600 dark:text-stone-400" title={tip}>보충 뒤 숙성 표기 「{ch.before}」 → 「{ch.after}」{demand}(매대에 섞이는 병 중 짧은 쪽)</span>;
+                    const sh = labelShift(knownState(s), restockTarget, calendar(s).monthOfYear, batch);
+                    const text = sh ? labelShiftText(sh) : `「${ch.before}」 → ${ch.after ? `「${ch.after}」 표기` : '표기 없음'}`;
+                    const tip = '수요는 지금 값 · 진열 그대로 숙성 표기만 바꾼 이번 달 국내 수요 어림(아는 품질). 기준가는 보충 뒤 표기 · 아는 품질로 다시 센 권장 기준 — 판매 화면 통 하한 경고 · 자동 납품 결산 메모와 같은 셈';
+                    if (ch.lost) return <span className="block font-medium text-amber-800 dark:text-amber-300" title={tip}>⚠ 보충 뒤 {text} — 매대에 섞이는 병 중 짧은 쪽을 따른다. 표기를 잃으면 수요 · 기대 가격이 함께 내려간다(남은 재고를 다 판 뒤 보충하거나, 표기 이상 쉰 원액으로 채우세요)</span>;
+                    if (sh && labelShiftLoud(sh)) return <span className="block font-medium text-amber-800 dark:text-amber-300" title={tip}>⚠ 보충 뒤 {text} — 값이 앞 표기에 맞춰져 있다. 보충한 뒤 값을 내리거나, 표기 이상 쉰 원액으로 채우세요(매대에 섞이는 병 중 짧은 쪽)</span>;
+                    return <span className="block text-stone-600 dark:text-stone-400" title={tip}>보충 뒤 {text}(매대에 섞이는 병 중 짧은 쪽)</span>;
                   })()}
                   {restockStock && (
                     <span title="판매 평균의 6개월 치를 넘게 쌓이면 할인 이미지로 수요가 줄어든다(최저 ×0.6). 재고를 줄이면 돌아온다 — 판매 화면 「재고 n개월 치 · 수요 ×f」와 같은 셈(MKT)" className={`block ${restockStock.after > STOCK_STRONG_WARN_MONTHS ? 'font-medium text-rose-700 dark:text-rose-400' : restockStock.after > STOCK_WARN_MONTHS ? 'text-amber-800 dark:text-amber-300' : ''}`}>
