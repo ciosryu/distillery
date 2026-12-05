@@ -111,7 +111,7 @@ describe('후보가 아닌 통에 붙인 예비 (2026-11-11, PROD #300 테스트
   });
 });
 
-describe('자동 예비 — 새 캠페인(v16)은 12년 탄닌 감점 작은 통 먼저 (P-ARCH-96 · 결정 #444 ③)', () => {
+describe('자동 예비 — 새 캠페인(v16)은 12년 탄닌 감점 작은 통 먼저 ([결정 #446] · P-ARCH-96)', () => {
   /** v16 판에 버번 몰트 통을 [id, 오크 개월, 활성도]로 넣는다 — 활성도 1 ≈ 첫 채움, 0.6 ≈ 리필(refillState) */
   function v16(rows: [string, number, number][]): GameState {
     const s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
