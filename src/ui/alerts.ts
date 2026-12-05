@@ -395,11 +395,11 @@ export function bottleableNow(s: GameState): { ready: number; readyReserved: num
 }
 
 /**
- * 피니싱이 권장 기간을 넘긴 통 (#345 ② GAP-PROD-4) — 마지막 통 구간(`finishOf`)이 권장 상한(`FINISH.recommendedMonths[1]`)을 넘은, 고객 소유가 아닌 통.
+ * 피니싱이 너무 길어진 통 (#345 ② GAP-PROD-4) — 마지막 통 구간(`finishOf`)이 경고 문턱(`FINISH.longWarnMonths` — [결정 #448] 12개월, 권장 상한 6개월과 따로)을 넘은, 고객 소유가 아닌 통.
  * 숙성 개월 · 통 종류만 읽는다(원액 맛 · 품질을 읽지 않음 — 넘었다고 반드시 나빠지는 것이 아니라 "시즈닝 향이 덮을 수 있다"는 안내)
  */
 export function finishOverdue(s: GameState): { id: string; months: number; label: string }[] {
-  const hi = FINISH.recommendedMonths[1];
+  const hi = FINISH.longWarnMonths;
   return s.inventory.casks.flatMap((c) => {
     const f = c.contents && !c.owner ? finishOf(c.contents) : null;
     return f && f.months > hi ? [{ id: c.id, months: f.months, label: finishLabel(f.typeId) }] : [];
@@ -515,11 +515,11 @@ export function monthTodos(s: GameState): Todo[] {
       out.push({ id: 'restock-short', level: 'warn', text: `자동 납품 — 「${p.name}」 채울 원액이 없다(재고 ${p.stockBottles.toLocaleString()}병) — ${why}${short.length > 1 ? ` · 외 ${short.length - 1}개 제품` : ''}`, action: whisky ? '통입·병입' : '생산 지시로', target: whisky ? { tab: 'bottling' } : { anchor: 'mvp-orders' } });
     }
   }
-  // #345 ② 피니싱 권장 기간을 넘긴 통 — 병입하거나 계속 둘지. 피니싱은 한 번만이라 다른 통으로 다시 옮길 수 없다(FINISH.maxFinishes)
+  // #345 ② 피니싱이 너무 길어진 통([결정 #448] 12개월 넘음) — 병입하거나 계속 둘지. 피니싱은 한 번만이라 다른 통으로 다시 옮길 수 없다(FINISH.maxFinishes)
   const overdue = finishOverdue(s);
   if (overdue.length) {
     const o = overdue[0]!;
-    out.push({ id: 'finish-long', level: 'warn', text: `피니싱 ${overdue.length}통이 권장 기간(최대 ${FINISH.recommendedMonths[1]}개월)을 넘었다 — ${o.id} ${o.label} ${o.months}개월째${overdue.length > 1 ? ` 외 ${overdue.length - 1}통` : ''}. 오래 두면 시즈닝 향이 원래 성격을 덮어 품질이 내려갈 수 있다 — 샘플을 다시 떠 보고 병입할지 정하라(피니싱은 한 번만이라 다른 통으로 옮길 수 없다)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
+    out.push({ id: 'finish-long', level: 'warn', text: `피니싱 ${overdue.length}통이 ${FINISH.longWarnMonths}개월을 넘었다(권장 ${FINISH.recommendedMonths[0]} ~ ${FINISH.recommendedMonths[1]}개월) — ${o.id} ${o.label} ${o.months}개월째${overdue.length > 1 ? ` 외 ${overdue.length - 1}통` : ''}. 오래 두면 시즈닝 향이 원래 성격을 덮어 품질이 내려갈 수 있다 — 샘플을 다시 떠 보고 병입할지 정하라(피니싱은 한 번만이라 다른 통으로 옮길 수 없다)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
   }
   // 핸드필 존 (#233) — 지었는데 지정한 통이 없다(처음, 또는 통이 비어 풀림). 숙성 중인 캐스크 칸이 접혀 있어 놓치기 쉽다
   if (s.scenario && hasHandfillZone(s) && !handfillCask(s) && s.production.equipment.some((e) => EQUIPMENT[e.catalogId]?.kind === 'visitor' && e.readyMonth <= s.month)) {
