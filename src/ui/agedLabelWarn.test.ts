@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { parsePlayFile } from '../store/playlog';
 import { agedWhiteLabel, calendar, knownState, type GameState, type Product } from '../sim';
 import { restockLabelChange } from '../sim/blending';
-import { agedLabelLossWarn, agedLabelWarnText, labelDemandShift, whiskyFloorShift, whiskyFloorWarnText } from './agedLabelWarn';
+import { agedLabelLossWarn, agedLabelWarnText, contestLineText, labelDemandShift, whiskyFloorShift, whiskyFloorWarnText } from './agedLabelWarn';
 import { labelShift } from '../sim/labelShift';
 import { overGuideMultiple } from './SellThroughNote';
-import { currentSuggested } from '../sim/economics';
+import { autoRestockContestChoices, currentSuggested } from '../sim/economics';
 
 const load = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/11/distillery-mvp-standard-y7m1-202612040614.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
 const withProduct = (s: GameState, name: string, patch: Partial<Product>): GameState =>
@@ -112,5 +112,21 @@ describe('[결정 #451 ③] 지금 값이 기준가 × 4 위면 한 줄 — 손 
     expect(overGuideMultiple({ ...p, stockBottles: 0 }, sug)).toBeNull();
     expect(overGuideMultiple({ ...p, dutyFreeOnly: true }, sug)).toBeNull();
     expect(overGuideMultiple(p, null)).toBeNull();
+  });
+});
+
+describe('[결정 #452] 판매 화면 통 다툼 줄 — 결산 메모 · 할 일과 같은 권고 셋', () => {
+  it('「더 퍼스트」(1년)가 「마스터스초이스」(3년) 재고가 될 어린 통을 가져가는 꼴 — 권고 셋 · (2)에 값 확인 · 옛 「자동 납품을 끄세요」 없음', () => {
+    const s = withProduct(load163(), '김포 마스터스초이스', { ageYears: 3, oakMonths: 36 });
+    const p = s.commerce.products.find((x) => x.name === '김포 더 퍼스트')!;
+    const rival = s.commerce.products.find((x) => x.name === '김포 마스터스초이스')!;
+    const c = { rival, rivalFloor: 36, youngCasks: 4 };
+    const t = contestLineText(s, p, c);
+    expect(t.startsWith('⚠ 「김포 마스터스초이스」(3년 이상 통)이 통이 모자라 못 채우는데, 이 제품의 자동 납품이 그 재고가 될 어린 통 4개를 먼저 가져간다 — 고르기: ')).toBe(true);
+    expect(t.endsWith(autoRestockContestChoices(s, p, c))).toBe(true);
+    expect(t).toContain('(1) 「김포 더 퍼스트」 통 하한을 3년으로 올린다');
+    expect(t).toMatch(/\(2\) 「김포 마스터스초이스」 통 하한을 내린다 — 표기가 3년 → \d+년으로 내려가니 값을 확인/);
+    expect(t).toContain('(3) 아껴 둘 통에 「보호」 태그');
+    expect(t).not.toContain('자동 납품을 끄세요');
   });
 });
