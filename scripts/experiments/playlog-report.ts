@@ -44,6 +44,18 @@ else {
   console.log(`- 첫 24턴 ≤ 90분: ${t24 == null ? '아직 24턴 전' : `${min(t24)} ${t24 <= 90 * 60_000 ? '✅' : '❌'}`}`);
   console.log(`- 2시간 안에 첫 위스키 판매: ${whiskySale == null ? '아직 없음' : `${whiskySale}개월째, 그때까지 ${min(tWhisky)} ${tWhisky != null && tWhisky <= 120 * 60_000 ? '✅' : '❌'}`}`);
   slowTurns(playlog);
+  tabTime(playlog);
+}
+
+/** [P-ARCH-98] 탭별 머문 시간 — 판 전체 · 연차별. 옛 기록(이 기능 전)에는 없다 */
+function tabTime(log: Playlog): void {
+  const rows = log.turns.filter((t) => t.tabMs);
+  if (!rows.length) { console.log('- 탭별 머문 시간: 기록 없음(이 기능 전의 판)'); return; }
+  const sum = (ts: typeof rows) => ts.reduce<Record<string, number>>((m, t) => { for (const [k, v] of Object.entries(t.tabMs!)) m[k] = (m[k] ?? 0) + v; return m; }, {});
+  const line = (m: Record<string, number>) => { const all = Object.values(m).reduce((a, b) => a + b, 0) || 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${min(v)}(${Math.round((v / all) * 100)}%)`).join(' · '); };
+  console.log(`- 탭별 머문 시간(기록된 ${rows.length}턴): ${line(sum(rows))}`);
+  const years = [...new Set(rows.map((t) => Math.ceil(t.month / 12)))].sort((a, b) => a - b);
+  for (const y of years) console.log(`  - ${y}년 차: ${line(sum(rows.filter((t) => Math.ceil(t.month / 12) === y)))}`);
 }
 
 // ── §7.1 볼 것 ──
