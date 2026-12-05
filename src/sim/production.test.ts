@@ -1393,6 +1393,24 @@ describe('자동 납품 함정 경고·하한 올리기 (#297, MGT P-MGT-45)', (
     const report = { notes: [] as string[], expenses: {} } as never as import('./types').MonthReport;
     applyAutoRestock(t.s, report);
     expect(report.notes.some((n) => n.includes('「1년」') && n.includes('「3년」'))).toBe(true);
+    // [결정 #452] 권고 셋 — 어린 제품 하한 올림 · 못 채우는 제품 하한 내림(표기 · 값) · 보호 태그
+    const note = report.notes.find((n) => n.includes('어린 통'))!;
+    expect(note).toContain('(1)');
+    expect(note).toContain('(2)');
+    expect(note).toContain('3년 → 1년');
+    expect(note).toContain('「보호」 태그');
+    // 같은 메모가 AUTO_RESTOCK_CONTEST_FOLD달 이어지면 접는다(머리말이 같아 연속은 계속 센다)
+    const { autoRestockContestMonths, AUTO_RESTOCK_CONTEST_FOLD } = await import('./economics');
+    expect(autoRestockContestMonths(t.s, t.p('W1'))).toBe(0);
+    for (let i = 0; i < AUTO_RESTOCK_CONTEST_FOLD; i++) t.s.history.reports.push({ month: t.s.month - AUTO_RESTOCK_CONTEST_FOLD + i, notes: [note] } as never);
+    expect(autoRestockContestMonths(t.s, t.p('W1'))).toBe(AUTO_RESTOCK_CONTEST_FOLD);
+    expect(autoRestockContestMonths(t.s, t.p('W3'))).toBe(0);
+    const folded = c;
+    const { autoRestockContestNote } = await import('./economics');
+    const short = autoRestockContestNote(t.s, t.p('W1'), folded!, AUTO_RESTOCK_CONTEST_FOLD + 1);
+    expect(short).toContain(`${AUTO_RESTOCK_CONTEST_FOLD + 1}달째`);
+    expect(short).not.toContain('(1)');
+    expect(autoRestockContestNote(t.s, t.p('W1'), folded!, AUTO_RESTOCK_CONTEST_FOLD)).toContain('(1)');
     // 긴 제품이 지금 채울 통이 있으면 다툼이 아니다(경고 안 뜸)
     const u = setup();
     u.mk('A', 20); u.mk('O1', 40, 190); u.mk('O2', 40, 190); u.mk('O3', 40, 190); u.mk('O4', 40, 190);
