@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { parsePlayFile } from '../store/playlog';
 import { agedWhiteLabel, calendar, knownState, type GameState, type Product } from '../sim';
 import { restockLabelChange } from '../sim/blending';
-import { agedLabelLossWarn, agedLabelWarnText, labelDemandShift } from './agedLabelWarn';
+import { agedLabelLossWarn, agedLabelWarnText, labelDemandShift, whiskyFloorShift, whiskyFloorWarnText } from './agedLabelWarn';
+import { labelShift } from '../sim/labelShift';
+import { overGuideMultiple } from './SellThroughNote';
+import { currentSuggested } from '../sim/economics';
 
 const load = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/11/distillery-mvp-standard-y7m1-202612040614.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
 const withProduct = (s: GameState, name: string, patch: Partial<Product>): GameState =>
@@ -60,5 +63,54 @@ describe('[P-MKT-59] 숙성 소주 표기를 잃을 채울 원액', () => {
     const empty = withProduct(s, '김포 오크소주', { stockBottles: 0 });
     const e = empty.commerce.products.find((x) => x.name === '김포 오크소주')!;
     expect(labelDemandShift(knownState(empty), e, moy, { ageYears: null, oakMonths: 36, restMonths: 0 })!.change.after).toBe('오크 3년 숙성');
+  });
+});
+
+// [결정 #451 ① ③] 11차 163개월 세이브 — 위스키 통 하한 경고 · 길잡이 범위 위 한 줄
+const load163 = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/11/distillery-mvp-standard-y14m8-202612051456.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
+
+describe('[결정 #451 ①] 위스키 자동 납품 통 하한이 표기 아래면 — 표기 · 수요 % · 값 배수', () => {
+  it('「마스터스초이스」 5년 표기 · 하한 12개월(턴 158 꼴): 「5년」 → 「1년」 · 수요 −x% · 새 기준가 × k', () => {
+    const s = withProduct(load163(), '김포 마스터스초이스', { ageYears: 5, oakMonths: 60, stockBottles: 0 });
+    const ks = knownState(s); const moy = calendar(s).monthOfYear;
+    const p = s.commerce.products.find((x) => x.name === '김포 마스터스초이스')!;
+    const sh = whiskyFloorShift(ks, p, moy, 12)!;
+    expect(sh).toEqual(labelShift(ks, p, moy, { ageYears: 1, oakMonths: 12 })); // 병입 줄 · 결산 메모와 같은 셈
+    expect(sh.change).toEqual({ before: '5년', after: '1년', lost: false });
+    expect(whiskyFloorWarnText(sh)).toMatch(/^⚠ 어린 통이 섞이면 보충 뒤 「5년」 → 「1년」 표기 · 국내 수요 약 −\d+%\(어림\) · 지금 값은 새 기준가 × \d+\.\d$/);
+    // 「연수가 내려감」(표기가 남아도)에도 낸다
+    expect(whiskyFloorShift(ks, p, moy, 36)!.change).toEqual({ before: '5년', after: '3년', lost: false });
+  });
+
+  it('하한이 표기 이상 · 표기 없음 · 위스키 아님이면 null — labelDemandShift는 labelShift 그대로', () => {
+    const s = withProduct(load163(), '김포 마스터스초이스', { ageYears: 5, oakMonths: 60 });
+    const ks = knownState(s); const moy = calendar(s).monthOfYear;
+    const p = s.commerce.products.find((x) => x.name === '김포 마스터스초이스')!;
+    expect(whiskyFloorShift(ks, p, moy, 60)).toBeNull();
+    expect(whiskyFloorShift(ks, p, moy, 72)).toBeNull();
+    expect(whiskyFloorShift(ks, { ...p, ageYears: null }, moy, 12)).toBeNull();
+    const soju = s.commerce.products.find((x) => x.name === '김포 오크소주')!;
+    expect(whiskyFloorShift(ks, soju, moy, 1)).toBeNull();
+    expect(labelDemandShift(ks, p, moy, { ageYears: 1, oakMonths: 12 })).toEqual(labelShift(ks, p, moy, { ageYears: 1, oakMonths: 12 }));
+  });
+});
+
+describe('[결정 #451 ③] 지금 값이 기준가 × 4 위면 한 줄 — 손 병입 제품 포함', () => {
+  const sugOf = (s: GameState, name: string) => { const ks = knownState(s); return currentSuggested(ks, ks.commerce.products.find((x) => x.name === name)!); };
+  it('163개월: 「마스터스초이스」 × 6.9 · 손 병입 「포트캐스크」 × 6.6 · 「셰리캐스크」 · 「스위트」 × 5.9', () => {
+    const s = load163();
+    const k = (name: string) => overGuideMultiple(s.commerce.products.find((x) => x.name === name)!, sugOf(s, name));
+    expect(s.commerce.products.find((x) => x.name === '김포 포트캐스크')!.autoRestock ?? 0).toBeFalsy();
+    expect([k('김포 마스터스초이스'), k('김포 포트캐스크'), k('김포 싱글그레인 셰리캐스크'), k('김포 스위트')]).toEqual([6.9, 6.6, 5.9, 5.9]);
+  });
+  it('× 4 이하 · 재고 0 · 면세 · 기준가 없음이면 null', () => {
+    const s = load163();
+    const p = s.commerce.products.find((x) => x.name === '김포 마스터스초이스')!;
+    const sug = sugOf(s, '김포 마스터스초이스');
+    expect(overGuideMultiple({ ...p, price: sug * 4 }, sug)).toBeNull();
+    expect(overGuideMultiple({ ...p, price: sug * 4 + 100 }, sug)).toBe(4);
+    expect(overGuideMultiple({ ...p, stockBottles: 0 }, sug)).toBeNull();
+    expect(overGuideMultiple({ ...p, dutyFreeOnly: true }, sug)).toBeNull();
+    expect(overGuideMultiple(p, null)).toBeNull();
   });
 });
