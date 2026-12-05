@@ -16,7 +16,7 @@ import { exportShortfalls } from '../sim/market';
 import { retailBreakRemaining, retailCancellationCost } from '../sim/deals';
 import { OVERHANG, overhangFactor, overhangMonths } from '../sim/retail';
 import { autoFillPreview, ONGGI_IDLE_NOTE_MONTHS, onggiAutoFillOn } from '../sim/autoFill';
-import { autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
+import { AUTO_RESTOCK_CONTEST_FOLD, autoRestockContest, autoRestockContestChoices, autoRestockContestMonths, autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
 import { reserveCaskIds } from '../sim/tags';
 import { tanninOutlook } from '../sim/warehouse'; // [결정 #411] 12년 탄닌 전망(PROD 계산 — 통 표와 같은 값)
 import { candidateHorizon, caskEligibility, isCampaignCandidate } from '../sim/ledger';
@@ -350,10 +350,11 @@ export function maltStoppedMonths(s: GameState): number {
  * 결품(#204, 다음 달 매출을 잃는다)은 #203 뒤에 들어와 목록에 없었고 샘플 바로 위로 밀려 있었다 → 비지터 센터 다음
  */
 // IB 입찰(#224)은 답할 기한이 있는 제안이라 결품 바로 다음으로 올렸다 — 후반 확인 판 오너: 제안이 왔는데 못 봐서 사라졌다(#253)
-export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
+export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'restock-contest', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
 // 꼬리 8개(defense·whisky·aged3·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
 // `stage-<단계>` 할 일(#215)은 #416 맨 위 띠로 옮겼다 — 아래 순위 처리는 옛 id가 다시 들어와도 맨 위에 두려는 것
-const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const i = TODO_ORDER.indexOf(id); return i < 0 ? TODO_ORDER.indexOf('sample') - 0.5 : i; };
+// 「id:제품」 꼴(닫기를 다툼마다 따로 — #452)은 앞부분으로 순위를 매긴다
+const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const i = TODO_ORDER.indexOf(id.split(':')[0]!); return i < 0 ? TODO_ORDER.indexOf('sample') - 0.5 : i; };
 // danger 등급은 새 기능 바로 아래로 올린다(같은 danger끼리는 위 순서) — 6차 판: 오래 통입 대기(fill danger)가 할 일 3번째에 묻혔다
 const todoKey = (t: Todo) => (t.level === 'danger' && !t.id.startsWith('stage-') ? -1 + todoRank(t.id) / 100 : todoRank(t.id));
 
@@ -518,6 +519,17 @@ export function monthTodos(s: GameState): Todo[] {
     out.push({ id: 'restock-starved', level: 'warn', text: `「${p.name}」 자동 납품이 ${n}달째 못 채웠다${why ? ` — ${why}` : ''}. ${autoRestockRemedy(s, p)}${starved.length > 1 ? ` · 외 ${starved.length - 1}개 제품` : ''}`, action: go ? go.action : byPolicy ? '숙성고 띠 정책' : '판매', target: go ? { anchor: go.anchor } : byPolicy ? { anchor: 'mvp-warehouse' } : { tab: 'sales' } });
   }
   const starvedIds = new Set(starved.map((x) => x.p.id));
+  // [결정 #452] 자동 납품 통 다툼 메모(PROD `autoRestockContestMonths` — 결산 메모로 센다)가 3달 이어지면 할 일로 한 번 올린다 — 메모는 그 뒤 접힌다.
+  // 메모는 결산 기준이고 할 일은 지금 상태 기준이라, 이번 달 다툼이 풀렸으면(`autoRestockContest` null) 띄우지 않는다. 닫으면 같은 두 제품의 다툼은 다시 뜨지 않는다(다른 짝은 뜬다)
+  if (s.scenario) {
+    const contests = s.commerce.products.map((p) => ({ p, n: autoRestockContestMonths(s, p) })).filter((x) => x.n >= AUTO_RESTOCK_CONTEST_FOLD)
+      .map((x) => ({ ...x, c: autoRestockContest(s, x.p) })).filter((x): x is typeof x & { c: NonNullable<typeof x.c> } => !!x.c)
+      .sort((a, b) => b.n - a.n || a.p.id.localeCompare(b.p.id));
+    if (contests.length) {
+      const { p, n, c } = contests[0]!;
+      out.push({ id: `restock-contest:${p.id}:${c.rival.id}`, level: 'warn', closable: true, text: `「${p.name}」 자동 납품이 ${n}달째 「${c.rival.name}」 몫 어린 통을 가져간다 — 「${c.rival.name}」(${Math.floor(c.rivalFloor / 12)}년 이상 통)은 통이 모자라 못 채우는 중. 고르기: ${autoRestockContestChoices(s, p, c)}${contests.length > 1 ? ` · 외 ${contests.length - 1}개 제품` : ''}`, action: '판매', target: { tab: 'sales' } });
+    }
+  }
   // 자동 납품이 원액을 못 찾는 제품 (#243, 5차 판: 「안성 소주」가 탱크를 다 써 「옹기소주」가 못 채워졌는데 이유를 몰랐다)
   if (s.scenario) {
     const short = s.commerce.products.filter((p) => !starvedIds.has(p.id) && p.autoRestock && autoRestockSupported(p) && p.stockBottles < productMonthlyPace(s, p) && !autoRestockSources(s, p).length);
