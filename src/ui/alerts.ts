@@ -27,7 +27,7 @@ import { agingCheckPicks } from '../sim/staffTasks';
 import { AUTO_RESTOCK_EXPENSE, caskRunway, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
 import { monthlyFixedCost } from '../sim/loans';
 import { capacityReport } from '../sim/production';
-import { FINISH, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
+import { FINISH, finishCount, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
 import { taintShown } from '../sim/taint'; // [결정 #382] 오염 원액 꼬리표(코어)
 
 // ───────────── ① 파산 카운트다운 ─────────────
@@ -385,7 +385,7 @@ export function aged3Todo(s: GameState): { casks: number; left: number } | null 
  */
 export function finishTry(s: GameState): { casks: number } | null {
   if (!s.scenario || campaignWon(s) || isLocked(s, 'action:transferCask')) return null;
-  if (s.inventory.casks.some((c) => c.contents && finishOf(c.contents)) || s.commerce.products.some((p) => p.finish)) return null;
+  if (s.inventory.casks.some((c) => c.contents && finishOf(c.contents)) || s.inventory.lots.some((l) => finishCount(l) > 0) || s.commerce.products.some((p) => p.finish)) return null; // 탱크로 뺀 피니싱 원액도 「해 봤다」(PROD 의견)
   if (!s.commerce.products.some((p) => p.category === 'whisky')) return null;
   const reserve = reserveCaskIds(s);
   const casks = s.inventory.casks.filter((c) => c.contents && !c.owner && !c.contaminationKnown && !reserve.has(c.id) && c.contents.kind === 'malt' && c.contents.oakMonths >= AGED3_OAK_MONTHS).length;
