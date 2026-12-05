@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, emptyCaskOf, newGame, type GameState } from './index';
 import { newScenarioGame } from './newScenario';
 import { flagshipReserve } from './economics';
-import { caskTagIds, FLAGSHIP_RESERVE_TAG, planTag, protectedCaskIds, reserveCaskIds, selectCasks, tagDefs } from './tags';
+import { caskTagIds, FLAGSHIP_RESERVE_TAG, planTag, protectedCaskIds, RESERVE_PENALTY_OK, reserveCaskIds, selectCasks, tagDefs } from './tags';
+import { tanninOutlook } from './warehouse';
 
 // 캐스크 태그 (#249 ①) · 플래그십 예비 통 (#260) — 코어 ARCH
 
@@ -107,5 +108,36 @@ describe('후보가 아닌 통에 붙인 예비 (2026-11-11, PROD #300 테스트
     expect(protectedCaskIds(s).has('Y')).toBe(true);
     s = ok(s, { type: 'tagCasks', caskIds: ['O5'], add: [FLAGSHIP_RESERVE_TAG] }); // 후보에 직접 붙이면 그 통이 자리를 차지한다
     expect([...reserveCaskIds(s)].sort()).toEqual(['O', 'O2', 'O3', 'O5', 'Y']);
+  });
+});
+
+describe('자동 예비 — 새 캠페인(v16)은 12년 탄닌 감점 작은 통 먼저 ([결정 #446] · P-ARCH-96)', () => {
+  /** v16 판에 버번 몰트 통을 [id, 오크 개월, 활성도]로 넣는다 — 활성도 1 ≈ 첫 채움, 0.6 ≈ 리필(refillState) */
+  function v16(rows: [string, number, number][]): GameState {
+    const s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
+    s.month = 72;
+    s.inventory.casks = [];
+    for (const [id, oak, act] of rows) {
+      const c = emptyCaskOf(s, 'ex_bourbon_barrel'); c.id = id; c.activity = act;
+      c.contents = { id: `L${id}`, name: id, kind: 'malt', volumeL: 150, abv: 0.6, flavor: { cereal: 20 }, createdMonth: 0, oakMonths: oak, sourced: false, costPerLPA: 10_000 };
+      s.inventory.casks.push(c);
+    }
+    return s;
+  }
+  it('11차 모양 — 오래된 첫 채움 5통(감점 큼)보다 리필 통(감점 작음)을 오크 긴 순으로 지킨다 · 감점 0인 어린 통보다 12년에 가까운 리필 먼저', () => {
+    const s = v16([['F1', 70, 1], ['F2', 68, 1], ['F3', 68, 1], ['F4', 67, 1], ['F5', 67, 1], ['R1', 66, 0.6], ['R2', 64, 0.6], ['R3', 61, 0.6], ['R4', 58, 0.6], ['Y1', 30, 0.36], ['Y2', 28, 0.36]]);
+    const pen = (id: string) => tanninOutlook(s, s.inventory.casks.find((c) => c.id === id)!)!.penalty;
+    expect(pen('F1')).toBeGreaterThanOrEqual(RESERVE_PENALTY_OK);
+    expect(pen('R1')).toBeLessThan(RESERVE_PENALTY_OK);
+    expect(pen('Y1')).toBeLessThanOrEqual(pen('R1'));
+    expect([...reserveCaskIds(s)].sort()).toEqual(['R1', 'R2', 'R3', 'R4']);
+  });
+  it('감점 작은 통이 모자라면 나머지를 오크 긴 순으로 채운다 · 옛 판(legacy-v15)은 오크 긴 순 그대로', () => {
+    const s = v16([['F1', 70, 1], ['F2', 68, 1], ['F3', 67, 1], ['R1', 60, 0.6]]);
+    s.inventory.casks.push(...v16([['F4', 69, 1]]).inventory.casks);
+    expect([...reserveCaskIds(s)].sort()).toEqual(['F1', 'F2', 'F4', 'R1']); // R1 먼저 + 첫 채움 중 오크 긴 3통
+    const legacy = withCasks([['F1', 70], ['F2', 68], ['R1', 66], ['R2', 64], ['R3', 61]]);
+    for (const c of legacy.inventory.casks) if (c.id.startsWith('R')) c.activity = 0.6;
+    expect([...reserveCaskIds(legacy)].sort()).toEqual(['F1', 'F2', 'R1', 'R2']);
   });
 });
