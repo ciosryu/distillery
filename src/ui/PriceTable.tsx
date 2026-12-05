@@ -3,6 +3,7 @@ import { calendar, knownState } from '../sim';
 import { useGame } from '../store/game';
 import { Button, Card, NumberField, Table, Td } from './kit';
 import { num, won, wonFull } from './format';
+import { CARD_SELL_THROUGH_MONTHS } from './SellThroughNote';
 import { PRICE_TABLE_HORIZONS, priceTableRows, priceTableTotals, SUPPLY_GAP_RATIO, type SupplyMode } from './priceTableCalc';
 
 // [결정 #438 묶음 ③] 한 화면 가격표 (MKT · 화면만 — mkt-pricing-postrun.md §6.6 (ㄴ)). 셈은 `priceTableCalc.ts`(아는 품질 상태만 · 읽기만).
@@ -29,7 +30,7 @@ export function PriceTable() {
   const [open, setOpenRaw] = useState<boolean>(() => readFold() ?? PRICE_TABLE_OPEN_DEFAULT);
   const setOpen = (v: boolean) => { setOpenRaw(v); writeFold(v); };
   const [drafts, setDrafts] = useState<Record<string, number>>({});
-  const [horizon, setHorizon] = useState<number>(6);
+  const [horizon, setHorizon] = useState<number>(CARD_SELL_THROUGH_MONTHS); // [결정 #447] 기본 12개월 = 판매 카드 · D 기본 기간
   // [P-MKT-56] 기본 = 판매 카드와 같게(자동 납품 제품은 병 + 맞는 원액) — 11차: 기본(병만) 「×4로 올려라」 · 카드 「×0.6으로 내려라」가 한 제품에 함께였다
   const [supply, setSupply] = useState<SupplyMode>('card');
   // 「적용 전 값으로」 — 한 번에 적용 직전 값들(그 달 안에서만). 엔진 되돌리기 없이 같은 setPrice를 옛 값으로 다시 보낸다(ARCH 2026-11-27)
@@ -61,7 +62,7 @@ export function PriceTable() {
                 {PRICE_TABLE_HORIZONS.map((h) => <option key={h} value={h}>{h}개월</option>)}
               </select>
             </label>
-            <label className="flex items-center gap-1" title="판매 카드와 같게 = 자동 납품을 켠 제품은 병 + 맞는 원액, 아니면 병만(판매 화면 「6개월에 다 팔 값」과 같은 공급) · 병 = 병입된 재고만 · 병 + 맞는 원액 = 자동 납품 후보와 같은 통 · 탱크 원액까지(같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 센다 — 자동 가격 D와 같은 셈)">공급
+            <label className="flex items-center gap-1" title={`판매 카드와 같게 = 자동 납품을 켠 제품은 병 + 맞는 원액, 아니면 병만(판매 화면 「${CARD_SELL_THROUGH_MONTHS}개월에 다 팔 값」과 같은 공급) · 병 = 병입된 재고만 · 병 + 맞는 원액 = 자동 납품 후보와 같은 통 · 탱크 원액까지(같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 센다 — 자동 가격 D와 같은 셈)`}>공급
               <select className="rounded border border-stone-300 bg-white px-1 py-0 dark:border-stone-700 dark:bg-stone-800" value={supply} onChange={(e) => setSupply(e.target.value as SupplyMode)} aria-label="다 팔 값 공급">
                 <option value="card">판매 카드와 같게</option>
                 <option value="bottles">병 재고만</option>
