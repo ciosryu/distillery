@@ -96,3 +96,20 @@ export function SellThroughNote({ s, ks, p, suggested, monthOfYear, onApply }: {
     </div>
   );
 }
+
+/**
+ * [결정 #451 ③ · 구 P-MKT-61] 지금 값이 기준가 × 4(판매 카드 「다 팔 값」 · 한 화면 가격표 · 자동 가격 D의 상한 `PRICE_POLICY.drainMax`)를 넘으면 그 배수(소수 한 자리).
+ * 손 병입 제품도 — 「다 팔 값」 카드가 내릴 값을 숨기는 제품(9차 「김포 소주」)에도 이 줄은 보인다. 재고 0 · 면세 · 기준가 0이면 null
+ */
+export function overGuideMultiple(p: Pick<Product, 'price' | 'stockBottles' | 'dutyFreeOnly'>, suggested: number | null): number | null {
+  if (p.dutyFreeOnly || p.stockBottles <= 0 || !suggested || suggested <= 0 || p.price <= suggested * PRICE_POLICY.drainMax) return null;
+  return Math.round((p.price / suggested) * 10) / 10;
+}
+
+/** 가격 칸 아래 주황 한 줄 — 「⚠ 지금 값은 기준가 × 6.9 — 길잡이 범위(× 4) 위」 */
+export function OverGuideNote({ p, suggested }: { p: Product; suggested: number | null }) {
+  const k = overGuideMultiple(p, suggested);
+  if (k == null) return null;
+  const title = `판매 카드 「다 팔 값」 · 한 화면 가격표 · 자동 가격 D는 기준가 × ${PRICE_POLICY.drainMax}까지만 고른다. 보충으로 숙성 표기가 내려가면 기준가가 함께 내려가, 그대로 둔 값이 이 범위를 넘을 수 있다(11차: 표기 1년 · 기준가 × 5.9 ~ 6.9에 0병). 같은 범주에 싼 제품이 있으면 이 값에서는 거의 팔리지 않는다. 일부러 비싸게 둔 것이면 그대로 둬도 된다. 기준가는 아는 품질(리뷰 · 샘플 어림)로 셌다`;
+  return <div className="mt-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300" title={title}>⚠ 지금 값은 기준가 × {k.toFixed(1)} — 길잡이 범위(× {PRICE_POLICY.drainMax}) 위</div>;
+}
