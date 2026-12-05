@@ -9,7 +9,7 @@ import { PRICE_MODE_LABEL, priceModeOf } from '../../sim/priceEngine';
 import { PRODUCT_NAME_MAX } from '../../sim/actions.prod';
 import { CATEGORY } from '../../sim/content/categories';
 import { AUTO_RESTOCK_LONG_FLOOR, autoRestockContest, autoRestockFloor, AUTO_RESTOCK_MONTHS, autoRestockShortReason, autoRestockSupported } from '../../sim/economics';
-import { agedLabelLossWarn, agedLabelWarnText, whiskyFloorShift, whiskyFloorWarnText } from '../agedLabelWarn';
+import { agedLabelLossWarn, agedLabelWarnText, contestLineText, whiskyFloorShift, whiskyFloorWarnText } from '../agedLabelWarn';
 import { autoRestockQualityOptions, autoRestockRangeOptions, autoRestockSourceLine, autoRestockSourceOptions, autoRestockTitle, qualityKey, rangeKey, sourceKey } from '../autoRestockLine';
 import { whiskyMinMonths } from '../../sim/blending';
 import { AXIS } from '../../sim/content/axes';
@@ -302,7 +302,8 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
                 })()}
                 {floor > label && <div className="text-stone-500">표기보다 높다 — 더 오래된 통만 쓰고 표기는 그대로다. 어린 통은 표기가 긴 제품 몫으로 남는다</div>}
                 {/* 통 다툼 (#297 ①) — 하한이 긴 제품이 통이 모자란 달에만 뜬다 */}
-                {contest && <div className="text-amber-700 dark:text-amber-400">⚠ 「{contest.rival.name}」({Math.floor(contest.rivalFloor / 12)}년 이상 통)이 통이 모자라 못 채우는데, 이 제품의 자동 납품이 그 재고가 될 어린 통 {contest.youngCasks}개를 먼저 가져간다 — 통 하한을 {Math.floor(contest.rivalFloor / 12)}년으로 올리거나 자동 납품을 끄세요</div>}
+                {/* [결정 #452] 권고 셋은 결산 메모 · 할 일과 같은 문구(PROD autoRestockContestChoices) */}
+                {contest && <div className="text-amber-700 dark:text-amber-400">{contestLineText(s, p, contest)}</div>}
               </div>
             );
           })()}

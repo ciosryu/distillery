@@ -5,6 +5,7 @@
 import { restockLabelChange, type GameState, type Product } from '../sim';
 import { labelShift, labelShiftText, type LabelShift } from '../sim/labelShift';
 import { isWhiskyCategory } from '../sim/blending';
+import { autoRestockContest, autoRestockContestChoices } from '../sim/economics';
 import { AGED_WHITE } from '../sim/content/market';
 
 export interface AgedLabelWarn {
@@ -63,4 +64,12 @@ export function whiskyFloorShift(ks: GameState, p: Product, monthOfYear: number,
 /** 판매 화면 주황 한 줄 — 「⚠ 어린 통이 섞이면 보충 뒤 「5년」 → 「1년」 표기 · 국내 수요 약 −x%(어림) · 지금 값은 새 기준가 × k」 */
 export function whiskyFloorWarnText(sh: LabelShift): string {
   return `⚠ 어린 통이 섞이면 보충 뒤 ${labelShiftText(sh)}`;
+}
+
+/**
+ * [결정 #452] 판매 화면 통 다툼 줄 — 권고는 결산 메모 · 할 일과 같은 셋(PROD `autoRestockContestChoices`).
+ * 전에는 「통 하한을 n년으로 올리거나 자동 납품을 끄세요」뿐이라 메모(권고 셋)와 다른 말을 했다. 11차: 오너는 못 채우는 쪽 하한을 내려 1년 표기가 됐다 — (2)에 「값을 확인」이 붙는다
+ */
+export function contestLineText(s: GameState, p: Product, c: NonNullable<ReturnType<typeof autoRestockContest>>): string {
+  return `⚠ 「${c.rival.name}」(${Math.floor(c.rivalFloor / 12)}년 이상 통)이 통이 모자라 못 채우는데, 이 제품의 자동 납품이 그 재고가 될 어린 통 ${c.youngCasks}개를 먼저 가져간다 — 고르기: ${autoRestockContestChoices(s, p, c)}`;
 }
