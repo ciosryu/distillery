@@ -9,6 +9,7 @@ import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMin
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
 import { EQUIPMENT } from '../sim/content/catalog';
 import { isLocked } from '../sim/scenario';
+import { FINISH_LABEL } from '../sim/content/market'; // [결정 #448] 피니시 표기 효과 문턱 · 배수(MKT 규칙 값 — 화면은 읽기만)
 import { undefendedDisasters } from '../sim/events';
 import { handfillCask, hasHandfillZone } from '../sim/handfill';
 import { exportShortfalls } from '../sim/market';
@@ -26,7 +27,7 @@ import { agingCheckPicks } from '../sim/staffTasks';
 import { AUTO_RESTOCK_EXPENSE, caskRunway, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
 import { monthlyFixedCost } from '../sim/loans';
 import { capacityReport } from '../sim/production';
-import { FINISH, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
+import { FINISH, finishCount, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
 import { taintShown } from '../sim/taint'; // [결정 #382] 오염 원액 꼬리표(코어)
 
 // ───────────── ① 파산 카운트다운 ─────────────
@@ -117,7 +118,7 @@ export function paymentJump(sched: LoanMonth[]): { month: number; from: number; 
 export type TodoTarget = { tab: string } | { anchor: string };
 /** 할 일 줄에서 바로 실행하는 버튼(이동 대신) — 되돌릴 수 있는 설정만(#240 되돌릴 수 없는 버튼 원칙) */
 export interface TodoQuick { label: string; action: Action; done: string }
-export interface Todo { id: string; level: 'danger' | 'warn' | 'info'; text: string; action: string; target: TodoTarget; quick?: TodoQuick }
+export interface Todo { id: string; level: 'danger' | 'warn' | 'info'; text: string; action: string; target: TodoTarget; quick?: TodoQuick; /** [결정 #448] 줄에 「닫기」 — 닫으면 이 판(시드)에서 다시 뜨지 않는다(브라우저 저장 · 상태 밖) */ closable?: true }
 
 const SOJU = 'soju_distilled';
 const WHISKY_CATS = new Set(['whisky', 'grain_whisky', 'blended_whisky']);
@@ -349,7 +350,7 @@ export function maltStoppedMonths(s: GameState): number {
  * 결품(#204, 다음 달 매출을 잃는다)은 #203 뒤에 들어와 목록에 없었고 샘플 바로 위로 밀려 있었다 → 비지터 센터 다음
  */
 // IB 입찰(#224)은 답할 기한이 있는 제안이라 결품 바로 다음으로 올렸다 — 후반 확인 판 오너: 제안이 왔는데 못 봐서 사라졌다(#253)
-export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
+export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
 // 꼬리 8개(defense·whisky·aged3·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
 // `stage-<단계>` 할 일(#215)은 #416 맨 위 띠로 옮겼다 — 아래 순위 처리는 옛 id가 다시 들어와도 맨 위에 두려는 것
 const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const i = TODO_ORDER.indexOf(id); return i < 0 ? TODO_ORDER.indexOf('sample') - 0.5 : i; };
@@ -375,6 +376,20 @@ export function aged3Todo(s: GameState): { casks: number; left: number } | null 
   const reserve = reserveCaskIds(s);
   const casks = s.inventory.casks.filter((c) => c.contents && !c.owner && !c.contaminationKnown && !reserve.has(c.id) && (c.contents.kind === 'malt' || c.contents.kind === 'grain') && c.contents.oakMonths >= AGED3_OAK_MONTHS).length;
   return casks > 0 ? { casks, left } : null;
+}
+
+/**
+ * [결정 #448] 피니싱을 한 번도 안 했으면 한 번 권한다(prod-finishing.md §3.3 — 11차 오너 「피니싱은 어떻게 쓰는지 모르겠다」 · 피니싱 0번).
+ * 피니싱이 열렸고(`action:transferCask`, y5_finish 60개월) · 지금 피니싱 중인 통이 없고 · 피니시 표기 제품이 없고 · 몰트 위스키 제품이 있고 ·
+ * 옮길 만한 통(3년↑ 자기 몰트 통, 아는 오염 · 플래그십 예비 제외)이 있을 때. 줄의 「닫기」로 닫으면 이 판에서 다시 뜨지 않는다(`closable`)
+ */
+export function finishTry(s: GameState): { casks: number } | null {
+  if (!s.scenario || campaignWon(s) || isLocked(s, 'action:transferCask')) return null;
+  if (s.inventory.casks.some((c) => c.contents && finishOf(c.contents)) || s.inventory.lots.some((l) => finishCount(l) > 0) || s.commerce.products.some((p) => p.finish)) return null; // 탱크로 뺀 피니싱 원액도 「해 봤다」(PROD 의견)
+  if (!s.commerce.products.some((p) => p.category === 'whisky')) return null;
+  const reserve = reserveCaskIds(s);
+  const casks = s.inventory.casks.filter((c) => c.contents && !c.owner && !c.contaminationKnown && !reserve.has(c.id) && c.contents.kind === 'malt' && c.contents.oakMonths >= AGED3_OAK_MONTHS).length;
+  return casks > 0 ? { casks } : null;
 }
 
 /**
@@ -692,6 +707,10 @@ export function monthTodos(s: GameState): Todo[] {
   {
     const aged = aged3Todo(s);
     if (aged) out.push({ id: 'aged3', level: 'info', text: `3년 넘게 숙성한 통 ${aged.casks}개 — 3년 표기 위스키를 낼 수 있다(중반 목표 「3년 숙성 위스키를 판다」 · ${aged.left}개월 남음). 블렌딩·병입에서 3년 넘은 통만 골라 새 제품으로 병입한다`, action: '블렌딩·병입', target: { tab: 'bottling' } });
+  }
+  {
+    const ft = finishTry(s);
+    if (ft) out.push({ id: 'finish-try', level: 'info', closable: true, text: `피니싱을 아직 한 번도 하지 않았다 — 3년 넘은 몰트 통 ${ft.casks}개. 셰리 · 버번 시즈닝 통으로 옮겨 ${FINISH_LABEL.minMonths}개월 이상 두면 「○○ 캐스크 피니시」 표기가 붙어 매력 · 기대 가격 ×${FINISH_LABEL.appeal}(그보다 짧으면 효과 없음). 품질은 몇 개월이면 크게 나빠지지 않고(어린 원액은 오르기도 한다), 오래 두면 내려간다 — 숙성 중인 캐스크 줄의 「피니싱」에서 통 종류마다 효과를 보고 고른다(한 통에 한 번만)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
   }
   // 방재 설비가 있었으면 막았을 재해를 최근 2년에 겪었다 ([제안 P-MGT-61] — 7차 판: 폭설 3회·한파 1회로 생산 4개월 정지, 제설·난방을 짓지 않았다). 설비 값을 낼 현금이 있을 때만
   if (s.scenario) {
