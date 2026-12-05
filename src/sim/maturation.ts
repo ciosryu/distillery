@@ -218,8 +218,13 @@ export const FINISH = {
   /** 피니싱 첫 달의 시즈닝 전이 배수와 감쇠 시간(개월) — 배수 × exp(−지난 개월/τ). 합계는 약 배수 × τ개월치 `[튜닝]` */
   seasoningBoost: 2.5,
   tauMonths: 6,
-  /** 권장 기간 (화면 안내) */
-  recommendedMonths: [3, 24] as const,
+  /**
+   * 권장 기간 (화면 안내 전용 — 규칙은 읽지 않는다). [결정 #448] 3 ~ 24 → 3 ~ 6개월: 표기(×1.08)는 3개월부터 붙고 시즈닝 향은 처음 몇 달에 대부분 옮겨 온다.
+   * 품질은 4년 넘은 원액이면 3 ~ 6개월이 꼭대기, 더 어린 원액도 12개월을 넘기면 내려간다(`docs/design/prod-finishing.md` §2.4 · `scripts/experiments/prod-finish-sweep.ts`)
+   */
+  recommendedMonths: [3, 6] as const,
+  /** [결정 #448] 「너무 길다」 경고(할 일 `finish-long` · 통 표 붉은 표시) 문턱 — 권장 상한(6)과 따로 둔다. 6 ~ 12개월은 「권장 밖」 표시만 */
+  longWarnMonths: 12,
   /** 기본 = 1회 피니싱. 더블·트리플 캐스크는 테크 WHI-3 해금 후 (#49) */
   maxFinishes: 1,
 };
