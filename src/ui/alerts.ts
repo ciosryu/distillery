@@ -710,7 +710,7 @@ export function monthTodos(s: GameState): Todo[] {
   }
   {
     const ft = finishTry(s);
-    if (ft) out.push({ id: 'finish-try', level: 'info', closable: true, text: `피니싱을 아직 한 번도 하지 않았다 — 3년 넘은 몰트 통 ${ft.casks}개. 셰리 · 버번 시즈닝 통으로 옮겨 ${FINISH_LABEL.minMonths}개월 이상 두면 「○○ 캐스크 피니시」 표기가 붙어 매력 · 기대 가격 ×${FINISH_LABEL.appeal}(그보다 짧으면 효과 없음). 품질은 몇 개월이면 거의 그대로, 오래 두면 내려간다 — 숙성 중인 캐스크 줄의 「피니싱」에서 통 종류마다 효과를 보고 고른다(한 통에 한 번만)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
+    if (ft) out.push({ id: 'finish-try', level: 'info', closable: true, text: `피니싱을 아직 한 번도 하지 않았다 — 3년 넘은 몰트 통 ${ft.casks}개. 셰리 · 버번 시즈닝 통으로 옮겨 ${FINISH_LABEL.minMonths}개월 이상 두면 「○○ 캐스크 피니시」 표기가 붙어 매력 · 기대 가격 ×${FINISH_LABEL.appeal}(그보다 짧으면 효과 없음). 품질은 몇 개월이면 크게 나빠지지 않고(어린 원액은 오르기도 한다), 오래 두면 내려간다 — 숙성 중인 캐스크 줄의 「피니싱」에서 통 종류마다 효과를 보고 고른다(한 통에 한 번만)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
   }
   // 방재 설비가 있었으면 막았을 재해를 최근 2년에 겪었다 ([제안 P-MGT-61] — 7차 판: 폭설 3회·한파 1회로 생산 4개월 정지, 제설·난방을 짓지 않았다). 설비 값을 낼 현금이 있을 때만
   if (s.scenario) {
