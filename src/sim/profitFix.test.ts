@@ -5,6 +5,7 @@ import { parsePlayFile } from '../store/playlog';
 import { applyAction, calendar, knownState, type GameState } from './index';
 import { currentSuggested } from './economics';
 import { decidePolicyPrice, profitPlan } from './pricePolicy';
+import { SELL_THROUGH_MONTHS } from './market';
 import { sellThroughView } from '../ui/SellThroughNote';
 
 const load = (f: string): GameState => { const r = parsePlayFile(readFileSync(`docs/playtest/10/${f}`, 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
@@ -37,11 +38,11 @@ describe('[결정 #441] B 수리', () => {
     const d = decidePolicyPrice(s, p, { mode: 'profit', max: 1.9, lastFactor: p.price / sug }, moy(s));
     expect(d.price!).toBeLessThanOrEqual(Math.round((1.9 * sug) / 100) * 100); // 100원 반올림
   });
-  it('③ 다 팔 값 후보 = 판매 카드 「6개월에 다 팔 값」 줄의 값(같은 셈)', () => {
+  it('③ 다 팔 값 후보 = 판매 카드 줄을 6개월로 센 값(같은 셈 — 카드 기본은 [결정 #447]로 12개월, B 후보는 6개월 그대로)', () => {
     for (const f of [S70, S153]) {
       const s = load(f); const ks = knownState(s);
       for (const p of s.commerce.products) {
-        const v = sellThroughView(s, ks, p, moy(s));
+        const v = sellThroughView(s, ks, p, moy(s), SELL_THROUGH_MONTHS);
         const plan = profitPlan(s, p, moy(s)); // 엔진처럼 참 상태를 넘긴다(안에서 knownState)
         if (!v || !plan) continue;
         expect(plan.sellThrough).toBe(v.price);

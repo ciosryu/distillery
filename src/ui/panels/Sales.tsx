@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FeedCard } from '../FeedCard'; // 가상 커뮤니티 피드 (#247, MKT)
 import { ExportShortfallNote } from '../ExportShortfallNote'; // 수출이 국내를 굶기는지 (#257, MKT)
 import { SuggestedPriceNote } from '../SuggestedPriceNote'; // 권장가 표시의 정직성 (#283, MKT — PROD 대행)
-import { SellThroughNote } from '../SellThroughNote'; // [결정 #424] 재고를 6개월에 다 팔 값(MKT)
+import { SellThroughNote } from '../SellThroughNote'; // [결정 #424 · #447] 재고를 12개월에 다 팔 값(MKT)
 import { PriceTable } from '../PriceTable'; // [결정 #438 묶음 ③] 한 화면 가격표(MKT)
 import { PolicyBasisLegend, PricePolicyAll, PricePolicyPicker } from '../PricePolicyPicker'; // 자동 가격 3정책 (#291, MKT)
 import { PRICE_MODE_LABEL, priceModeOf } from '../../sim/priceEngine';
@@ -216,7 +216,7 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
           {p.autoPrice
             ? <div className="text-sm tabular-nums" title="매달 판매 직전에 고른 정책대로 값이 바뀐다">{wonFull(p.price)} <Badge tone="good">자동 {(PRICE_MODE_LABEL[priceModeOf(p) ?? 'turnover']).split(' ')[0]}</Badge></div>
             : <PriceInput s={s} p={p} value={p.price} suggested={suggested} onSet={(v) => dispatch({ type: 'setPrice', productId: p.id, price: v })} />}
-          {/* [결정 #424] 재고를 6개월에 다 팔 값 — 가격 칸 바로 아래(10차 U7: 맨 아래라 못 찾음). 자동 납품 제품은 재고 + 채울 원액. 손 가격이면 「이 값으로」 */}
+          {/* [결정 #424 · #447] 재고를 12개월에 다 팔 값 — 가격 칸 바로 아래(10차 U7: 맨 아래라 못 찾음). 자동 납품 제품은 재고 + 채울 원액. 손 가격이면 「이 값으로」 */}
           {!dfOnly && <SellThroughNote s={s} ks={ks} p={p} suggested={suggested} monthOfYear={monthOfYear} onApply={p.autoPrice ? undefined : (v) => dispatch({ type: 'setPrice', productId: p.id, price: v })} />}
           {/* 자동 납품 (#206) — 매달 판매 전에 재고를 n개월분으로 채운다 */}
           {autoRestockSupported(p, s) && (

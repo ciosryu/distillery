@@ -194,7 +194,7 @@ function Casks() {
                 <Td right>{liters(lot.volumeL)}</Td>
                 <Td right>{pct(lot.abv)}</Td>
                 <Td right>{vesselMaterial(c) === 'wood' ? months(lot.oakMonths) : <>옹기 {months(lot.restMonths ?? 0)}{lot.oakMonths > 0 && <div className="text-xs text-stone-500">오크 {months(lot.oakMonths)}</div>}</>}</Td>
-                <Td><Notes lot={lot} />{(() => { const f = finishOf(lot); if (!f) return null; const [lo, hi] = FINISH.recommendedMonths; return <div><Badge tone={f.months < lo ? 'warn' : f.months > hi ? 'bad' : 'good'}>{finishLabel(f.typeId)} {months(f.months)}{f.months < lo ? ' — 아직 짧다' : f.months > hi ? ' — 권장보다 길다' : ''}</Badge></div>; })()}</Td>
+                <Td><Notes lot={lot} />{(() => { const f = finishOf(lot); if (!f) return null; const [lo, hi] = FINISH.recommendedMonths; const long = f.months > FINISH.longWarnMonths; return <div><Badge tone={f.months < lo ? 'warn' : long ? 'bad' : f.months > hi ? 'warn' : 'good'}>{finishLabel(f.typeId)} {months(f.months)}{f.months < lo ? ' — 아직 짧다' : long ? ' — 너무 길다' : f.months > hi ? ' — 권장보다 길다' : ''}</Badge></div>; })()}</Td>
                 <Td right><span title="지금 품질 — 샘플 기록(가장 최근) 또는 형제 통 기록으로 아는 값. 12년이 되면 품질은 따로다(병입 탭 「12년 전망」). 참 품질은 병입 뒤에 드러난다(#167·#310)">{(() => { const k = known.get(c.id); return k ? <>{Math.round(k.estQuality)}<span className="text-xs text-stone-400">{k.from === 'sibling' ? ' (형제)' : ''}</span></> : <span className="text-stone-400">—</span>; })()}</span></Td>
                 <Td>{lot.kind === 'soju' || lot.kind === 'gin' ? <Badge>{vesselMaterial(c) === 'onggi' ? '옹기 ' : ''}숙성 {lot.kind === 'soju' ? '소주' : '진'}</Badge> : vesselMaterial(c) !== 'wood' && lot.oakMonths < minM ? <Badge tone="warn">옹기 — 위스키 숙성(오크)에 안 들어감</Badge> : lot.oakMonths >= minM ? <Badge tone="good">{lot.kind === 'grain' ? '그레인 위스키 가능' : '위스키 가능'}{rules.premiumLabel && lot.oakMonths >= rules.premiumLabel.minMonths && !lot.sourced ? ` · ${rules.premiumLabel.name}` : ''}{lot.oakMonths < 36 ? ' (어린 위스키)' : ''}</Badge> : <Badge tone="warn">{minM - lot.oakMonths}개월 남음</Badge>}</Td>
                 <Td className="flex gap-1">
@@ -250,7 +250,7 @@ function FinishPanel({ from, onDone }: { from: Cask; onDone: () => void }) {
         ))}
         <Button small variant="ghost" onClick={onDone}>닫기</Button>
       </div>
-      <p className="text-xs text-stone-500">시즈닝 향은 처음 몇 달에 빠르게 옮겨 오고 점점 느려진다. 권장 {lo}~{hi}개월 — 너무 오래 두면 시즈닝 향이 원래 성격을 덮어 품질이 내려간다. 숙성 연수는 처음 통입한 날부터 그대로 센다. 옮길 때 원액 {(FINISH.lossShare * 100).toFixed(2)}%를 잃는다. 피니싱은 한 번만(더블 캐스크는 다음 단계).</p>
+      <p className="text-xs text-stone-500">시즈닝 향은 처음 몇 달에 빠르게 옮겨 오고 점점 느려진다. 권장 {lo}~{hi}개월({lo}개월부터 피니시 표기 효과) — {FINISH.longWarnMonths}개월을 넘기면 시즈닝 향이 원래 성격을 덮어 품질이 내려간다. 숙성 연수는 처음 통입한 날부터 그대로 센다. 옮길 때 원액 {(FINISH.lossShare * 100).toFixed(2)}%를 잃는다. 피니싱은 한 번만(더블 캐스크는 다음 단계).</p>
     </div>
   );
 }
