@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { FeedCard } from '../FeedCard'; // 가상 커뮤니티 피드 (#247, MKT)
 import { ExportShortfallNote } from '../ExportShortfallNote'; // 수출이 국내를 굶기는지 (#257, MKT)
 import { SuggestedPriceNote } from '../SuggestedPriceNote'; // 권장가 표시의 정직성 (#283, MKT — PROD 대행)
-import { SellThroughNote } from '../SellThroughNote'; // [결정 #424 · #447] 재고를 12개월에 다 팔 값(MKT)
+import { OverGuideNote, SellThroughNote } from '../SellThroughNote'; // [결정 #424 · #447] 재고를 12개월에 다 팔 값(MKT)
 import { PriceTable } from '../PriceTable'; // [결정 #438 묶음 ③] 한 화면 가격표(MKT)
 import { PolicyBasisLegend, PricePolicyAll, PricePolicyPicker } from '../PricePolicyPicker'; // 자동 가격 3정책 (#291, MKT)
 import { PRICE_MODE_LABEL, priceModeOf } from '../../sim/priceEngine';
 import { PRODUCT_NAME_MAX } from '../../sim/actions.prod';
 import { CATEGORY } from '../../sim/content/categories';
 import { AUTO_RESTOCK_LONG_FLOOR, autoRestockContest, autoRestockFloor, AUTO_RESTOCK_MONTHS, autoRestockShortReason, autoRestockSupported } from '../../sim/economics';
-import { agedLabelLossWarn, agedLabelWarnText } from '../agedLabelWarn';
+import { agedLabelLossWarn, agedLabelWarnText, whiskyFloorShift, whiskyFloorWarnText } from '../agedLabelWarn';
 import { autoRestockQualityOptions, autoRestockRangeOptions, autoRestockSourceLine, autoRestockSourceOptions, autoRestockTitle, qualityKey, rangeKey, sourceKey } from '../autoRestockLine';
 import { whiskyMinMonths } from '../../sim/blending';
 import { AXIS } from '../../sim/content/axes';
@@ -218,6 +218,8 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
             : <PriceInput s={s} p={p} value={p.price} suggested={suggested} onSet={(v) => dispatch({ type: 'setPrice', productId: p.id, price: v })} />}
           {/* [결정 #424 · #447] 재고를 12개월에 다 팔 값 — 가격 칸 바로 아래(10차 U7: 맨 아래라 못 찾음). 자동 납품 제품은 재고 + 채울 원액. 손 가격이면 「이 값으로」 */}
           {!dfOnly && <SellThroughNote s={s} ks={ks} p={p} suggested={suggested} monthOfYear={monthOfYear} onApply={p.autoPrice ? undefined : (v) => dispatch({ type: 'setPrice', productId: p.id, price: v })} />}
+          {/* [결정 #451 ③] 지금 값이 기준가 × 4(길잡이 범위 상한)를 넘으면 — 손 병입 제품 포함(11차 「포트캐스크」에는 카드가 아무 말도 하지 않았다) */}
+          {!dfOnly && <OverGuideNote p={p} suggested={suggested} />}
           {/* 자동 납품 (#206) — 매달 판매 전에 재고를 n개월분으로 채운다 */}
           {autoRestockSupported(p, s) && (
             <label className="mt-0.5 flex items-center gap-1 text-[11px] text-stone-600 dark:text-stone-400" title={autoRestockTitle(s, ks, p)}>
@@ -291,7 +293,13 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
                 {/* [결정 #399] 못 채운 까닭 — 띠 정책 · 상한 · 통 종류 가운데 무엇이 막았나(PROD autoRestockShortReason) */}
                 {(() => { const why = autoRestockShortReason(s, p); return why ? <div className="text-amber-700 dark:text-amber-400">⚠ 지금 쓸 통이 없다 — {why}</div> : null; })()}
                 {floor >= AUTO_RESTOCK_LONG_FLOOR && <div className="text-amber-700 dark:text-amber-400">⚠ {Math.floor(floor / 12)}년 이상 통만 쓴다 — 자동 납품이 가장 오래된 통을 계속 가져간다(플래그십 후보 포함). 하한을 낮추거나 손으로 보충하세요</div>}
-                {floor < label && <div className="text-stone-500">표기보다 낮다 — 어린 통이 섞이면 표기가 {Math.floor(floor / 12)}년까지 내려갈 수 있다</div>}
+                {/* [결정 #451 ①] 표기보다 낮은 하한 — 보충 뒤 표기 · 수요 % · 값 배수를 주황으로(11차: 회색 줄이 지나가고 값은 그대로라 0병). 셈은 sim labelShift(병입 줄 · 결산 메모와 같은 숫자) */}
+                {floor < label && (() => {
+                  const sh = whiskyFloorShift(ks, p, monthOfYear, floor);
+                  if (!sh) return <div className="text-stone-500">표기보다 낮다 — 어린 통이 섞이면 표기가 {Math.floor(floor / 12)}년까지 내려갈 수 있다</div>;
+                  const rec = sh.suggestedAfter > 0 ? defaultPolicyPrice(sh.suggestedAfter) : null;
+                  return <div className="font-medium text-amber-800 dark:text-amber-300" title={`하한이 표기(${p.ageYears}년)보다 낮아, 자동 납품이 어린 통부터 쓰면 보충 뒤 제품의 숙성 연수는 남은 재고와 새 병 가운데 짧은 쪽이 된다(#221 · 재고 0이면 새 병 그대로). 표기가 내려가면 기준가가 함께 내려가 같은 값이 더 비싸게 읽힌다 — 수요는 지금 값 · 진열 그대로 표기만 바꾼 이번 달 어림(아는 품질). ${rec ? `새 표기의 권장 값은 약 ${wonFull(rec)}(= 새 기준가 ${wonFull(sh.suggestedAfter)} × ${DEFAULT_POLICY_N}). ` : ''}더 묵은 통만 있으면 실제로는 덜 내려간다. 표기를 지키려면 하한을 표기로 둔다`}>{whiskyFloorWarnText(sh)}</div>;
+                })()}
                 {floor > label && <div className="text-stone-500">표기보다 높다 — 더 오래된 통만 쓰고 표기는 그대로다. 어린 통은 표기가 긴 제품 몫으로 남는다</div>}
                 {/* 통 다툼 (#297 ①) — 하한이 긴 제품이 통이 모자란 달에만 뜬다 */}
                 {contest && <div className="text-amber-700 dark:text-amber-400">⚠ 「{contest.rival.name}」({Math.floor(contest.rivalFloor / 12)}년 이상 통)이 통이 모자라 못 채우는데, 이 제품의 자동 납품이 그 재고가 될 어린 통 {contest.youngCasks}개를 먼저 가져간다 — 통 하한을 {Math.floor(contest.rivalFloor / 12)}년으로 올리거나 자동 납품을 끄세요</div>}
