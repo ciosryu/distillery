@@ -1216,6 +1216,40 @@ export function autoRestockStarvedMonths(s: GameState, p: Product): number {
   return n;
 }
 
+// ───────────── [결정 #452] 통 다툼 메모 — 권고 셋 · 되풀이면 접기 ─────────────
+
+/** 같은 통 다툼 메모가 이만큼 이어지면 메모를 접고 할 일(ARCH alerts `restock-contest`)로 한 번 올린다 `[튜닝]` — ARCH 안 3달 */
+export const AUTO_RESTOCK_CONTEST_FOLD = 3;
+const contestNotePrefix = (p: Pick<Product, 'name'>) => `자동 납품 「${p.name}」이 어린 통 `;
+
+/** 통 다툼 메모가 연달아 나온 달 수 — 가장 최근 결산부터 이 제품의 다툼 메모가 이어진 만큼(접힌 메모 포함). 자동 납품이 꺼져 있으면 0. ARCH 할 일이 읽는다 */
+export function autoRestockContestMonths(s: GameState, p: Product): number {
+  if (!p.autoRestock) return 0;
+  const reps = s.history.reports;
+  let n = 0;
+  for (let i = reps.length - 1; i >= 0 && reps[i]!.notes.some((x) => x.startsWith(contestNotePrefix(p))); i--) n++;
+  return n;
+}
+
+/**
+ * 통 다툼 메모 한 줄 ([결정 #452]) — `n`은 이번 달을 넣은 연속 달 수.
+ * `AUTO_RESTOCK_CONTEST_FOLD`달까지는 권고 셋을 적는다: (1) 어린 통을 가져가는 제품의 하한을 올린다 (2) 못 채우는 제품의 하한을 내린다 — 표기가 내려가니 값 확인
+ * (3) 아껴 둘 통에 「보호」 태그. 11차: 같은 메모가 21번 나왔고 오너는 (2)를 골라 271,100원 제품이 1년 표기가 됐다(`prod.md` 11절). 그 뒤는 짧게 접는다(머리말이 같아 계속 센다)
+ */
+export function autoRestockContestNote(s: GameState, p: Product, c: { rival: Product; rivalFloor: number; youngCasks: number }, n: number): string {
+  const head = `${contestNotePrefix(p)}${c.youngCasks}개를 가져간다 — 「${c.rival.name}」(${Math.floor(c.rivalFloor / 12)}년 이상 통)은 통이 모자라 못 채우는 중`;
+  if (n > AUTO_RESTOCK_CONTEST_FOLD) return `${head} (${n}달째 — 할 일 참고)`;
+  return `${head}. 고르기: ${autoRestockContestChoices(s, p, c)}`;
+}
+
+/** 통 다툼 권고 셋 ([결정 #452]) — 결산 메모 · 할 일(ARCH) · 판매 화면 다툼 줄(MKT)이 같은 문구를 쓰게 한 곳에 둔다 */
+export function autoRestockContestChoices(s: GameState, p: Product, c: { rival: Product; rivalFloor: number }): string {
+  const myYears = Math.floor(autoRestockFloor(s, p) / 12);
+  const rivalLabel = c.rival.ageYears ?? Math.floor(c.rivalFloor / 12);
+  const drop = myYears < rivalLabel ? ` — 표기가 ${rivalLabel}년 → ${myYears >= 1 ? `${myYears}년` : '1년 미만'}으로 내려가니 값을 확인` : '';
+  return `(1) 「${p.name}」 통 하한을 ${Math.floor(c.rivalFloor / 12)}년으로 올린다 (2) 「${c.rival.name}」 통 하한을 내린다${drop} (3) 아껴 둘 통에 「보호」 태그(자동 납품이 쓰지 않는다)`;
+}
+
 /** 용기 통이 필요한 제품의 "못 채웠다" 사유 (#369) — 탱크로 대신하지 않는다 */
 const vesselNeedText = (s: GameState, p: Product): string | null => {
   const vn = autoRestockVesselNeed(s, p);
@@ -1240,7 +1274,7 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     if (!p) continue;
     // 통 다툼 (#297 ①) — 하한이 더 긴 제품이 굶는 달에 이 제품이 어린 통을 가져가면 알린다(가져가는 것은 그대로 — 판단은 플레이어)
     const contest = autoRestockContest(s, p, monthOfYear);
-    if (contest) report.notes.push(`자동 납품 「${p.name}」이 어린 통 ${contest.youngCasks}개를 가져간다 — 「${contest.rival.name}」(${Math.floor(contest.rivalFloor / 12)}년 이상 통)은 통이 모자라 못 채우는 중. 이 제품의 통 하한을 ${Math.floor(contest.rivalFloor / 12)}년으로 올리거나 자동 납품을 끄세요`);
+    if (contest) report.notes.push(autoRestockContestNote(s, p, contest, autoRestockContestMonths(s, p) + 1));
     const plan = autoRestockPlan(s, p, monthOfYear);
     if (!plan) {
       // 원액이 있는데 계획이 빈 달(모자란 양이 1병 안팎이라 원액 0.5L 미만 — 9차 판 65개월째 뉴본 그레인)은 「원액이 없다」가 틀린 안내라 메모하지 않는다(채우는 양은 그대로)
