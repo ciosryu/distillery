@@ -11,7 +11,7 @@ import { EQUIPMENT } from '../sim/content/catalog';
 import { isLocked } from '../sim/scenario';
 import { FINISH_LABEL } from '../sim/content/market'; // [결정 #448] 피니시 표기 효과 문턱 · 배수(MKT 규칙 값 — 화면은 읽기만)
 import { undefendedDisasters } from '../sim/events';
-import { handfillCask, hasHandfillZone } from '../sim/handfill';
+import { autoPickHandfill, handfillCask, hasHandfillZone } from '../sim/handfill';
 import { exportShortfalls } from '../sim/market';
 import { retailBreakRemaining, retailCancellationCost } from '../sim/deals';
 import { OVERHANG, overhangFactor, overhangMonths } from '../sim/retail';
@@ -549,10 +549,13 @@ export function monthTodos(s: GameState): Todo[] {
     out.push({ id: 'finish-long', level: 'warn', text: `피니싱 ${overdue.length}통이 ${FINISH.longWarnMonths}개월을 넘었다(권장 ${FINISH.recommendedMonths[0]} ~ ${FINISH.recommendedMonths[1]}개월) — ${o.id} ${o.label} ${o.months}개월째${overdue.length > 1 ? ` 외 ${overdue.length - 1}통` : ''}. 오래 두면 시즈닝 향이 원래 성격을 덮어 품질이 내려갈 수 있다 — 샘플을 다시 떠 보고 병입할지 정하라(피니싱은 한 번만이라 다른 통으로 옮길 수 없다)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
   }
   // 핸드필 존 (#233) — 지었는데 지정한 통이 없다(처음, 또는 통이 비어 풀림). 숙성 중인 캐스크 칸이 접혀 있어 놓치기 쉽다
-  if (s.scenario && hasHandfillZone(s) && !handfillCask(s) && s.production.equipment.some((e) => EQUIPMENT[e.catalogId]?.kind === 'visitor' && e.readyMonth <= s.month)) {
+  // [결정 #454] 자동 지정이 켜져 있고 고를 통이 있으면 띄우지 않는다(다음 진행 첫머리에 고른다 — 그 사이 잠깐 비는 것뿐). 꺼져 있으면 이 줄에서 바로 켠다(「알림 자리에서 바로」)
+  const handfillAutoOn = !!s.inventory.handfillAuto?.on;
+  if (s.scenario && hasHandfillZone(s) && !handfillCask(s) && !(handfillAutoOn && autoPickHandfill(s)) && s.production.equipment.some((e) => EQUIPMENT[e.catalogId]?.kind === 'visitor' && e.readyMonth <= s.month)) {
     // 6차 판(PROD prod.md ⑥): 142개월에 통이 빈 뒤 16개월 미지정 — 빈 지 몇 달째인지와 그 전 매출을 붙여 같은 warn 사이에서 덜 묻히게
     const idle = handfillIdle(s);
-    out.push({ id: 'handfill', level: 'warn', text: `핸드필 존에 통이 없다${idle ? ` — 핸드필 판매가 멈춘 지 ${idle.months}개월째${idle.monthly ? `(그 전 월 약 ${fmtWon(idle.monthly)} — 그만큼 놓치는 중)` : ''}` : ''} — 숙성 중인 캐스크 칸에서 핸드필 전용 통을 고르면 방문객이 매달 500ml씩 담아 간다(병입 권장가의 약 2배)`, action: '통 고르기', target: { anchor: 'mvp-warehouse' } });
+    out.push({ id: 'handfill', level: 'warn', text: `핸드필 존에 통이 없다${idle ? ` — 핸드필 판매가 멈춘 지 ${idle.months}개월째${idle.monthly ? `(그 전 월 약 ${fmtWon(idle.monthly)} — 그만큼 놓치는 중)` : ''}` : ''} — 숙성 중인 캐스크 칸에서 핸드필 전용 통을 고르면 방문객이 매달 500ml씩 담아 간다(병입 권장가의 약 2배)${handfillAutoOn ? ' · 자동 지정이 켜져 있지만 지금 고를 통이 없다(같은 주종 · 같은 숙성 띠 — 생기면 다음 진행 때 고른다)' : ''}`, action: '통 고르기', target: { anchor: 'mvp-warehouse' },
+      ...(handfillAutoOn ? {} : { quick: { label: '자동 지정 켜기', action: { type: 'setHandfillAuto', on: true }, done: '핸드필 자동 지정을 켰다 — 통이 비면 같은 주종 · 같은 숙성 띠의 다음 통을 저절로 고른다(핸드필 칸에서 끌 수 있다)' } }) });
   }
   // 핵심 전문가를 아직 고르지 않았다 (MGT #610 남은 점 — 할 일에서 직원 탭 카드로 잇는 안내). 해금 소식(stage 할 일)이 내려간 뒤 SPECIALIST_TODO_MONTHS개월 — 안 고르는 것도 선택이라 끝없이 띄우지는 않는다.
   // 7차 판(오너 "못봤다"): 해금 소식 3턴을 0·0·10초에 넘겼고, 그 뒤 9개월 info는 다른 할 일 아래에 묻혔다 → warn으로 올리고 기간을 늘린다(화면만)
