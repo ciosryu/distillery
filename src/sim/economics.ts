@@ -1217,6 +1217,67 @@ export function autoRestockStarvedMonths(s: GameState, p: Product): number {
   return n;
 }
 
+// ───────────── [결정 #456] 되풀이 자동 납품 메모 접기 — 「못 채웠다」 · 「목표의 n%까지만」 ─────────────
+// 11차 163개월: 자동 납품 메모가 달 평균 9.3줄 — 「쓸 원액이 없어 못 채웠다」 132건 · 「원액이 모자라 목표의 n%까지만」 43건이 같은 제품에서 몇 달씩 되풀이됐다.
+// #452 통 다툼 메모와 같은 방식: 같은 까닭이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 짧은 한 줄로 접는다. 머리말은 그대로라 머리말로 세는 함수(`autoRestockStarvedMonths` ·
+// `handRestockCount`)는 그대로 센다. 까닭(메모 전문)이 바뀌면 다시 편다 — 그 뒤 `AUTO_RESTOCK_NOTE_FOLD`달은 전문.
+
+/** 같은 까닭의 「못 채웠다」 · 「목표의 n%까지만」 메모가 이만큼 이어지면 그 뒤로 접는다 `[튜닝]` — #452 통 다툼과 같은 3달 */
+export const AUTO_RESTOCK_NOTE_FOLD = 3;
+const STARVED_FOLD_TAIL = ' · 같은 까닭 — 할 일 참고)';
+const SHORT_MARK = ' — 원액이 모자라 목표의 ';
+
+/**
+ * 「못 채웠다」 전문 `full`과 같은 까닭이 바로 앞 결산부터 이어진 달 수(이번 달 빼고). 접힌 메모는 그 앞(더 이른 달)의 전문과 같은 까닭으로 본다 —
+ * 뒤에서부터 걸으며 접힌 달은 「보류」로 두었다가 전문을 만나 같으면 더하고, 다르면 버리고 멈춘다
+ */
+export function autoRestockStarvedRun(s: GameState, p: Pick<Product, 'name'>, full: string): number {
+  const head = starvedNote(p);
+  const reps = s.history.reports;
+  let n = 0;
+  let pending = 0;
+  for (let i = reps.length - 1; i >= 0; i--) {
+    const note = reps[i]!.notes.find((x) => x.startsWith(head));
+    if (note == null) break;
+    if (note.endsWith(STARVED_FOLD_TAIL)) { pending++; continue; }
+    if (note !== full) break;
+    n += pending + 1;
+    pending = 0;
+  }
+  return n;
+}
+
+/**
+ * 「못 채웠다」 메모 — 같은 까닭이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 「… 못 채웠다 (n달째 · 같은 까닭 — 할 일 참고)」. ARCH 할 일 `restock-starved`는 3달부터 떠 있다.
+ * 접은 줄이 전문보다 짧지 않으면(「(탱크 원액 필요)」처럼 까닭이 짧은 메모) 전문 그대로
+ */
+export function autoRestockStarvedNote(s: GameState, p: Pick<Product, 'name'>, full: string): string {
+  const n = autoRestockStarvedRun(s, p, full) + 1;
+  const folded = `${starvedNote(p)} (${n}달째${STARVED_FOLD_TAIL}`;
+  return n > AUTO_RESTOCK_NOTE_FOLD && folded.length < full.length ? folded : full;
+}
+
+/** 「목표의 n%까지만」이 이 제품 보충 메모에 바로 앞 결산부터 이어진 달 수(이번 달 빼고 · 접힌 메모 포함) */
+export function autoRestockShortRun(s: GameState, p: Pick<Product, 'name'>): number {
+  const head = restockNote(p);
+  const reps = s.history.reports;
+  let n = 0;
+  for (let i = reps.length - 1; i >= 0 && reps[i]!.notes.some((x) => x.startsWith(head) && x.includes(SHORT_MARK)); i--) n++;
+  return n;
+}
+
+/**
+ * 보충 메모 — 모자란 달이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 「목표 …병 = n개월분」 풀이를 빼고 「(n달째)」를 붙인다.
+ * 원액(통 번호)은 남긴다 — 플래그십 후보 메모(`tags.ts noteCandidateUse`)가 그 번호로 제품을 찾는다. 표기가 바뀐 달(`relabel`)은 접지 않는다
+ */
+export function autoRestockFillNote(s: GameState, p: Pick<Product, 'name'>, a: { added: number; target: number; months: number; used: string; pct: number | null; relabel: string }): string {
+  const head = `${restockNote(p)}${a.added.toLocaleString()}병`;
+  const short = a.pct != null ? `${SHORT_MARK}${a.pct}%까지만` : '';
+  const n = a.pct != null && !a.relabel ? autoRestockShortRun(s, p) + 1 : 0;
+  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (원액 ${a.used})${short} (${n}달째)`;
+  return `${head} (목표 ${a.target.toLocaleString()}병 = ${a.months}개월분, 원액 ${a.used})${short}${a.relabel}`;
+}
+
 // ───────────── [결정 #452] 통 다툼 메모 — 권고 셋 · 되풀이면 접기 ─────────────
 
 /** 같은 통 다툼 메모가 이만큼 이어지면 메모를 접고 할 일(ARCH alerts `restock-contest`)로 한 번 올린다 `[튜닝]` — ARCH 안 3달 */
@@ -1291,7 +1352,7 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     const plan = autoRestockPlan(s, p, monthOfYear);
     if (!plan) {
       // 원액이 있는데 계획이 빈 달(모자란 양이 1병 안팎이라 원액 0.5L 미만 — 9차 판 65개월째 뉴본 그레인)은 「원액이 없다」가 틀린 안내라 메모하지 않는다(채우는 양은 그대로)
-      if (p.stockBottles < Math.ceil(productMonthlyPace(s, p, monthOfYear) * (p.autoRestock ?? 0)) && (!autoRestockSources(s, p).length || (blendedRestock(p, s) && autoRestockShortReason(s, p)))) report.notes.push(`자동 납품 「${p.name}」 — 쓸 원액이 없어 못 채웠다${isWhiskyCategory(p.category) ? whiskyShortText(s, p) : vesselNeedText(s, p) ?? ' (탱크 원액 필요)'}`);
+      if (p.stockBottles < Math.ceil(productMonthlyPace(s, p, monthOfYear) * (p.autoRestock ?? 0)) && (!autoRestockSources(s, p).length || (blendedRestock(p, s) && autoRestockShortReason(s, p)))) report.notes.push(autoRestockStarvedNote(s, p, `${starvedNote(p)}${isWhiskyCategory(p.category) ? whiskyShortText(s, p) : vesselNeedText(s, p) ?? ' (탱크 원액 필요)'}`));
       continue;
     }
     const pv = previewBlend(s, plan.components, plan.opts);
@@ -1309,12 +1370,12 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     const res = executeBlend(s, plan.components, plan.opts);
     if (res.error || !res.product) { report.notes.push(`자동 납품 「${p.name}」 실패 — ${res.error ?? ''}`); continue; }
     const used = plan.components.map((c) => c.source === 'cask' ? c.id : '탱크').filter((v, i, a) => a.indexOf(v) === i).join(', ');
-    const short = res.product.stockBottles < plan.target ? ` — 원액이 모자라 목표의 ${Math.round((res.product.stockBottles / plan.target) * 100)}%까지만` : '';
+    const pct = res.product.stockBottles < plan.target ? Math.round((res.product.stockBottles / plan.target) * 100) : null;
     const labelAfter = productAgeLabel(res.product);
     const relabel = labelBefore && labelAfter !== labelBefore
       ? shift ? ` — ${labelShiftLoud(shift) ? '⚠ ' : ''}${labelShiftText(shift)}` : ` — 표기 「${labelBefore}」 → ${labelAfter ? `「${labelAfter}」` : '없음'}`
       : '';
-    report.notes.push(`자동 납품 「${res.product.name}」 +${(res.product.stockBottles - before).toLocaleString()}병 (목표 ${plan.target.toLocaleString()}병 = ${p0.autoRestock}개월분, 원액 ${used})${short}${relabel}`);
+    report.notes.push(autoRestockFillNote(s, res.product, { added: res.product.stockBottles - before, target: plan.target, months: p0.autoRestock ?? 0, used, pct, relabel }));
     if (finishOff) report.notes.push(`자동 납품 「${res.product.name}」 — 피니시 ${finishOff.after}개월 원액이 섞여 피니시 표기 효과가 꺼졌다(${finishOff.min}개월 이상이어야 켜진다 · 전 ${finishOff.before}개월)`);
     // 결산표에 보이게 — 현금은 executeBlend가 이미 뺐다(리포트 표시용)
     report.expenses[AUTO_RESTOCK_EXPENSE] = (report.expenses[AUTO_RESTOCK_EXPENSE] ?? 0) + cost;
