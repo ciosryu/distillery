@@ -8,6 +8,7 @@ import { regionOf } from '../sim/content/regions';
 import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
 import { CATEGORY } from '../sim/content/categories';
+import { CARD_SELL_THROUGH_MONTHS, sellThroughView } from './SellThroughNote'; // [결정 #455] 「내릴 값」 — 판매 카드와 같은 숫자(MKT)
 import { EQUIPMENT } from '../sim/content/catalog';
 import { isLocked } from '../sim/scenario';
 import { FINISH_LABEL } from '../sim/content/market'; // [결정 #448] 피니시 표기 효과 문턱 · 배수(MKT 규칙 값 — 화면은 읽기만)
@@ -406,9 +407,15 @@ export function unsoldStock(s: GameState): { p: Product; months: number; reasons
     if (kp) {
       const sug = currentSuggested(ks, kp);
       if (sug > 0 && p.price > sug * UNSOLD_PRICE_OVER) {
-        const at = { ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map((x) => (x.id === p.id ? { ...x, price: sug } : x)) } };
-        const d = Math.round(domesticDemands(at, moy).get(p.id)?.demandBottles ?? 0);
-        reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배(기준가 ${sug.toLocaleString()}원${d > 0 ? ` — 그 값이면 이번 달 국내 수요 약 ${d.toLocaleString()}병(어림)` : ''})`);
+        // 「얼마까지」는 판매 카드 「내릴 값」과 같은 숫자로(MKT `sellThroughView` · #441 「같은 이름의 숫자는 같은 값」) — 기준가 수요 어림만 보이면 「기준가까지 내려라」로 읽혀
+        // 재고를 한 달에 싸게 비운다(MKT: 11차 포트캐스크 588병 × (214,000 − 53,500)원 ≈ 0.9억 덜 받음). 카드가 내릴 값을 안 보이면(손 병입 · ±5% 안 · D) 기준가 수요 어림 그대로
+        const v = sellThroughView(s, ks, p, moy);
+        if (v?.kind === 'down') reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배 — 판매 카드 「내릴 값」 ≈ ${v.price.toLocaleString()}원(공급 ${v.supply.toLocaleString()}병을 ${CARD_SELL_THROUGH_MONTHS}개월에 다 팔 값)`);
+        else {
+          const at = { ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map((x) => (x.id === p.id ? { ...x, price: sug } : x)) } };
+          const d = Math.round(domesticDemands(at, moy).get(p.id)?.demandBottles ?? 0);
+          reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배(기준가 ${sug.toLocaleString()}원${d > 0 ? ` — 그 값이면 이번 달 국내 수요 약 ${d.toLocaleString()}병(어림)` : ''})`);
+        }
       }
     }
     // ③ 같은 종류에 더 싼 제품 — 지난달 팔린 것 가운데 가장 싼 것
