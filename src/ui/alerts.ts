@@ -7,6 +7,7 @@ import { caskOutlookQuality, refillOutlookQuality } from '../sim/agedOutlook'; /
 import { regionOf } from '../sim/content/regions';
 import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
+import { CATEGORY } from '../sim/content/categories';
 import { EQUIPMENT } from '../sim/content/catalog';
 import { isLocked } from '../sim/scenario';
 import { FINISH_LABEL } from '../sim/content/market'; // [결정 #448] 피니시 표기 효과 문턱 · 배수(MKT 규칙 값 — 화면은 읽기만)
@@ -24,7 +25,7 @@ import { specialistOffers, SPECIALIST_STAGE } from '../sim/hr';
 import { bestEligibleMaltQuality } from './sGrade'; // [결정 #439] ⏳ 줄의 품질 조건
 import { TASK_VALUES, onTask } from '../sim/staffTaskRules'; // U1(10차 70) — 「숙성 점검」 맛볼 통(MGT 값)
 import { agingCheckPicks } from '../sim/staffTasks';
-import { AUTO_RESTOCK_EXPENSE, caskRunway, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
+import { AUTO_RESTOCK_EXPENSE, caskRunway, currentSuggested, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
 import { monthlyFixedCost } from '../sim/loans';
 import { capacityReport } from '../sim/production';
 import { FINISH, finishCount, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
@@ -350,13 +351,73 @@ export function maltStoppedMonths(s: GameState): number {
  * 결품(#204, 다음 달 매출을 잃는다)은 #203 뒤에 들어와 목록에 없었고 샘플 바로 위로 밀려 있었다 → 비지터 센터 다음
  */
 // IB 입찰(#224)은 답할 기한이 있는 제안이라 결품 바로 다음으로 올렸다 — 후반 확인 판 오너: 제안이 왔는데 못 봐서 사라졌다(#253)
-export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'restock-contest', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
+export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'unsold', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'restock-contest', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
 // 꼬리 8개(defense·whisky·aged3·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
 // `stage-<단계>` 할 일(#215)은 #416 맨 위 띠로 옮겼다 — 아래 순위 처리는 옛 id가 다시 들어와도 맨 위에 두려는 것
 // 「id:제품」 꼴(닫기를 다툼마다 따로 — #452)은 앞부분으로 순위를 매긴다
 const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const i = TODO_ORDER.indexOf(id.split(':')[0]!); return i < 0 ? TODO_ORDER.indexOf('sample') - 0.5 : i; };
 // danger 등급은 새 기능 바로 아래로 올린다(같은 danger끼리는 위 순서) — 6차 판: 오래 통입 대기(fill danger)가 할 일 3번째에 묻혔다
 const todoKey = (t: Todo) => (t.level === 'danger' && !t.id.startsWith('stage-') ? -1 + todoRank(t.id) / 100 : todoRank(t.id));
+
+/** [결정 #455] 재고가 있는데 연달아 0병인 달이 이만큼이면 할 일 `[튜닝]` (ARCH 안 3달) */
+export const UNSOLD_TODO_MONTHS = 3;
+/** [결정 #455] 「값이 기준가보다 높다」로 꼽는 배수 `[튜닝]` — 기준가 근처의 손 값은 까닭으로 치지 않는다 */
+export const UNSOLD_PRICE_OVER = 1.1;
+
+/**
+ * [결정 #455] 이 제품이 재고가 있는데 연달아 한 병도 안 나간 달 수(가장 최근 결산부터).
+ * 「재고가 있었다」 = 그달 결산 `sales`에 줄이 있다(국내 판매 셈은 판매 전 재고가 있는 제품마다 줄을 남긴다 — 0병이어도).
+ * 「안 나갔다」 = 모든 판로 0병 — 판매 사건(F3 `saleEvents`: 국내 · 면세 · 수출 · 대형 유통 · 핸드필)으로 센다(없는 옛 결산은 `sales`). 새 상태 없음
+ */
+export function unsoldMonths(s: GameState, p: Product): number {
+  const reps = s.history.reports;
+  let n = 0;
+  for (let i = reps.length - 1; i >= 0; i--) {
+    const r = reps[i]!;
+    if (!r.sales.some((x) => x.productId === p.id)) break;
+    const sold = r.saleEvents ? r.saleEvents.some((e) => e.productId === p.id && e.bottles > 0) : r.sales.some((x) => x.productId === p.id && x.bottles > 0);
+    if (sold) break;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * [결정 #455] 안 팔리는 재고와 까닭 후보 — 순서: ① 숙성 표기가 내려감(자동 납품 메모 「표기 … →」 — 그 0병 구간 안) ② 값이 기준가보다 높음(기준가로 내린 이번 달 국내 수요 어림)
+ * ③ 같은 종류에 더 싼 제품이 팔림(같은 범주는 수요를 나눈다). 기준가 · 수요는 아는 품질(`knownState` — I2). 손 보충으로 표기가 내려간 것은 기록이 없어 ①로 못 짚는다 `[한계]` — ②가 같은 까닭을 값으로 말한다
+ */
+export function unsoldStock(s: GameState): { p: Product; months: number; reasons: string[] }[] {
+  if (!s.scenario) return [];
+  const ks = knownState(s);
+  const moy = calendar(s).monthOfYear;
+  const last = s.history.reports.at(-1);
+  const out: { p: Product; months: number; reasons: string[] }[] = [];
+  for (const p of s.commerce.products) {
+    if (p.stockBottles <= 0 || p.dutyFreeOnly) continue;
+    const months = unsoldMonths(s, p);
+    if (months < UNSOLD_TODO_MONTHS) continue;
+    const kp = ks.commerce.products.find((x) => x.id === p.id);
+    const reasons: string[] = [];
+    // ① 표기 — 0병 구간과 그 직전 달의 자동 납품 메모(PROD [결정 #451] 꼴: 「자동 납품 「이름」 +n병 … — … → … 표기」)
+    const relabel = s.history.reports.slice(-(months + 1)).flatMap((r) => r.notes).filter((x) => x.startsWith(`자동 납품 「${p.name}」 +`) && x.includes('→') && x.includes('표기')).at(-1);
+    const m = relabel?.match(/「([^」]+)」 → (「([^」]+)」|표기 없음|없음)/);
+    if (m) reasons.push(`보충으로 숙성 표기가 내려갔다(「${m[1]}」 → ${m[3] ? `「${m[3]}」` : '표기 없음'})`);
+    // ② 값 — 아는 품질 기준가 · 그 값으로 내린 이번 달 국내 수요(같은 진열 · 어림)
+    if (kp) {
+      const sug = currentSuggested(ks, kp);
+      if (sug > 0 && p.price > sug * UNSOLD_PRICE_OVER) {
+        const at = { ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map((x) => (x.id === p.id ? { ...x, price: sug } : x)) } };
+        const d = Math.round(domesticDemands(at, moy).get(p.id)?.demandBottles ?? 0);
+        reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배(기준가 ${sug.toLocaleString()}원${d > 0 ? ` — 그 값이면 이번 달 국내 수요 약 ${d.toLocaleString()}병(어림)` : ''})`);
+      }
+    }
+    // ③ 같은 종류에 더 싼 제품 — 지난달 팔린 것 가운데 가장 싼 것
+    const cheaper = s.commerce.products.filter((q) => q.id !== p.id && q.category === p.category && !q.dutyFreeOnly && q.price < p.price && (last?.sales.some((x) => x.productId === q.id && x.bottles > 0) ?? false)).sort((a, b) => a.price - b.price)[0];
+    if (cheaper) reasons.push(`같은 종류(${CATEGORY[p.category].nameKo})에서 더 싼 「${cheaper.name}」(${cheaper.price.toLocaleString()}원) 쪽이 팔린다(같은 종류는 수요를 나눠 싼 쪽으로 쏠린다)`);
+    out.push({ p, months, reasons });
+  }
+  return out.sort((a, b) => b.p.stockBottles * b.p.price - a.p.stockBottles * a.p.price || a.p.id.localeCompare(b.p.id));
+}
 
 /** [P-ARCH-99] 「3년 숙성 위스키를 판다」 안내를 띄우는 마감 전 개월 수 `[튜닝]` */
 export const AGED3_TODO_MONTHS = 24;
@@ -647,8 +708,16 @@ export function monthTodos(s: GameState): Todo[] {
   // 재고 적체(9차 판 64개월 — 오크소주 · 뉴본 피티드가 20개월 치 넘게 쌓였는데 할 일에 신호가 없었다, PROD 제안 2026-11-24): 팔 재고가 판매의 `OVERHANG.months` 개월 치를 넘으면
   // 국내 수요가 깎인다(`retail.ts overhangFactor` · `overhangMonths`, 하한 `OVERHANG.floor` — 판매 셈과 같은 함수). 홈 「돈 흐름」의 재고 과잉(overstock)은 주종 묶음 금액이라 "수요가 준다"는 보이지 않는다.
   // 가장 많이 깎인 제품 하나 + "외 n개" 한 줄. 값은 재고 · 판매 추세(공개 정보)라 I2 누수가 아니다
+  // [결정 #455] 안 팔리는 재고 — 재고가 있는데 UNSOLD_TODO_MONTHS달 연달아 0병(11차: 네 제품 1,885병이 5 ~ 11달 0병인데 할 일이 없었다). 닫기는 제품마다.
+  // 같은 제품은 아래 재고 과잉 줄에서 뺀다(0병이면 재고 개월이 커서 거기도 걸린다 — 까닭은 이 줄이 더 많이 말한다)
+  const unsold = unsoldStock(s);
+  if (unsold.length) {
+    const { p, months, reasons } = unsold[0]!;
+    out.push({ id: `unsold:${p.id}`, level: 'warn', closable: true, text: `「${p.name}」 재고 ${p.stockBottles.toLocaleString()}병이 ${months}달째 한 병도 안 팔렸다${reasons.length ? ` — 까닭 후보: ${reasons.map((r, i) => `(${i + 1}) ${r}`).join(' ')}` : ' — 값 · 품질 · 같은 종류 제품을 판매 탭에서 견줘 보라'}${unsold.length > 1 ? ` · 외 ${unsold.length - 1}개 제품` : ''}`, action: '판매', target: { tab: 'sales' } });
+  }
+  const unsoldIds = new Set(unsold.map((x) => x.p.id));
   {
-    const hit = s.commerce.products.filter((p) => !p.dutyFreeOnly && p.stockBottles > 0).map((p) => ({ p, f: overhangFactor(p, s.month), m: overhangMonths(p, s.month) ?? 0 })).filter((x) => x.f < 1).sort((a, b) => a.f - b.f || b.m - a.m || a.p.id.localeCompare(b.p.id)); // 하한(×0.6)에 여럿이면 더 많이 쌓인 제품
+    const hit = s.commerce.products.filter((p) => !p.dutyFreeOnly && p.stockBottles > 0 && !unsoldIds.has(p.id)).map((p) => ({ p, f: overhangFactor(p, s.month), m: overhangMonths(p, s.month) ?? 0 })).filter((x) => x.f < 1).sort((a, b) => a.f - b.f || b.m - a.m || a.p.id.localeCompare(b.p.id)); // 하한(×0.6)에 여럿이면 더 많이 쌓인 제품
     if (hit.length) {
       const { p, f, m } = hit[0]!;
       out.push({ id: 'overhang', level: 'warn', text: `「${p.name}」 재고 ${m.toFixed(1)}개월 치 — 수요 ×${f.toFixed(2)}(팔 재고가 ${OVERHANG.months}개월 치를 넘게 쌓이면 줄어든다)${hit.length > 1 ? ` 외 ${hit.length - 1}개 제품` : ''} · 값을 내리거나 보충 · 병입을 멈춘다`, action: '판매', target: { tab: 'sales' } });
