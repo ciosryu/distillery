@@ -1,12 +1,11 @@
 // 핸드필 존 (#233, 2026-11-10 오너 요청 — 파트 PROD) — 증류소 탭 "숙성 중인 캐스크" 칸과 숙성고 탭에 끼워 쓴다.
 // 설비(핸드필 존)를 지으면 보인다. 위스키 표기가 되는 자사 통 1개를 고르면 비지터 센터 방문객이 매달 그 통에서 500ml씩 담아 간다.
 // 시나리오(MVP)는 참 품질을 숨기므로 고르는 목록·값 미리 보기는 샘플로 아는 추정 품질로 보인다(실제 판매는 참값)
-import { HANDFILL, handfillBlocker, handfillBottleCost, handfillBottles, handfillCask, handfillPrice, knownReads, lotQuality, type Cask, type SpiritLot, rulesVersionOf, campaignWon, campaignMinOakMonths } from '../../sim';
+import { HANDFILL, handfillBlocker, handfillBottleCost, handfillBottles, handfillCask, handfillLikeText, handfillPickable, handfillPrice, knownReads, lotQuality, rankHandfillCasks, type Cask, type SpiritLot, rulesVersionOf, campaignWon, campaignMinOakMonths } from '../../sim';
 import { isFlagshipCandidate } from '../../sim/delegateCheck';
 import { EQUIPMENT } from '../../sim/content/catalog';
 import { protectedCaskIds } from '../../sim/tags';
 import { useGame } from '../../store/game';
-import { rankHandfill } from './handfillPick';
 import { months, won } from '../format';
 
 export function HandfillRow() {
@@ -31,12 +30,11 @@ export function HandfillRow() {
   const label = (c: Cask & { contents: SpiritLot }) => `${c.id} · ${months(c.contents.oakMonths)} · ${Math.round(c.contents.volumeL)}L · 품질 ${q(c) == null ? '모름(샘플 필요)' : Math.round(q(c)!)}${prot.has(c.id) ? ' · ◆ 보호 태그' : ''}`;
   // 다음 통 추천 (6차 판 — 핸드필 통이 빈 뒤 16개월 다시 지정하지 않아 어림 0.4~0.6억을 놓쳤다, docs/playtest/6/prod.md ⑥).
   // 보호 태그 통·12년 후보(승리 전)는 빼고, 아는 품질이 높고 양이 넉넉한 통 — 한 번 눌러 지정한다. 고르는 것은 여전히 플레이어 몫(정보·바로가기)
-  const won12 = rulesVersionOf(s) === 'legacy-v15' || campaignWon(s);
-  // P-PROD-68(8차 판 전 점검): 추정 최고값이 아니라 같은 나이대 평균 쪽으로 오차만큼 당긴 값으로 순서를 매긴다 — 자동 샘플 오차(±20)에 휘둘리지 않게 (handfillPick.ts)
+  // P-PROD-68(8차 판 전 점검): 추정 최고값이 아니라 같은 나이대 평균 쪽으로 오차만큼 당긴 값으로 순서를 매긴다 — 자동 샘플 오차(±20)에 휘둘리지 않게 (sim handfillPick.ts).
+  // 후보 · 순서는 [결정 #454] 자동 지정과 같은 sim 함수(`handfillPickable` · `rankHandfillCasks`)
   const sd = (c: Cask & { contents: SpiritLot }) => (hide ? known.get(c.id)?.sigma ?? 0 : 0);
-  const pickable = !cur ? options.filter((c) => !prot.has(c.id) && (won12 || !isFlagshipCandidate(s, c, 'hint'))) : [];
-  const pickId = rankHandfill(pickable.map((c) => ({ id: c.id, oakMonths: c.contents.oakMonths, volumeL: c.contents.volumeL, est: q(c), sigma: sd(c) })))[0]?.id;
-  const pick = pickId ? pickable.find((c) => c.id === pickId) : undefined;
+  const pick = !cur ? rankHandfillCasks(s, handfillPickable(s))[0] : undefined;
+  const auto = s.inventory.handfillAuto;
   const pickLabel = (c: Cask & { contents: SpiritLot }) => `${c.id} · ${months(c.contents.oakMonths)} · ${Math.round(c.contents.volumeL)}L · 품질 ${q(c) == null ? '모름(샘플 필요)' : `약 ${Math.round(q(c)!)}${sd(c) >= 1 ? ` (±${Math.round(sd(c))})` : ''}`}`;
   const cq = cur ? q(cur) : null;
   const bottles = cur ? handfillBottles(visitors, cur.contents) : 0;
@@ -57,6 +55,11 @@ export function HandfillRow() {
             추천 통 지정: {pickLabel(pick)}
           </button>
         )}
+        {/* [결정 #454] 다음 통 자동 지정 — 기본 끔. 통이 비면 같은 조건(주종 · 숙성 띠 · 같은 통 종류 먼저)의 통을 저절로 지정하고 결산 메모에 적는다 */}
+        <label className="inline-flex items-center gap-1 text-stone-700 dark:text-stone-300" title={`켜면 핸드필 통이 빌 때 같은 조건의 통을 저절로 지정하고 결산 메모에 적는다. 같은 조건 = 마지막으로 지정한 통과 주종 · 숙성 띠가 같고, 통 종류는 같은 것을 먼저(없으면 띠 · 주종이 같은 다른 종류). 그 안에서는 추천 통과 같은 순서. 보호 태그 통(플래그십 예비 포함) · 12년 후보(승리 전)는 쓰지 않는다${auto?.last ? ` · 지금 조건: ${handfillLikeText(auto.last)}` : ' · 아직 지정한 적이 없으면 추천 통과 같은 통'}`}>
+          <input type="checkbox" aria-label="핸드필 다음 통 자동 지정" checked={!!auto?.on} onChange={(e) => dispatch({ type: 'setHandfillAuto', on: e.target.checked })} />
+          통이 비면 같은 조건 통 자동 지정{auto?.on && auto.last ? <span className="text-stone-500">({handfillLikeText(auto.last)})</span> : null}
+        </label>
         {cur && prot.has(cur.id) && <span className="text-amber-800 dark:text-amber-300">⚠ 보호 태그 통이다(플래그십 예비 등) — 핸드필이 매달 덜어 간다. 남기려면 다른 통을 고르세요</span>}
         {/* F5c(MKT 검토 A): 승리 구절은 보호 태그가 아니라 후보 여부(자가 몰트·안내 지평)에 묶고, 승리 뒤에는 띄우지 않는다 */}
         {cur && rulesVersionOf(s) !== 'legacy-v15' && !campaignWon(s) && isFlagshipCandidate(s, cur, 'hint') && <span className="text-amber-800 dark:text-amber-300">이 통이 12년(목재 {campaignMinOakMonths(s)}개월)을 넘기면 핸드필 판매가 캠페인 승리로 기록된다(결정 #318 — 등급 최대 A)</span>}

@@ -20,8 +20,8 @@ import { emptyCaskOf, regionalCaskPrice } from './newGame';
 import { validateRecipe } from './production';
 import { equipmentCost } from './sites';
 import { applyWaterPermit } from './waterPermit';
-import { HANDFILL, handfillBlocker } from './handfill';
-import type { AgePolicy, AutoFillSettings, AutoSampleSettings, Cask, CaskTypeId, GameState, Product, Recipe, StillShape } from './types';
+import { assignAutoHandfill, HANDFILL, handfillBlocker, handfillCask, handfillLikeOf, handfillLikeText } from './handfill';
+import type { AgePolicy, AutoFillSettings, AutoSampleSettings, Cask, CaskTypeId, GameState, Product, Recipe, SpiritLot, StillShape } from './types';
 import { catalogShapeOf, refitQuote, sameShape, shapeable, shapeOf, STILL_PART_LABELS, STILL_PART_NAMES, STILL_PARTS } from './stillShape';
 import { nid, pendingOrderSlots, queueReportNote, slotsFor, slotsUsed, staffOf, warehouseCapacity } from './util';
 import { fail, type CashKeys, type Handlers } from './actionKit';
@@ -84,6 +84,8 @@ export type ProdAction =
   | { type: 'setAutoFill'; settings: AutoFillSettings | null }
   /** 핸드필 존 전용 통 지정 (#233) — caskId null이면 해제. 한 번에 하나 */
   | { type: 'setHandfillCask'; caskId: string | null }
+  /** [결정 #454] 핸드필 다음 통 자동 지정 — 켜면 통이 빌 때 같은 조건(주종 · 숙성 띠 · 먼저 같은 통 종류)의 통을 저절로 지정한다. 기본 끔 */
+  | { type: 'setHandfillAuto'; on: boolean }
   /** 판매 중인 제품 이름 바꾸기 (#236, 2026-11-10 오너 요청) — 무료, 판매 기록·표기는 그대로 */
   | { type: 'renameProduct'; productId: string; name: string };
 
@@ -167,6 +169,7 @@ export const PROD_CASH_KEY: CashKeys<ProdAction> = {
   setAutoSample: null,
   setAutoFill: null,
   setHandfillCask: null,
+  setHandfillAuto: null,
   renameProduct: null,
   saveRecipe: null,
   deleteRecipe: null,
@@ -271,7 +274,23 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
     const why = handfillBlocker(s, c);
     if (why) return fail(prev, why);
     c.handfill = true;
+    // [결정 #454] 자동 지정이 쓸 「같은 조건」 — 손으로 지정할 때마다 새로 남긴다(handfillBlocker를 지났으니 원액이 든 몰트 · 그레인 나무 통)
+    s.inventory.handfillAuto = { ...s.inventory.handfillAuto, last: handfillLikeOf(c as Cask & { contents: SpiritLot }) };
     return { state: s, message: `통 ${c.id}를 핸드필 전용으로 지정 — 다음 달부터 방문객이 담아 간다` };
+  },
+  setHandfillAuto: (s, prev, a) => {
+    if (!s.production.equipment.some((e) => e.catalogId === HANDFILL.facilityId)) return fail(prev, '핸드필 존부터 지어야 합니다(설비)');
+    if (!a.on) {
+      if (s.inventory.handfillAuto?.last) s.inventory.handfillAuto = { last: s.inventory.handfillAuto.last };
+      else delete s.inventory.handfillAuto;
+      return { state: s, message: '핸드필 다음 통 자동 지정을 껐다' };
+    }
+    s.inventory.handfillAuto = { ...s.inventory.handfillAuto, on: true };
+    const like = s.inventory.handfillAuto.last;
+    const cond = like ? `같은 조건(${handfillLikeText(like)} — 통 종류는 같은 것 먼저)` : '화면 추천 통과 같은 순서';
+    if (handfillCask(s)) return { state: s, message: `핸드필 다음 통 자동 지정 켬 — 지금 통이 비면 ${cond}으로 고른다(보호 태그 · 12년 후보는 쓰지 않는다)` };
+    const got = assignAutoHandfill(s);
+    return { state: s, message: got ? `핸드필 다음 통 자동 지정 켬 — 지금 비어 있어 바로 지정: ${got}` : `핸드필 다음 통 자동 지정 켬 — ${cond}의 통이 지금은 없다. 생기면 다음 진행 때 고른다` };
   },
   setAutoFill: (s, _prev, a) => {
     if (!a.settings) { delete s.inventory.autoFill; return { state: s, message: '자동 통입을 껐다' }; }
