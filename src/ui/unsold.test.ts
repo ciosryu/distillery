@@ -31,6 +31,11 @@ describe('[결정 #455] unsold 할 일', () => {
     expect(monthTodos(s).filter((x) => x.id === 'overhang').every((x) => !list.some((u) => x.text.includes(`「${u.p.name}」`)))).toBe(true);
     expect(TODO_ORDER.indexOf('unsold')).toBe(TODO_ORDER.indexOf('overhang') + 1);
   });
+  it('판매 카드가 「내릴 값」을 보이는 제품(자동 납품)은 까닭 ②가 그 숫자로 말한다 — 기준가 수요 어림 대신(MKT #441 같은 숫자)', () => {
+    const s = load();
+    const u = unsoldStock(s).find((x) => x.p.name === '김포 마스터스초이스')!;
+    expect(u.reasons[0]).toMatch(/^값이 기준가의 6\.9배 — 판매 카드 「내릴 값」 ≈ [\d,]+원\(공급 579병을 12개월에 다 팔 값\)$/);
+  });
   it('표기가 내려간 자동 납품 메모가 0병 구간에 있으면 까닭 ①이 맨 앞', () => {
     const s = load();
     const p = byName(s, '김포 스위트');
