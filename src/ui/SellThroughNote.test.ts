@@ -5,7 +5,7 @@ import { parsePlayFile } from '../store/playlog';
 import { knownState, sellThroughPrice, calendar, type GameState } from '../sim';
 import { matchingCaskBottles, PRICE_POLICY } from '../sim/pricePolicy';
 import { SELL_THROUGH_MONTHS } from '../sim/market';
-import { altHorizon, altHorizonText, CARD_SELL_THROUGH_MONTHS, sellThroughView } from './SellThroughNote';
+import { altHorizon, altHorizonText, CARD_SELL_THROUGH_MONTHS, HAND_BOTTLED_DOWN_MONTHS, sellThroughView } from './SellThroughNote';
 import { priceTableRows } from './priceTableCalc';
 
 const load = (f: string): GameState => { const r = parsePlayFile(readFileSync(`docs/playtest/${f}`, 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
@@ -115,5 +115,38 @@ describe('[결정 #447] 기본 기간 12개월 · 범위 끝이면 「기간을 
         if (v) expect(v.alt != null).toBe(v.edge != null && altHorizon(v.edge) != null);
       }
     }
+  });
+});
+
+describe('[결정 #455 ②] 손으로 병입한 제품에도 「내릴 값」 — 24개월 셈으로도 지금 값보다 낮을 때만', () => {
+  const p163 = () => load('11/distillery-mvp-standard-y14m8-202612051456.json');
+  const p159 = () => load('9/distillery-mvp-standard-y14m4-202611250055.json');
+  it('11차 163 「포트캐스크」(손 병입 588병 · 353,400원 · 0병): 내릴 값을 보인다(병만 · 상한 기준가 × 4)', () => {
+    const s = p163();
+    const p = byName(s, '김포 포트캐스크');
+    expect(p.autoRestock ?? 0).toBeFalsy();
+    const v = view(s, '김포 포트캐스크')!;
+    expect(v.kind).toBe('down');
+    expect(v.refill).toBe(0);
+    expect(v.supply).toBe(588);
+    expect(v.price).toBeLessThan(p.price);
+  });
+  it('9차 159: 안 팔리는 손 병입 「싱글그레인 3년」(× 3.65 · 달 2 ~ 16병)은 보인다 · 지금 「김포 소주」(5,022병)는 올릴 값', () => {
+    const s = p159();
+    expect(view(s, '김포 싱글그레인 3년')?.kind).toBe('down');
+    expect(view(s, '김포 소주')?.kind).toBe('up');
+  });
+  it('「김포 소주」 병을 늘려 본다 — 12개월이면 남고 24개월이면 다 팔리는 손 병입 배치(1.2만 병)는 숨고, 24개월로도 남으면(2만 병) 보인다 · 자동 납품이면 1.2만 병도 보인다', () => {
+    const s0 = p159(); const moy = calendar(s0).monthOfYear;
+    const withStock = (n: number, auto = false): GameState => ({ ...s0, commerce: { ...s0.commerce, products: s0.commerce.products.map((x) => (x.name === '김포 소주' ? { ...x, stockBottles: n, autoRestock: auto ? 1 : x.autoRestock } : x)) } });
+    const v = (t: GameState, m: number = CARD_SELL_THROUGH_MONTHS) => sellThroughView(t, knownState(t), byName(t, '김포 소주'), moy, m);
+    const price = byName(s0, '김포 소주').price;
+    const mid = withStock(12_000);
+    expect(v(mid, HAND_BOTTLED_DOWN_MONTHS)?.kind).not.toBe('down'); // 24개월이면 지금 값 이상
+    expect(v(mid)).toBeNull(); // 12개월 셈은 내릴 값 자리지만 손 병입이라 숨김
+    expect(v(withStock(12_000, true))?.kind).toBe('down'); // 자동 납품 제품은 그대로 보인다
+    const big = v(withStock(20_000))!;
+    expect(big.kind).toBe('down');
+    expect(big.price).toBeLessThan(price);
   });
 });
