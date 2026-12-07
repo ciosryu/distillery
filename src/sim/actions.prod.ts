@@ -3,12 +3,13 @@ import { isWhiskyCategory, whiskyMinMonths } from './blending';
 import { DEFAULT_POLICY_N } from './content/market';
 import { resetFirstPriceOnAuto } from './pricePolicy'; // 기본 정책 배수 n (B1-4)
 import { regionOf } from './content/regions';
-import { AUTO_RESTOCK_MONTHS, autoRestockRangeSelectable, autoRestockSourceSelectable, autoRestockSupported, autoRestockVesselNeed, bestAutoPrice, currentSuggested, whiskyRange } from './economics';
+import { AUTO_RESTOCK_MONTHS, autoRestockFlavor, autoRestockRangeSelectable, autoRestockSourceSelectable, autoRestockSupported, autoRestockVesselNeed, bestAutoPrice, currentSuggested, restockFlavorLabel, whiskyRange } from './economics';
 import { AGE_BANDS, agePolicyOf, agePolicyRuleText, type AgeBandId } from './ageBand';
 import { CASK_COST_SHARE_PER_FILL, CASK_MARKET, CASKS, EQUIPMENT, RECHAR_COST, SEASONING_CONTRACT } from './content/catalog';
 import { assignSlot, rotateWarehouse, SlotIndex } from './warehouse';
 import { usedCaskPrice } from './casks';
 import { isLocked, LOCKED_MESSAGE } from './scenario';
+import { restockFlavorOf } from './restockFlavor';
 import { rngFor } from './rng';
 import { lotQuality } from './bulk';
 import { mod } from './modifiers';
@@ -104,7 +105,10 @@ function wholeRange(s: GameState, src: NonNullable<Product['autoRestockSource']>
   // [결정 #419] 아는 품질 하한(샘플 기록) — 0 ~ 100, 소수 첫째 자리까지
   const q = src.minKnownQuality == null ? undefined : Math.round(src.minKnownQuality * 10) / 10;
   if (q != null && !(q >= 0 && q <= 100)) return '통 품질 하한은 0 ~ 100';
-  return { vessel: 'oak', months, ...(max != null ? { maxMonths: max } : {}), ...(types.length ? { caskTypes: types } : {}), ...(q != null ? { minKnownQuality: q } : {}) };
+  // [결정 #437 ②] 향미 방향 — 지금 맛 유지 · 계열 셋 중 하나. 모르는 꼴은 거절한다(조용히 버리면 「켰는데 어린 통부터」가 된다)
+  const flavor = src.flavor == null ? null : restockFlavorOf(src.flavor);
+  if (src.flavor != null && !flavor) return '향미 방향은 「지금 맛 유지」 또는 통 계열(버번 · 새 통 / 셰리 / 와인 · 포트) 가운데 고른다';
+  return { vessel: 'oak', months, ...(max != null ? { maxMonths: max } : {}), ...(types.length ? { caskTypes: types } : {}), ...(q != null ? { minKnownQuality: q } : {}), ...(flavor ? { flavor } : {}) };
 }
 
 /**
@@ -406,7 +410,8 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
       else p.autoRestockMinMonths = Math.floor(a.minMonths);
     }
     const wr = whiskyRange(s, p);
-    if (wr) return { state: s, message: `${p.name} 자동 납품 — 목재 ${wr.months}개월 이상${wr.maxMonths != null ? ` ~ ${wr.maxMonths}개월 이하` : ''}${wr.caskTypes?.length ? ` · ${wr.caskTypes.map((t) => CASKS[t]?.nameKo ?? t).join(' · ')}` : ''} 통만, 어린 통부터 쓴다${agePolicyOf(s) ? ' (띠 정책도 지킨다)' : ''}` };
+    const fl = autoRestockFlavor(s, p); // [결정 #437 ②] 향미 방향이 있으면 「어린 통부터」가 아니다
+    if (wr) return { state: s, message: `${p.name} 자동 납품 — 목재 ${wr.months}개월 이상${wr.maxMonths != null ? ` ~ ${wr.maxMonths}개월 이하` : ''}${wr.caskTypes?.length ? ` · ${wr.caskTypes.map((t) => CASKS[t]?.nameKo ?? t).join(' · ')}` : ''} 통만, ${fl ? `섞는 법 「${restockFlavorLabel(fl)}」(맞는 통이 없는 달은 못 채운다)` : '어린 통부터 쓴다'}${agePolicyOf(s) ? ' (띠 정책도 지킨다)' : ''}` };
     if (p.autoRestockMinMonths != null) return { state: s, message: `${p.name} 자동 납품 — ${Math.floor(p.autoRestockMinMonths / 12)}년(${p.autoRestockMinMonths}개월) 이상 통부터 쓴다. ${p.autoRestockMinMonths > (p.ageYears ? p.ageYears * 12 : whiskyMinMonths(regionOf(s).whisky)) ? '표기보다 오래된 통만 쓴다 — 표기는 그대로이고, 더 어린 통은 표기가 긴 제품 몫으로 남는다' : '표기보다 어린 통이 섞이면 보충 때 표기가 그만큼 내려간다'}` };
     const vn = autoRestockVesselNeed(s, p);
     return { state: s, message: `${p.name} 자동 납품 켬 — 매달 판매 전에 재고를 약 ${a.months}개월분으로 채운다${p.ageYears ? ` (${p.ageYears}년 이상 숙성 통만, 표기에 가까운 통부터)` : isWhiskyCategory(p.category) ? ' (법정 숙성 이상 통만, 어린 통부터)' : vn ? ` (${vn.vessel === 'onggi' ? '옹기' : '오크 통'}에서 ${vn.months}개월 이상 쉰 같은 레시피 통만 — 탱크로 대신하지 않는다)` : ' (탱크 원액, 먼저 만든 것부터)'}` };

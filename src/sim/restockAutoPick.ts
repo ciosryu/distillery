@@ -4,18 +4,19 @@
 // 보호 · 예비 · 띠 정책 · 레시피 거름은 자동 납품과 같은 함수(autoRestockExcluded · agePolicyFilter · recipeFilter)다.
 import { agePolicyFilter } from './ageBand';
 import { CASK_FAMILY_LABEL, caskFamily, type CaskFamily } from './agedCombos';
+import { fillYoungest, flavorFamilies, pickByFlavor, stretchPlan, RESTOCK_PICK_MIN_CASKS, RESTOCK_PICK_SPARE, type FilledCask, type RestockFlavor, type RestockPickMethod } from './restockFlavor';
 import { isCaskStrength, isWhiskyCategory, previewBlend, whiskyMinMonths, type BottleOptions } from './blending';
-import { delegatePlan, knownReads } from './blendTable';
+import { knownReads } from './blendTable';
 import { regionOf } from './content/regions';
 import { autoRestockExcluded, newmakeRestock, productMonthlyPace, recipeFilter, RESTOCK_KIND } from './economics';
 import { finishOf, vesselMaterial } from './maturation';
 import { knownState } from './market';
-import { knownProductQuality } from './productView';
 import { preferredCaskIds, protectedCaskIds, reserveCaskIds } from './tags';
-import type { Cask, GameState, Product, SpiritKind, SpiritLot } from './types';
+import type { GameState, Product, SpiritKind } from './types';
 
-/** 향미 방향 — (B) 지금 제품 맛 유지 · (A) 통 계열(계열 안에서도 지금 맛에 가깝게 — 오너 「권장안대로」) */
-export type RestockFlavor = { kind: 'keep' } | { kind: 'family'; family: CaskFamily };
+// 향미 방향 · 고르는 법 · 블렌더 후보 크기는 `restockFlavor.ts`(자동 납품 [결정 #437 ②]과 같이 쓰는 몸통)에 있다 — 여기서는 다시 내보내기만
+export { RESTOCK_PICK_MIN_CASKS, RESTOCK_PICK_SPARE, stretchPlan };
+export type { RestockFlavor, RestockPickMethod };
 export interface RestockPickCond {
   /** 숙성 최저(목재 개월) — 기본 = 표기 연수(없으면 법정 숙성) */
   minMonths: number;
@@ -26,8 +27,6 @@ export interface RestockPickCond {
   flavor: RestockFlavor;
   bottles: number;
 }
-/** 고르는 법 — flavor: 블렌더 계획(제품 추정 향미에 가깝게) · mix: 통 구성 기록의 계열 비율로 어린 통부터 · youngest: 어린 통부터 */
-export type RestockPickMethod = 'flavor' | 'mix' | 'youngest';
 export interface RestockPickResult {
   components: { caskId: string; liters: number }[];
   method: RestockPickMethod;
@@ -38,12 +37,7 @@ export interface RestockPickResult {
   error?: string;
 }
 
-/** 블렌더에게 넘길 후보 — 필요한 알코올의 이 배수가 될 때까지 어린 통부터(남은 통이 너무 잘게 나뉘지 않게) `[튜닝]` */
-export const RESTOCK_PICK_SPARE = 2;
-/** 블렌더 후보 최소 통 수 `[튜닝]` */
-export const RESTOCK_PICK_MIN_CASKS = 3;
-
-type Filled = Cask & { contents: SpiritLot };
+type Filled = FilledCask;
 
 /** 자동으로 골라 담기를 보일 제품 — 통 원액으로 채우는 위스키(뉴본 · 면세 한정판 제외) */
 export function restockAutoPickSupported(s: GameState, p: Product): boolean {
@@ -87,59 +81,6 @@ function baseCasks(s: GameState, p: Product, cond: Pick<RestockPickCond, 'minMon
 
 const lpaOf = (c: Filled) => c.contents.volumeL * c.contents.abv;
 
-/** 이만큼(알코올 L)도 안 남으면 다 채운 것으로 본다 */
-const STRETCH_EPS_LPA = 0.05;
-
-/**
- * 블렌더 계획을 부탁한 양까지 늘린다 — `delegatePlan`은 비율을 지키려고 가장 먼저 바닥나는 통에 맞춰 **전체를 줄인다**(병 수가 모자란다).
- * 후보는 어린 통부터라 쓰다 남은 작은 통이 맨 앞에 오기 쉽고, 블렌더가 그 통에 큰 몫을 주면 계획 전체가 몇 병으로 줄었다
- * (10 · 11차 세이브 재생: 블렌더 계획 230번 가운데 119번이 부탁한 병 수의 98% 미만 · 69번이 절반 미만).
- * 바닥나는 통은 다 쓰고, 남은 몫은 나머지 통에 **계획의 비율대로** 다시 나눈다. 그래도 모자란 알코올 양을 `shortLPA`로 돌려준다. 순수 함수
- */
-export function stretchPlan(pool: readonly Filled[], plan: readonly { caskId: string; liters: number }[], needLPA: number): { components: { caskId: string; liters: number }[]; shortLPA: number } {
-  const byId = new Map(pool.map((c) => [c.id, c]));
-  const share = new Map<string, number>();
-  for (const x of plan) { const c = byId.get(x.caskId); if (c) share.set(c.id, x.liters * c.contents.abv); }
-  const got = new Map<string, number>();
-  let open = [...share.keys()];
-  let left = needLPA;
-  while (open.length && left > 1e-6) {
-    const sum = open.reduce((t, id) => t + share.get(id)!, 0);
-    if (sum <= 0) break;
-    const over = open.filter((id) => (left * share.get(id)!) / sum >= lpaOf(byId.get(id)!) - 1e-9);
-    if (!over.length) { for (const id of open) got.set(id, (left * share.get(id)!) / sum); left = 0; break; }
-    for (const id of over) { got.set(id, lpaOf(byId.get(id)!)); left -= lpaOf(byId.get(id)!); }
-    open = open.filter((id) => !over.includes(id));
-  }
-  const components: { caskId: string; liters: number }[] = [];
-  let filled = 0;
-  for (const x of plan) {
-    const c = byId.get(x.caskId);
-    const lpa = got.get(x.caskId);
-    if (!c || !lpa) continue;
-    const l = Math.floor(Math.min(c.contents.volumeL, lpa / c.contents.abv) * 10) / 10;
-    if (l < 0.5) continue;
-    components.push({ caskId: c.id, liters: l });
-    filled += l * c.contents.abv;
-  }
-  return { components, shortLPA: Math.max(0, needLPA - filled) };
-}
-const floor1 = (x: number) => Math.floor(x * 10) / 10;
-
-/** 어린 통부터 needLPA만큼 */
-function fillYoungest(casks: Filled[], needLPA: number): { caskId: string; liters: number }[] {
-  const out: { caskId: string; liters: number }[] = [];
-  let left = needLPA;
-  for (const c of casks) {
-    if (left <= 1e-6) break;
-    const l = floor1(Math.min(c.contents.volumeL, left / c.contents.abv));
-    if (l < 0.5) continue;
-    out.push({ caskId: c.id, liters: l });
-    left -= l * c.contents.abv;
-  }
-  return out;
-}
-
 export function restockAutoPick(s: GameState, p: Product, cond: RestockPickCond): RestockPickResult {
   const held = { reserve: 0, policy: 0, lowQuality: 0, noRead: 0, family: 0 };
   const done = (components: { caskId: string; liters: number }[], method: RestockPickMethod, error?: string): RestockPickResult => {
@@ -157,10 +98,9 @@ export function restockAutoPick(s: GameState, p: Product, cond: RestockPickCond)
   if (cond.bottles <= 0) return done([], 'youngest', '병 수를 정하세요');
 
   const reads = knownReads(s);
-  const hex = knownProductQuality(s, p).hex;
   // 지금 맛 유지: 제품 통 구성 기록(공개)의 계열로 좁힌다 — 버번 제품이 향미만 비슷한 다른 계열 통으로 바뀌지 않게
-  const mixFamilies = p.caskMix?.length ? new Set(p.caskMix.map((x) => caskFamily(x))) : null;
-  const familyOk = (c: Filled) => (cond.flavor.kind === 'family' ? caskFamily(c) === cond.flavor.family : !mixFamilies || mixFamilies.has(caskFamily(c)));
+  const fams = flavorFamilies(p, cond.flavor);
+  const familyOk = (c: Filled) => !fams || fams.has(caskFamily(c));
   const excluded = autoRestockExcluded(s, p);
   const pref = preferredCaskIds(s);
   const minQ = cond.minKnownQuality;
@@ -194,36 +134,10 @@ export function restockAutoPick(s: GameState, p: Product, cond: RestockPickCond)
     return done(out, 'mix', out.length ? undefined : '조건에 맞는 통이 없다');
   }
 
-  // (B) · (A) — 제품 추정 향미가 있으면 블렌더 계획(샘플 기록이 있는 통만)
-  if (hex) {
-    const known = allowed.filter((c) => reads.has(c.id));
-    held.noRead += allowed.length - known.length;
-    const pool: Filled[] = [];
-    let poolLPA = 0;
-    for (const c of known) {
-      if (pool.length >= RESTOCK_PICK_MIN_CASKS && poolLPA >= needLPA * RESTOCK_PICK_SPARE) break;
-      pool.push(c);
-      poolLPA += lpaOf(c);
-    }
-    if (!pool.length) return done([], 'flavor', '샘플 기록이 있는 통이 없다 — 블렌더는 맛본 통만 섞는다. 먼저 샘플을 뜨세요');
-    const plan = delegatePlan(s, { hex }, pool.map((c) => c.id), cond.bottles, restockBottleOptions(p));
-    if ('error' in plan) return done([], 'flavor', plan.error);
-    // 계획이 작은 통 하나에 묶여 줄었으면 부탁한 양까지 늘리고, 블렌더 후보를 다 써도 모자라면 남은 통(기록 없는 통 포함)에서 어린 통부터 보탠다
-    const { components, shortLPA } = stretchPlan(pool, plan.components.map((x) => ({ caskId: x.id, liters: x.liters })), needLPA);
-    const used = new Set(components.map((x) => x.caskId));
-    const extra = shortLPA > STRETCH_EPS_LPA ? fillYoungest(allowed.filter((c) => !used.has(c.id)), shortLPA) : [];
-    return done([...components, ...extra], 'flavor');
-  }
-
-  // 추정 향미가 없는 제품 — 지금 맛 유지면 통 구성 기록의 계열 비율로, 아니면 어린 통부터
-  if (cond.flavor.kind === 'keep' && p.caskMix?.length) {
-    const byFam = new Map<CaskFamily, number>();
-    for (const x of p.caskMix) byFam.set(caskFamily(x), (byFam.get(caskFamily(x)) ?? 0) + x.share);
-    const sum = [...byFam.values()].reduce((t, x) => t + x, 0) || 1;
-    const out = [...byFam].flatMap(([f, sh]) => fillYoungest(allowed.filter((c) => caskFamily(c) === f), (needLPA * sh) / sum));
-    return done(out, 'mix', out.length ? undefined : '조건에 맞는 통이 없다');
-  }
-  return done(fillYoungest(allowed, needLPA), 'youngest');
+  // (B) · (A) — 제품 추정 향미가 있으면 블렌더 계획(샘플 기록이 있는 통만) · 없으면 통 구성 기록 계열 비율 → 어린 통부터. 몸통은 자동 납품과 같다(`restockFlavor.ts pickByFlavor`)
+  const r = pickByFlavor(s, p, allowed, cond.bottles, cond.flavor, restockBottleOptions(p));
+  held.noRead += r.noRead;
+  return done(r.components, r.method, r.error);
 }
 
 // ───────────── [P-PROD-78] 계열 다름 알림 — 고른 계열이 제품 통 구성 기록과 다를 때 한 줄(화면만 · 막지 않는다) ─────────────

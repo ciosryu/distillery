@@ -1,7 +1,9 @@
 // [결정 #437 ①] 재고 보충 「자동으로 골라 담기」 — 조건을 고르면 통 · L을 병입 칸에 담는다. 병입은 사람이 지금 「병입」으로 누른다(새 행동 없음 · 화면만)
+// [결정 #437 ②] 「이 조건으로 자동 납품」 — 같은 조건(숙성 범위 · 품질 하한 · 향미 방향)을 제품에 기억시켜 자동 납품이 매달 같은 방식으로 채운다(`setAutoRestock`의 `source.flavor`)
 import { useState } from 'react';
 import type { Product } from '../../sim';
 import { CASK_FAMILY_LABEL } from '../../sim/agedCombos';
+import { autoRestockFlavor, autoRestockFlavorChoices, autoRestockRangeSelectable, restockFlavorLabel, whiskyRange } from '../../sim/economics';
 import { productFamilyShares, restockAutoPick, restockFamilyNote, restockLabelMonths, restockPickDefaultBottles, restockPickFamilies, type RestockFlavor, type RestockPickResult } from '../../sim/restockAutoPick';
 import { useGame } from '../../store/game';
 import { num } from '../format';
@@ -23,12 +25,16 @@ function familyNoteText(p: Product, flavor: RestockFlavor) {
 
 export function RestockAutoPick({ p, onPick }: { p: Product; onPick: (picked: Record<string, number>) => void }) {
   const s = useGame((g) => g.state);
+  const dispatch = useGame((g) => g.dispatch);
   const label = restockLabelMonths(s, p);
+  // [결정 #437 ②] 자동 납품에 기억된 조건이 있으면 그 값에서 시작한다(손으로 담아 보는 것 = 자동 납품이 담는 것). 없으면 지금처럼 표기 연수 · 조건 없음 · 지금 맛 유지
+  const saved = whiskyRange(s, p);
+  const savedFlavor = autoRestockFlavor(s, p);
   const [open, setOpen] = useState(false);
-  const [minY, setMinY] = useState(label / 12);
-  const [maxY, setMaxY] = useState(0); // 0 = 상한 없음
-  const [minQ, setMinQ] = useState(0); // 0 = 품질 조건 없음
-  const [flavorKey, setFlavorKey] = useState<string>('keep');
+  const [minY, setMinY] = useState(saved ? saved.months / 12 : label / 12);
+  const [maxY, setMaxY] = useState(saved?.maxMonths != null ? saved.maxMonths / 12 : 0); // 0 = 상한 없음
+  const [minQ, setMinQ] = useState(saved?.minKnownQuality ?? 0); // 0 = 품질 조건 없음
+  const [flavorKey, setFlavorKey] = useState<string>(savedFlavor?.kind === 'family' ? savedFlavor.family : 'keep');
   const [bottles, setBottles] = useState(() => restockPickDefaultBottles(s, p));
   const [last, setLast] = useState<(RestockPickResult & { flavor: RestockFlavor }) | null>(null);
   const minMonths = Math.round(minY * 12);
@@ -43,6 +49,12 @@ export function RestockAutoPick({ p, onPick }: { p: Product; onPick: (picked: Re
     setLast({ ...r, flavor });
     if (r.components.length) onPick(Object.fromEntries(r.components.map((x) => [`cask:${x.caskId}`, x.liters])));
   };
+  // [결정 #437 ②] 이 칸의 조건을 그대로 자동 납품에 — 꺼져 있으면 3개월분으로 켠다. 판매 탭에서 고른 통 종류 조건은 이 칸에 없으므로 지워진다(보이는 조건 = 기억되는 조건)
+  const autoOk = autoRestockRangeSelectable(s, p);
+  const hadTypes = !!saved?.caskTypes?.length;
+  const applyAuto = () => dispatch({ type: 'setAutoRestock', productId: p.id, months: p.autoRestock ?? 3,
+    source: { vessel: 'oak', months: minMonths, ...(maxMonths != null ? { maxMonths } : {}), ...(minQ > 0 ? { minKnownQuality: minQ } : {}), flavor } });
+  const clearFlavor = () => dispatch({ type: 'setAutoRestock', productId: p.id, months: p.autoRestock ?? 3, source: autoRestockFlavorChoices(s, p)[0]?.source ?? null });
   const heldText = (r: RestockPickResult) => [
     r.held.reserve ? `보호 · 플래그십 예비 ${r.held.reserve}통` : '',
     r.held.policy ? `띠 정책 ${r.held.policy}통` : '',
@@ -80,6 +92,14 @@ export function RestockAutoPick({ p, onPick }: { p: Product; onPick: (picked: Re
               ? <span className="text-red-700 dark:text-red-400">{last.error}{heldText(last) ? ` — 뺀 통: ${heldText(last)}` : ''}</span>
               : <span className="text-stone-600 dark:text-stone-300">{familyNoteText(p, last.flavor)}{last.components.length}통 · 약 {num(last.bottles)}병{last.bottles < bottles * 0.97 ? `(원한 ${num(bottles)}병보다 적다 — 조건에 맞는 통이 모자란다)` : ''} 담음 — {METHOD[last.method]}{heldText(last) ? ` · 뺀 통: ${heldText(last)}` : ''}. 아래 미리보기를 보고 「병입」을 누른다</span>)}
           </div>
+          {autoOk && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-stone-200 pt-2 dark:border-stone-700">
+              <span className="text-stone-600 dark:text-stone-300">자동 납품: {p.autoRestock ? <>켜짐({p.autoRestock}개월분) · 섞는 법 <b>{savedFlavor ? restockFlavorLabel(savedFlavor) : '어린 통부터'}</b></> : '꺼짐'}</span>
+              <Button small onClick={applyAuto} title="위 조건(숙성 최저 · 상한 · 품질 하한 · 향미 방향)을 이 제품의 자동 납품에 기억시킨다. 매달 판매 직전에 재고가 모자라면 「자동으로 골라 담기」와 같은 방식으로 통을 골라 채운다 — 병 수는 자동 납품 목표(판매 속도 × 개월분)를 따른다. 샘플 기록이 있는 통이 없는 달은 어린 통부터 채운다(멈추지 않는다)">{p.autoRestock ? '이 조건으로 자동 납품 바꾸기' : '이 조건으로 자동 납품 켜기(3개월분)'}</Button>
+              {savedFlavor && <Button small variant="secondary" onClick={clearFlavor} title="향미 방향만 지운다 — 숙성 범위 · 품질 하한은 그대로, 다시 어린 통부터 채운다">어린 통부터로 되돌리기</Button>}
+              <span className="basis-full text-stone-500">자동 납품도 보호 태그 · 플래그십 예비 · 띠 정책을 지킨다. 그 계열에 쓸 통이 없는 달은 다른 계열로 대신하지 않고 못 채운다(결산 메모가 까닭을 말한다). 블렌더는 샘플 기록(오차가 있다)으로 맞추므로 기록이 거칠면 맛이 어긋날 수 있다.{hadTypes ? ' 판매 탭에서 고른 「통 종류」 조건은 이 버튼을 누르면 지워진다(향미 방향의 계열이 그 자리를 맡는다).' : ''}</span>
+            </div>
+          )}
         </div>
       )}
     </div>

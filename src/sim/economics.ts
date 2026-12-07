@@ -23,6 +23,8 @@ import { cooperageLeadMonths } from './prodKnobs';
 import { hidesProductQuality, knownProductQuality } from './productView';
 import { AGE_BANDS, agePolicyFilter, agePolicyOf, bandCounts, type AgeBandId } from './ageBand';
 import { knownReads } from './blendTable';
+import { CASK_FAMILY_LABEL, caskFamily } from './agedCombos';
+import { flavorFamilies, pickByFlavor, restockFlavorOf, type RestockFlavor, type RestockPickMethod } from './restockFlavor';
 import type { Cask, CaskTypeId, GameState, MonthReport, Product, ProductCategory, Recipe, SpiritKind, SpiritLot } from './types';
 
 /** 표준 병 — 소주는 대중 규격, 몰트는 위스키 규격 (봇·사전 점검과 같은 값) */
@@ -828,6 +830,10 @@ export function whiskyRange(s: Pick<GameState, 'rulesVersion'>, p: Partial<Pick<
 }
 /** [결정 #399] 자동 납품이 쓸 통의 상한(목재 개월 · 이하) — 고르지 않으면 Infinity(지금 동작) */
 export const autoRestockCeiling = (s: Pick<GameState, 'rulesVersion'>, p: Partial<Pick<Product, 'category' | 'autoRestockSource'>>): number => whiskyRange(s, p)?.maxMonths ?? Infinity;
+/** [결정 #437 ②] 이 제품 자동 납품의 향미 방향 — 위스키 · v16 · 통 범위(`autoRestockSource`)에 실린 값. 없거나 모르는 꼴이면 null(지금처럼 어린 통부터) */
+export const autoRestockFlavor = (s: Pick<GameState, 'rulesVersion'>, p: Partial<Pick<Product, 'category' | 'autoRestockSource'>>): RestockFlavor | null => restockFlavorOf(whiskyRange(s, p)?.flavor);
+/** [결정 #437 ②] 향미 방향을 사람 말로 — 「지금 맛 유지」 · 「셰리 계열」 */
+export const restockFlavorLabel = (f: RestockFlavor): string => (f.kind === 'keep' ? '지금 맛 유지' : CASK_FAMILY_LABEL[f.family]);
 
 /**
  * 자동 납품이 쓸 통의 최소 숙성(개월) — 플레이어가 정한 하한(#267), 없으면 제품 표기 연수(없으면 법정 숙성).
@@ -924,20 +930,22 @@ export function autoRestockRangeChoices(s: GameState, p: Product): { source: Pro
   if (!autoRestockRangeSelectable(s, p)) return [];
   const floor = autoRestockFloor(s, p);
   const keepQ = whiskyRange(s, p)?.minKnownQuality; // [결정 #419] 범위를 바꿔도 고른 품질 하한은 남긴다
+  const keepF = autoRestockFlavor(s, p); // [결정 #437 ②] 향미 방향도 남긴다(`source`에 실린다 — null을 보내면 함께 풀린다)
+  const carry = { ...(keepQ != null ? { minKnownQuality: keepQ } : {}), ...(keepF ? { flavor: keepF } : {}) };
   const count = (src: Product['autoRestockSource'] | null) => autoRestockSources(s, { ...p, autoRestockSource: src ?? undefined, ...(src ? { autoRestockMinMonths: undefined } : {}) }).length;
   const yr = (m: number) => (m % 12 ? `${m}개월` : `${m / 12}년`);
   const ruleFloor = autoRestockFloor(s, { ...p, autoRestockSource: undefined });
   // [결정 #419 · MKT #1103] 품질 하한이 있으면 「지금 규칙」 칸도 그 하한을 지닌다 — null을 보내면 품질 조건이 함께 풀렸다.
   // 품질 조건은 `source`에만 실리므로 이 칸은 「지금 규칙 하한 · 상한 없음 · 아무 통 + 품질」 범위가 된다(그 값과 같은 아래 칸은 빼서 겹치지 않게)
-  const ruleSrc: Product['autoRestockSource'] | null = keepQ != null ? { vessel: 'oak', months: ruleFloor, minKnownQuality: keepQ } : null;
+  const ruleSrc: Product['autoRestockSource'] | null = keepQ != null || keepF ? { vessel: 'oak', months: ruleFloor, ...carry } : null;
   const out: { source: Product['autoRestockSource'] | null; label: string; available: number }[] = [
-    { source: ruleSrc, label: `지금 규칙(${yr(ruleFloor)} 이상 · 상한 없음${keepQ != null ? ` · 통 품질 ${keepQ} 이상` : ''})`, available: count(ruleSrc) },
+    { source: ruleSrc, label: `지금 규칙(${yr(ruleFloor)} 이상 · 상한 없음${keepQ != null ? ` · 통 품질 ${keepQ} 이상` : ''}${keepF ? ` · ${restockFlavorLabel(keepF)}` : ''})`, available: count(ruleSrc) },
   ];
   for (const span of [...AUTO_RESTOCK_RANGE_SPANS, null]) {
     for (const g of [null, ...CASK_TYPE_GROUPS]) {
       if (g && !g.types.length) continue;
       if (ruleSrc && span == null && !g && floor === ruleFloor) continue; // 첫 칸과 같은 값
-      const source = { vessel: 'oak' as const, months: floor, ...(span != null ? { maxMonths: floor + span } : {}), ...(g ? { caskTypes: g.types } : {}), ...(keepQ != null ? { minKnownQuality: keepQ } : {}) };
+      const source = { vessel: 'oak' as const, months: floor, ...(span != null ? { maxMonths: floor + span } : {}), ...(g ? { caskTypes: g.types } : {}), ...carry };
       out.push({ source, label: `${yr(floor)} ~ ${span != null ? yr(floor + span) : '상한 없음'}${g ? ` · ${g.label}` : ''}`, available: count(source) });
     }
   }
@@ -963,6 +971,25 @@ export function autoRestockQualityChoices(s: GameState, p: Product): { source: N
     return { source: src, label: q == null ? '통 품질 조건 없음' : `통 품질 ${q} 이상(샘플 어림)`, available: autoRestockSources(s, pp).length, unsampled: q == null ? 0 : all.filter((c) => !reads.has(c.id)).length };
   };
   return [row(null), ...AUTO_RESTOCK_QUALITY_STEPS.map((q) => row(q))];
+}
+/**
+ * [결정 #437 ②] 위스키 「섞는 법」(향미 방향) 선택지 — 지금 통 범위 · 품질 하한에 향미 방향만 바꾼 `source`와 그 조건에서 자동 납품이 지금 쓸 수 있는 통 수.
+ * 첫 칸 「어린 통부터」(지금 규칙) · 「지금 맛 유지」 · 계열 셋(피니시 제품은 계열을 고르지 않는다 — 같은 피니시 통만 보충된다).
+ * 다른 조건이 없는 제품의 첫 칸은 `source: null`(지금 규칙으로 되돌린다). 상태 불변 — 화면이 `setAutoRestock { source }`로 보낸다
+ */
+export function autoRestockFlavorChoices(s: GameState, p: Product): { source: Product['autoRestockSource'] | null; label: string; available: number; flavor: RestockFlavor | null }[] {
+  if (!autoRestockRangeSelectable(s, p)) return [];
+  const range = whiskyRange(s, p);
+  const base: NonNullable<Product['autoRestockSource']> = range ? { ...range } : { vessel: 'oak', months: autoRestockFloor(s, p) };
+  delete base.flavor;
+  const plain = base.maxMonths == null && !base.caskTypes?.length && base.minKnownQuality == null && base.months === autoRestockFloor(s, { ...p, autoRestockSource: undefined });
+  const row = (flavor: RestockFlavor | null) => {
+    const source = flavor ? { ...base, flavor } : plain ? null : base;
+    const pp = { ...p, autoRestockSource: source ?? undefined, ...(source ? { autoRestockMinMonths: undefined } : {}) };
+    return { source, label: flavor ? restockFlavorLabel(flavor) : '어린 통부터(지금 규칙)', available: autoRestockSources(s, pp).length, flavor };
+  };
+  const families: RestockFlavor[] = p.finish ? [] : (['bourbon', 'sherry', 'wine'] as const).map((family) => ({ kind: 'family', family }));
+  return [row(null), row({ kind: 'keep' }), ...families.map(row)];
 }
 /**
  * 화면 고르기 줄(MKT 판매 줄)의 선택지 — 「지금 규칙(제품 값)」 · 탱크 · 옹기 n개월↑ · 오크 n개월↑와, 지금 그 조건으로 쓸 수 있는 통 수(탱크는 탱크 로트 수).
@@ -1024,7 +1051,7 @@ export function autoRestockSources(s: GameState, p: Product, skip: { policy?: bo
  * 위스키 자동 납품 후보 통 — 쓸 순서대로. `skip`으로 [결정 #399] 거름(상한 · 통 종류 · 띠 정책)을 하나씩 끄고 다시 셀 수 있다(못 채운 사유 메모 — `autoRestockShortReason`).
  * `held`는 띠 정책 때문에 뺀 통 수(띠별)
  */
-function whiskyCasks(s: GameState, p: Product, skip: { ceiling?: boolean; types?: boolean; policy?: boolean; quality?: boolean } = {}): { allowed: (Cask & { contents: SpiritLot })[]; held: Partial<Record<AgeBandId, number>> } {
+function whiskyCasks(s: GameState, p: Product, skip: { ceiling?: boolean; types?: boolean; policy?: boolean; quality?: boolean; family?: boolean } = {}): { allowed: (Cask & { contents: SpiritLot })[]; held: Partial<Record<AgeBandId, number>> } {
   // [결정 #399 C] 블렌디드 — 섞는 비율에 든 레시피의 몰트 · 그레인 통. 그 밖에는 범주의 원액 종류 · 제품 레시피 기록
   const blended = blendedRestock(p, s);
   const kind = RESTOCK_KIND[p.category];
@@ -1042,13 +1069,16 @@ function whiskyCasks(s: GameState, p: Product, skip: { ceiling?: boolean; types?
   const qualityOk = (id: string) => !reads || (reads.get(id)?.estQuality ?? -Infinity) >= minQ! - 1e-9;
   const minAbv = isCaskStrength(p) ? 0.4 : p.abv - 1e-9; // 캐스크 스트렝스는 통 도수 그대로 병입한다
   const finish = p.finish ?? null;
+  // [결정 #437 ②] 향미 방향의 계열 — family면 그 계열만 · keep이면 제품 통 구성 기록의 계열만(기록이 없으면 모두). 띠 정책보다 먼저 거른다(손 보충 「자동으로 골라 담기」와 같은 순서)
+  const flavor = skip.family ? null : autoRestockFlavor(s, p);
+  const fams = flavor ? flavorFamilies(p, flavor) : null;
   // 보호 태그 통은 빼고(#249 ② — 플래그십 예비 #260 포함), "먼저 쓰기" 태그 통을 먼저, 그다음 어린 통부터
   const excluded = autoRestockExcluded(s, p);
   const pref = preferredCaskIds(s);
   const ordered = s.inventory.casks.filter((c): c is Cask & { contents: SpiritLot } => !!c.contents && !c.owner && !c.handfill && !c.contaminationKnown && vesselMaterial(c) === 'wood'
       && kindOk(c.contents.kind) && !c.contents.sourced && c.contents.oakMonths >= minOak && c.contents.oakMonths <= maxOak && (!types || types.has(c.typeId))
       && c.contents.abv >= minAbv && (finishOf(c.contents)?.typeId ?? null) === finish
-      && !excluded.has(c.id) && sameRecipe(c.contents) && qualityOk(c.id))
+      && !excluded.has(c.id) && sameRecipe(c.contents) && qualityOk(c.id) && (!fams || fams.has(caskFamily(c))))
     .sort((a, b) => Number(pref.has(b.id)) - Number(pref.has(a.id)) || a.contents.oakMonths - b.contents.oakMonths || a.id.localeCompare(b.id));
   // [결정 #399] 띠 정책 — 쓸 순서 그대로, 정책이 허락하는 통만(새 판 기본: 10년+ 안 씀 · 5 ~ 9년 6통 남김). 정책이 없으면 그대로
   return skip.policy ? { allowed: ordered, held: {} } : agePolicyFilter(s, ordered);
@@ -1109,6 +1139,12 @@ export function autoRestockShortReason(s: GameState, p: Product): string | null 
     const reads = knownReads(s);
     const noRead = whiskyCasks(s, p, { quality: true }).allowed.filter((c) => !reads.has(c.id)).length;
     parts.push(`통 품질 ${range.minKnownQuality} 이상(샘플 어림)인 통이 없다${noRead ? ` — 샘플 기록이 없는 통 ${noRead}개(샘플을 뜨면 쓸 수 있다)` : ''}`);
+  }
+  // [결정 #437 ②] 향미 방향 — 그 계열(지금 맛 유지면 통 구성 기록의 계열)에 쓸 통이 없다
+  const flavor = autoRestockFlavor(s, p);
+  if (flavor && whiskyCasks(s, p, { family: true }).allowed.length) {
+    const fams = flavorFamilies(p, flavor);
+    parts.push(`향미 방향 「${restockFlavorLabel(flavor)}」${flavor.kind === 'keep' && fams ? `(이 제품 통 구성의 ${[...fams].map((f) => CASK_FAMILY_LABEL[f]).join(' · ')})` : ''}에 맞는 통이 없다`);
   }
   return parts.length ? parts.join(' · ') : null;
 }
@@ -1196,13 +1232,18 @@ export function restockableNow(s: GameState, p: Product): { bottles: number; sou
 }
 
 /** 이번 달 자동 납품 계획 — 채울 병 수만큼 원액을 고른다. 필요 없거나 원액이 없으면 null */
-export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): { components: BlendComponent[]; opts: BottleOptions; target: number; need: number } | null {
+export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): { components: BlendComponent[]; opts: BottleOptions; target: number; need: number; how?: string } | null {
   if (!p.autoRestock || !autoRestockSupported(p, s)) return null;
   const target = Math.ceil(productMonthlyPace(s, p, monthOfYear) * p.autoRestock);
   const need = target - p.stockBottles;
   if (need < 1) return null;
   const lpaNeed = (need + 1) * (p.bottleMl / 1000) * p.abv; // 병 수 내림을 생각해 1병 여유
   const components: BlendComponent[] = [];
+  const opts: BottleOptions = { name: '', targetAbv: isCaskStrength(p) ? 'cask' : p.abv, bottleMl: p.bottleMl, chillFilter: p.chillFiltered, packagingId: p.packagingId, restockId: p.id , ...(p.packaging ? { packaging: p.packaging } : {}) };
+  const flavor = autoRestockFlavor(s, p);
+  let method: RestockPickMethod | undefined;
+  let fellBack = false;
+  let toppedUp = false;
   const take = (list: { comp: Omit<BlendComponent, 'liters'>; lot: SpiritLot }[], lpa: number) => {
     let got = 0;
     for (const x of list) {
@@ -1227,10 +1268,24 @@ export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar
       // 그레인만 남으면 병입이 「싱글 그레인이라 보충할 수 없다」로 거절해 「건너뜀」 메모가 떴다. 비율이 깨지는 달은 계획을 세우지 않는다(다음 달 모자란 양이 커지면 채운다 · 메모 없음 — 위 9차 뉴본 그레인과 같은 길)
       if (r.m.share > 0 && components.length === before) return null;
     }
+  } else if (flavor) {
+    // [결정 #437 ②] 향미 방향 — 같은 후보(범위 · 통 종류 · 품질 하한 · 보호 · 띠 정책 · 계열)에서 블렌더 계획으로 비율을 정한다(손 보충 「자동으로 골라 담기」와 같은 몸통).
+    // 계획이 서지 않으면(샘플 기록이 있는 통이 없다 · 조합을 못 찾음) **어린 통부터로 물러난다** — 자동 납품이 멈추지 않는다
+    const pick = pickByFlavor(s, p, whiskyCasks(s, p).allowed, need + 1, flavor, opts);
+    if (pick.components.length && !pick.error) {
+      for (const x of pick.components) components.push({ source: 'cask', id: x.caskId, liters: x.liters });
+      method = pick.method;
+      toppedUp = !!pick.toppedUp;
+    } else {
+      take(autoRestockSources(s, p), lpaNeed);
+      method = 'youngest';
+      fellBack = pick.method === 'flavor';
+    }
   } else take(autoRestockSources(s, p), lpaNeed);
   if (!components.length) return null;
-  const opts: BottleOptions = { name: '', targetAbv: isCaskStrength(p) ? 'cask' : p.abv, bottleMl: p.bottleMl, chillFilter: p.chillFiltered, packagingId: p.packagingId, restockId: p.id , ...(p.packaging ? { packaging: p.packaging } : {}) };
-  return { components, opts, target, need };
+  // 메모에 붙일 방법 한 마디 — 향미 방향을 고른 제품만(없으면 메모가 글자까지 그대로)
+  const how = flavor ? `${restockFlavorLabel(flavor)}${fellBack ? ' — 샘플 기록이 있는 통이 없어 어린 통부터' : method === 'youngest' && flavor.kind === 'keep' ? ' — 추정 향미 기록이 없어 어린 통부터' : toppedUp ? ' — 모자란 만큼은 어린 통부터' : ''}` : undefined;
+  return { components, opts, target, need, ...(how ? { how } : {}) };
 }
 
 // ───────────── [결정 #399 · #386 ④] 알리기 — 「자동 납품을 켜면」 한 줄 · 연달아 못 채운 달 ─────────────
@@ -1330,14 +1385,16 @@ export function autoRestockShortRecent(s: GameState, p: Pick<Product, 'name'>): 
  * 보충 메모 — 최근 `AUTO_RESTOCK_SHORT_WINDOW`달에 모자란 달이 `AUTO_RESTOCK_NOTE_FOLD`번 있었으면 「목표 …병 = n개월분」 풀이를 빼고 「(최근 12달 n번째)」를 붙인다.
  * 원액(통 번호)은 남긴다 — 플래그십 후보 메모(`tags.ts noteCandidateUse`)가 그 번호로 제품을 찾는다. 표기가 바뀐 달(`relabel`)은 접지 않는다
  */
-export function autoRestockFillNote(s: GameState, p: Pick<Product, 'name'>, a: { added: number; target: number; months: number; used: string; pct: number | null; relabel: string; younger?: string }): string {
+export function autoRestockFillNote(s: GameState, p: Pick<Product, 'name'>, a: { added: number; target: number; months: number; used: string; pct: number | null; relabel: string; younger?: string; how?: string }): string {
   const head = `${restockNote(p)}${a.added.toLocaleString()}병`;
   const short = a.pct != null ? `${SHORT_MARK}${a.pct}%까지만` : '';
   const n = a.pct != null && !a.relabel ? autoRestockShortRecent(s, p) + 1 : 0;
   // [결정 #469] 어린 원액 꼬리는 접힌 꼴에도 남긴다(드문 달 · 새 줄을 만들지 않는다)
   const younger = a.younger ?? '';
-  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (원액 ${a.used})${short} (최근 ${AUTO_RESTOCK_SHORT_WINDOW}달 ${n}번째)${younger}`;
-  return `${head} (목표 ${a.target.toLocaleString()}병 = ${a.months}개월분, 원액 ${a.used})${short}${a.relabel}${younger}`;
+  // [결정 #437 ②] 향미 방향을 고른 제품은 방법 한 마디를 원액 앞에 — 「(목표 …, 지금 맛 유지 · 원액 K206, K463)」
+  const how = a.how ? `${a.how} · ` : '';
+  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (${how}원액 ${a.used})${short} (최근 ${AUTO_RESTOCK_SHORT_WINDOW}달 ${n}번째)${younger}`;
+  return `${head} (목표 ${a.target.toLocaleString()}병 = ${a.months}개월분, ${how}원액 ${a.used})${short}${a.relabel}${younger}`;
 }
 
 /** [결정 #469] 보충 메모 꼬리의 표지 — 결산 메모를 세는 쪽(`uiVolume.ts WATCH_NOTES`)이 이 말로 찾는다 */
@@ -1451,7 +1508,7 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     const relabel = labelBefore && labelAfter !== labelBefore
       ? shift ? ` — ${labelShiftLoud(shift) ? '⚠ ' : ''}${labelShiftText(shift)}` : ` — 표기 「${labelBefore}」 → ${labelAfter ? `「${labelAfter}」` : '없음'}`
       : '';
-    report.notes.push(autoRestockFillNote(s, res.product, { added: res.product.stockBottles - before, target: plan.target, months: p0.autoRestock ?? 0, used, pct, relabel, younger }));
+    report.notes.push(autoRestockFillNote(s, res.product, { added: res.product.stockBottles - before, target: plan.target, months: p0.autoRestock ?? 0, used, pct, relabel, younger, ...(plan.how ? { how: plan.how } : {}) }));
     if (finishOff) report.notes.push(`자동 납품 「${res.product.name}」 — 피니시 ${finishOff.after}개월 원액이 섞여 피니시 표기 효과가 꺼졌다(${finishOff.min}개월 이상이어야 켜진다 · 전 ${finishOff.before}개월)`);
     // 결산표에 보이게 — 현금은 executeBlend가 이미 뺐다(리포트 표시용)
     report.expenses[AUTO_RESTOCK_EXPENSE] = (report.expenses[AUTO_RESTOCK_EXPENSE] ?? 0) + cost;
