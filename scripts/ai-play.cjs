@@ -4,6 +4,7 @@
 //   npm run build && npx vite preview --port 4317 --strictPort &
 //   node scripts/ai-play.cjs [--url http://localhost:4317/] [--port 4318] [--load <세이브.json>] [--log <기록.jsonl>] &
 // 모는 세션은 curl만 쓴다(명령 목록은 GET /help). 화면은 「보이는 글 + 번호 붙은 조작 요소」로만 돌려준다 — 상태 JSON · 숨은 값은 주지 않는다.
+// 이 기계 안에서만 연다(127.0.0.1) — 같은 망의 다른 기계가 판을 조작하지 못하게(PM 메모 #1545).
 // --log: 명령과 결과 앞부분을 한 줄씩 남긴다(대리 판 기록 — 발견은 [대리 판 — 확인 필요]로만 쓴다, docs/design/ai-play.md).
 const http = require('http');
 const fs = require('fs');
@@ -90,5 +91,5 @@ async function handle(path, q) {
     try { out = await handle(u.pathname, u.searchParams); } catch (e) { out = `실패: ${String(e).split('\n')[0].slice(0, 200)} — /look으로 다시 본다`; }
     log(u.pathname + u.search, out);
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end(out + '\n');
-  }).listen(PORT, () => console.log(`AI_PLAY_READY http://localhost:${PORT}/help`));
+  }).listen(PORT, '127.0.0.1', () => console.log(`AI_PLAY_READY http://localhost:${PORT}/help`));
 })();
