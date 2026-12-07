@@ -75,15 +75,22 @@ describe('월 고정비 내역 (#181)', () => {
     expect(recentHouseRevenue(s, 1)).toBe(50);
   });
 
-  // #196 — 한 번만 받는 대출을 일부만 받으면 나머지 한도가 사라진다 (mvp.md §7.8)
+  // #196 — 같은 상품은 한 번에 1건: 일부만 받으면 나머지 한도는 다 갚을 때까지 못 받는다 (mvp.md §7.8 · [결정 #475])
   it('대출 일부 실행: 남는 한도 = 한도 − 신청액, 받은 뒤·막힌 상품은 0', () => {
     let s = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
     expect(forfeitedLoanRoom(s, 'kr_startup', 50_000_000)).toBe(150_000_000);
     expect(forfeitedLoanRoom(s, 'kr_startup', 200_000_000)).toBe(0);
     expect(forfeitedLoanRoom(s, 'policy', 50_000_000)).toBe(0); // 소주 생산 실적 전에는 막힘
     s = applyAction(s, { type: 'takeLoan', offerId: 'kr_startup', amount: 50_000_000 }).state;
-    expect(forfeitedLoanRoom(s, 'kr_startup', 50_000_000)).toBe(0); // 이용 중 — 다시 받을 수 없다
+    expect(forfeitedLoanRoom(s, 'kr_startup', 50_000_000)).toBe(0); // 이용 중 — 다 갚을 때까지 더 받을 수 없다
     expect(applyAction(s, { type: 'takeLoan', offerId: 'kr_startup', amount: 50_000_000 }).error).toBeTruthy();
+    // [결정 #475] 「한 번만」은 이용 중에만 — 다 갚으면 같은 상품을 다시 받을 수 있다(#160)
+    s.finance.cash = 1e9;
+    const paid = applyAction(s, { type: 'repayLoan', loanId: s.finance.loans.find((l) => l.offerId === 'kr_startup')!.id });
+    expect(paid.error).toBeUndefined();
+    expect(paid.state.finance.loans.some((l) => l.offerId === 'kr_startup')).toBe(false);
+    expect(forfeitedLoanRoom(paid.state, 'kr_startup', 50_000_000)).toBe(150_000_000);
+    expect(applyAction(paid.state, { type: 'takeLoan', offerId: 'kr_startup', amount: 200_000_000 }).error).toBeUndefined();
   });
 
   // #197 — HR이 잠긴 MVP에서 레벨이 오르면 급여가 저절로 오른다

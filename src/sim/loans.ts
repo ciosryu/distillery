@@ -102,8 +102,8 @@ export function availableLoans(s: GameState): LoanOption[] {
   return out;
 }
 
-/** 한 번만 받는 상품을 amount만 받으면 다시 받을 수 없게 되는 나머지 한도 (#196, mvp.md §7.8 — 3차 판은 창업자금 2억 중 0.5억만 받아 1.5억을 잃었다).
- *  이용 중이거나 받을 수 없는 상품이면 0 */
+/** 같은 상품은 한 번에 1건이다([결정 #475] — 다 갚으면 다시 받을 수 있다 · `takeLoan` 「같은 상품을 이미 이용 중」). amount만 받으면 이 대출을 다 갚을 때까지 못 받게 되는 나머지 한도
+ *  (#196, mvp.md §7.8 — 3차 판은 창업자금 2억 중 0.5억만 받아 1.5억을 못 썼다). 이용 중이거나 받을 수 없는 상품이면 0 */
 export function forfeitedLoanRoom(s: GameState, offerId: string, amount: number): number {
   const o = availableLoans(s).find((x) => x.offer.id === offerId);
   return !o || o.blocked ? 0 : Math.max(0, o.max - amount);

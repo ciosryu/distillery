@@ -42,9 +42,9 @@ export function Finance() {
                 </Td>
                 <Td>
                   <NumberField value={amounts[o.id] ?? 0} min={10} max={o.max / 1e6} width="w-20" suffix="백만" onCommit={(v) => setAmounts({ ...amounts, [o.id]: v })} />
-                  {/* #196 — 한 번만 받는 상품: 일부만 받으면 나머지 한도는 사라진다 */}
+                  {/* #196 · [결정 #475] — 같은 상품은 한 번에 1건: 일부만 받으면 나머지 한도는 이 대출을 다 갚을 때까지 못 받는다(다 갚으면 다시 받을 수 있다) */}
                   {!using && !locked && forfeitedLoanRoom(s, o.id, amt) > 0 && (
-                    <div className="mt-0.5 max-w-[12rem] whitespace-normal text-xs text-amber-800 dark:text-amber-300">한 번만 받는 상품 — 남는 {won(forfeitedLoanRoom(s, o.id, amt))}은 다시 받을 수 없다</div>
+                    <div className="mt-0.5 max-w-[12rem] whitespace-normal text-xs text-amber-800 dark:text-amber-300">한 번에 1건 — 남는 {won(forfeitedLoanRoom(s, o.id, amt))}은 이 대출을 다 갚을 때까지 받을 수 없다</div>
                   )}
                 </Td>
                 <Td right><PaymentPlan amount={amt} offer={o} /></Td>
@@ -190,7 +190,7 @@ function LoanPreview({ offer: o, amount }: { offer: (typeof LOAN_OFFERS)[number]
     {o.nameKo} <b>{won(amt)}</b> 실행 — 현금 {won(s.finance.cash)} → {won(s.finance.cash + amt)}.
     {o.graceMonths ? <> 거치 {o.graceMonths}개월 동안 월 이자 {won(t.paymentNow)}, <b>{monthLabel(s.startYear, t.graceEndMonth)}부터 월 {won(t.paymentAfterGrace)}</b>.</> : <> 이번 달 결산부터 월 {won(t.paymentAfterGrace)}.</>}
     {' '}{o.termMonths / 12}년 동안 갚는 돈 {won(total)}(이자 {won(total - amt)}){o.emergency ? <b> — 고금리 급전({pct(o.annualRate)})</b> : ''}.
-    {lost > 0 && <> 남는 한도 {won(lost)}은 다시 받을 수 없다.</>}
+    {lost > 0 && <> 남는 한도 {won(lost)}은 이 대출을 다 갚을 때까지 받을 수 없다(다 갚으면 다시 받을 수 있다).</>}
   </>;
 }
 
