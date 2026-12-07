@@ -270,6 +270,12 @@ const PRICES = process.env.XR_PRICES === '1';
 //   D는 한 달에 기준가 배수 ±0.1씩만 움직인다(`POLICY_GUARD.drain`) — 길잡이가 되돌아오기 전에 실제 값이 닿은 바닥을 잰다(MKT 11차 72 「더 퍼스트」 길잡이 20,100원 · 실제 최저 31,700원 = −21%의 40시드 꼴).
 //   구간 = 길잡이 ≤ 지금 값 × 0.5인 달에 열고, 길잡이 ≥ 지금 값 × 0.9가 되거나 재고가 0이 되거나 24달이 지나면 닫는다. #G `guide` = { pm: D 제품-달 수, ep: [[실제 최저/시작 값 − 1, 길잡이 최저/시작 값 − 1, 달 수], …] }
 const GUIDE = process.env.XR_GUIDE === '1';
+// XR_BREAKDOWN=off|rush|log — [결정 #477] 증류기 고장 피해 크기(단계 T 측정 항목 · mgt-stage-t.md 「단계 T 준비」 5절). 게임 규칙은 그대로 · 측정 갈래만:
+//   off  = 판 시작에 `event:still_breakdown`을 잠근다(시나리오 이벤트 잠금 키 — 고장만 없는 짝 갈래). 폭설 · 지진의 1개월 멈춤은 그대로
+//   rush = 고장이 나면 다음 달 결산 전에 「긴급 수리」(3,000만 · 멈춤 없음)를 고른다(사람이 할 수 있는 행동 `resolveEvent` — 봇 기본은 일반 수리 500만 + 2개월 멈춤)
+//   log  = 아무것도 바꾸지 않고 기록만
+//   #G `bd` = { n: 고장 횟수, rush: 긴급 수리 고른 횟수, down: 「증류기가 준비되지 않아 생산 중단」 메모가 있던 달 수 }
+const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
 const guideBook = new Map<number, Map<string, { ref: number; minA: number; minG: number; months: number }>>();
 // XR_RESERVE=1 — [결정 #444] ③ P-ARCH-96 측정(2026-12-04): 자동 「플래그십 예비」 구성(tags.ts reserveCaskIds)을 첫 적격 달과 승리 직전 달에 #G 줄에 더한다 —
 // 통마다 [id, 통 종류, 채움 횟수, 목재 개월, 12년 탄닌 감점(tanninOutlook)]. 꺼 두면 출력은 바이트 동일
@@ -421,7 +427,9 @@ setP8Hooks({
       return t === s ? undefined : t;
     },
   } : {}),
-  afterFill: (s0: GameState, p: { name: string }, m: number) => { let h = HOLD ? holdPrices(s0) : s0; if (R_ON) h = r1r2(h, m, runOf(h, p, h.seed)); const u = afterFillCore(h, p, m); return u ?? (h !== s0 ? h : undefined); },
+  afterFill: (s0: GameState, p: { name: string }, m: number) => { let h = HOLD ? holdPrices(s0) : s0;
+    if (BREAKDOWN === 'off' && h.scenario && !h.scenario.locked.includes('event:still_breakdown')) h = { ...h, scenario: { ...h.scenario, locked: [...h.scenario.locked, 'event:still_breakdown'] } };
+    if (BREAKDOWN === 'rush') { const ev = h.events.pending.find((e) => e.defId === 'still_breakdown'); if (ev) { const a = applyAction(h, { type: 'resolveEvent', eventId: ev.id, choice: 0 }); if (!a.error) { h = a.state; const rb = runOf(h, p, h.seed) as Run & { bd?: { n: number; rush: number; down: number } }; rb.bd ??= { n: 0, rush: 0, down: 0 }; rb.bd.rush += 1; } } } if (R_ON) h = r1r2(h, m, runOf(h, p, h.seed)); const u = afterFillCore(h, p, m); return u ?? (h !== s0 ? h : undefined); },
   // 곧바로 출시 = 첫 적격 달(결산에 적힘)의 다음 달 → DELAY개월 미룸 = 그 달 + DELAY부터(판정 달 − 첫 적격 달 − 2 = DELAY — progress.ts sDelayMonths)
   ...(DELAY > 0 || (XR && LAUNCH === 'best') ? { launchGate: (s: GameState) => launchOk(s) } : {}),
   ...(HOLD ? {
@@ -460,6 +468,13 @@ setP8Hooks({
   afterMonth: (s: GameState, p: { name: string }, m: number, seed: number) => {
     const r = runOf(s, p, seed);
     r.retail += s.history.reports.at(-1)?.retailDealRevenue ?? 0;
+    if (BREAKDOWN) {
+      const rep = s.history.reports.at(-1);
+      const rb = r as Run & { bd?: { n: number; rush: number; down: number } };
+      rb.bd ??= { n: 0, rush: 0, down: 0 };
+      if (rep?.events.some((e) => e.startsWith('증류기 고장') && !e.includes(' → '))) rb.bd.n += 1; // 선택 이벤트는 고른 달에 「제목 → 고른 것」이 한 번 더 적힌다 — 발생만 센다
+      if (rep?.notes.some((n) => n.includes('증류기가 준비되지 않아 생산 중단'))) rb.bd.down += 1;
+    }
     { const rep = s.history.reports.at(-1); (r as Run & { bulkRev?: number; bulkRevAtWin?: number }).bulkRev = ((r as Run & { bulkRev?: number }).bulkRev ?? 0) + (rep?.bulkRevenue ?? 0); } // 원액 B2B · 스팟 매출 누계(PROD 물음 — 형태별 뉴메이크 값)
     const v = s.progress.verdict;
     if (v && !r.v && v.result === 'heritage') {
