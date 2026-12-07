@@ -1,4 +1,4 @@
-# 아트 바이블 — 초안 v0.3 `[제안]`
+# 아트 바이블 — 초안 v0.4 `[제안]`
 
 > **이 문서는 제안이고 초안이다. 그대로 쓰지 않는다**(오너 2026-12-07 — 「개선점이 있기에 그대로 사용하지는 않는다」). 화풍은 §11의 1~3-2번 시험을 통과한 뒤 오너가 정한다. 그때까지 [결정 #31](../DECISIONS.md)(귀여운 도트 그래픽)은 그대로다.
 
@@ -7,7 +7,7 @@
 | 상태 | `[제안 P-PM-10]` 화풍 · `[제안 P-PM-11]` 외형 묶음(국가별) — 임시 ID. `[제안 P-REV-6]`([review-2026-12-02.md](review-2026-12-02.md))의 ③ 「아트 바이블 한 장」을 구체화한 것이다 |
 | 근거 | [결정 #442](../DECISIONS.md)(아트는 AI 생성 · ChatGPT · 첫 시장 한국), 2026-12-07 시험 3장(증류동 장면 · 직원 부품 · 동아시아계 머리) |
 | 시점 | 아트는 5단계(Godot 이식 · 아트)의 일이다([결정 #458]). 지금 하는 것은 **그림과 규격의 시험**이고, 게임 코드는 건드리지 않는다 |
-| 오너 의견(이 세션, 2026-12-02 ~ 12-07) | 첫인상은 **고급스러움** · 직원과 방문객이 **걸어 다닌다** · 손보는 방법은 AI 수정 · **숙성고는 증류동과 다른 건물** · **직원 외형을 국가별로 고른다** — 기본 외형은 영미권(영국 · 미국 등) · 동아시아계(한국 · 일본 등) 두 종류만 먼저 만든다 · 시험판은 저장소에 보관하지 않는다 |
+| 오너 의견(이 세션, 2026-12-02 ~ 12-07) | 첫인상은 **고급스러움** · 직원과 방문객이 **걸어 다닌다** · 손보는 방법은 AI 수정 · **숙성고는 증류동과 다른 건물** · **직원 외형을 국가별로 고른다**(국가마다 기본 묶음, 판 시작 때 바꿀 수 있다) — 기본 외형은 영미권(영국 · 미국 등) · 동아시아계(한국 · 일본 등) 두 종류만 먼저 만든다 · 시험판은 저장소에 보관하지 않는다 |
 | 시험판 | 시험 그림 3장으로 걷기 · 조명 · 낮밤 · 외형 바꾸기를 코드로만 만든 한 장짜리 HTML이 있다. **저장소에는 보관하지 않는다**(오너 2026-12-07 — 오너에게 파일로 전달) |
 | 쓰는 법 | 그림을 뽑기 전에 §2 · §3 · §8을 보고, 뽑은 뒤에 §9로 합격 여부를 본다 |
 
@@ -15,7 +15,6 @@
 - 일관성을 캐릭터 한 벌 + 머리 1개 · 장면 1장으로만 확인했다 → §11의 1~3-2번
 - 팔레트는 시험 장면 한 장에서 뽑은 근사값이다. 장면이 늘면 다시 맞춘다
 - 해상도 · 확대 방법이 정해지지 않았다(§5)
-- 외형 묶음을 누가 고르는지(국가가 정하는가, 플레이어가 바꿀 수 있는가)가 정해지지 않았다(§6.4)
 - 화면(UI) 색 3개는 근거 없는 제안값이다(§3)
 
 ---
@@ -135,7 +134,7 @@
 
 - 묶음 이름은 문서 · 화면에서 **지역 이름**(영미권 · 동아시아계)으로 적는다. 오너 지시의 「앵글로색슨 / 몽골리안」과 같은 구분이다 — 인종 분류 용어는 화면에 쓰지 않는다
 - **적용 범위:** 묶음 하나가 그 증류소의 **대표와 직원 전원**에 적용된다. 방문객은 입지의 묶음을 따르되 섞을 수 있다 `[제안]`
-- **누가 고르나 `[확인 필요]`:** 국가(입지)마다 기본 묶음이 정해지고, 플레이어가 판 시작 때 바꿀 수 있게 하는 것을 제안한다. 대안: 국가가 정하면 못 바꾼다 · 직원 한 명씩 고른다(그림이 곱으로 늘어 권하지 않는다)
+- **누가 고르나(오너 2026-12-07 — ①안):** 국가(입지)마다 기본 묶음이 정해지고, **플레이어가 판 시작 때 바꿀 수 있다.** 검토한 대안: 국가가 정하면 못 바꾼다 · 국가와 상관없이 자유롭게 고른다
 - **효과:** 외형만 바뀐다. 게임 규칙 · 수치에 영향이 없다
 - **만드는 법:** 몸(앞치마 · 바지 · 신발)은 두 묶음이 **한 벌을 함께 쓰고 머리만 바꾼다.** 묶음 안에서 사람을 늘릴 때도 머리만 더 뽑는다(§8.2). 여성은 몸통이 달라 한 벌을 따로 뽑는다
 - **묶음마다 처음 만들 머리:** 4개 — 젊은 남 · 여, 나이 든 남 · 여 `[제안]`. 두 묶음이면 머리 8개 + 몸 2벌(남 · 여)
@@ -242,6 +241,106 @@ painterly oil texture with visible brush strokes, no outlines, warm light from u
 - 뽑은 뒤 볼 것: 머리 크기와 목 자리가 첫 캐릭터와 같은가 · 피부색이 팔과 맞는가 · 얼굴이 과장되지 않았는가
 - 동아시아계 묶음은 한국인을 기준으로 그리고 한국 · 일본 등에서 함께 쓴다(오너 2026-12-07). 영미권 묶음의 사람을 늘릴 때는 같은 틀에서 `Korean`을 `British` 등으로 바꾼다
 
+### 8.3 화풍 확정 시험용 프롬프트 (§11의 1 · 2번)
+
+**네 가지 모두 시험 장면(증류동)을 첨부한 채로 뽑는다.** 2-나만 2-가의 결과를 첨부한다. 끝의 「공통 꼬리말」은 §8.1의 것이다.
+
+**1-가. 증류동 빈 방 — 시험 장면을 고쳐서 만든다(권장).** 건물이 그대로 남아 일관성이 가장 높다.
+```
+Edit the attached image. Keep the building exactly as it is: same stone walls, timber frame,
+green slate roof, chimneys, windows, hanging lamps, floors, upper-floor railing, ivy, sky and landscape,
+same camera, same image size, same painterly style.
+Remove everything that is not part of the building:
+ground floor - all three copper stills, their stone plinths, the condensers and every copper pipe;
+upper floor - all casks, cask racks, shelves, bottles, sacks and crates.
+Where the objects were, continue the plain plaster wall, the green tile band and the stone floor
+naturally, lit by soft warm lamp light. Leave no shadows or marks from the removed objects.
+Do not add any new objects, people, text or signs.
+```
+
+**1-나. 증류동 빈 방 — 새로 뽑는다.** 1-가에서 지운 자리가 얼룩지거나 건물이 바뀔 때 쓴다.
+```
+Side cutaway view of the same two-storey stone and timber still house as in the attached reference,
+flat orthographic side view, no perspective, same green slate roof, chimneys, arched windows and hanging lamps.
+All rooms completely empty: the ground floor is one open still hall with a stone floor and a green tile band
+on the wall; the upper floor is an open fermentation gallery with a wooden floor and a wooden railing.
+No equipment, no casks, no pipes, no furniture, no people. Clear flat floor band on each storey.
+16:9, [공통 꼬리말]
+```
+
+**2-가. 증류기 한 대(기준 조합: 스탠다드 본체 + 수평 라인 암 + 쉘 앤 튜브).** 부품 그림의 기준이 된다.
+```
+Using the attached image as the exact style reference, draw ONE copper pot still as a single game object:
+an onion-shaped pot on a low round stone plinth, a round brass manhole door on the front,
+a standard swan neck of medium height, a horizontal lyne arm going to the right,
+connected to an upright copper shell-and-tube condenser standing on the right.
+Flat side view, no perspective, the whole object visible, nothing cropped.
+Transparent background, no floor, no wall, no cast shadow on the ground, no extra pipes, no people.
+[공통 꼬리말]
+```
+
+**2-나. 증류기 부품 9개(36조합용).** 2-가의 결과를 첨부한다.
+```
+Using the attached pot still as the exact style, scale and color reference, draw a parts sheet
+for a modular pot still. Nine separate parts laid out in three rows, not touching, all at the SAME scale,
+flat side view, transparent background, no shadows, no labels:
+Row 1 - three still bodies (pot and neck in one piece, each on the same low stone plinth, each neck ending
+in the same size open collar at the top): (1) a short, fat pot with a short wide neck;
+(2) a standard onion pot with a medium swan neck; (3) a tall, slim pot with a long narrow neck.
+Row 2 - three lyne arms, each with the same size collar at both ends: (4) sloping downward to the right;
+(5) horizontal; (6) sloping upward to the right.
+Row 3 - (7) a boil ball: a round copper bulge section that fits between a pot and its neck;
+(8) an upright copper shell-and-tube condenser; (9) a worm tub: a large wooden vat with iron hoops
+and a copper pipe entering at the top.
+[공통 꼬리말]
+```
+
+**3. 숙성고 건물(별도) 빈 방.**
+```
+Using the attached image as the exact style reference, draw a different building of the same distillery:
+a traditional whisky maturation warehouse.
+Side cutaway view, flat orthographic side view, no perspective. A long, low, single-storey stone building
+with the same green slate roof, exposed dark timber roof trusses, thick stone walls, small windows,
+one wide wooden double door in the left end wall, and a packed earth and stone floor.
+Inside: ONE large open hall, completely empty - no casks, no racks, no shelves, no people.
+Plain whitewashed stone back wall, a few hanging lamps with soft warm light.
+The hall must be wide and tall enough for racks six casks high, with a clear flat floor band at the bottom.
+Same landscape and evening sky outside as the reference. 16:9, [공통 꼬리말]
+```
+
+**4. 통 한 종 — ex-버번 배럴 200L.** 숙성고에서는 통의 마구리(둥근 면)가 앞을 본다.
+```
+Using the attached image as the exact style reference, draw one whisky cask as a game object,
+shown twice at the same scale, side by side, not touching:
+left - end-on view: the round cask head facing the viewer, a perfect circle, oak head boards,
+a ring of stave ends and one steel hoop around the rim;
+right - side view: the same cask lying on its side, bulging oak staves, six dark steel hoops, bung on top.
+It is an American oak ex-bourbon barrel (200 litres): medium honey-brown oak, slightly worn.
+Blank wood only: no stencils, no letters, no numbers, no logos, no chalk marks.
+Flat orthographic views, no perspective. Transparent background, no floor, no rack, no cast shadow.
+[공통 꼬리말]
+```
+
+**5. (덤) 통 선반 한 칸.** 통을 격자로 놓을 때 받침이 된다. 코드가 옆 · 위로 이어 붙인다.
+```
+Using the attached image as the exact style reference, draw one module of a wooden cask rack as a game object:
+two dark oak upright posts and two horizontal rails forming a single square bay that holds one cask end-on.
+Designed to repeat seamlessly left-right and up-down. Flat front view, no perspective, empty (no cask).
+Transparent background, no floor, no cast shadow. [공통 꼬리말]
+```
+
+| 뽑은 뒤 볼 것 | 기준 |
+|---|---|
+| 증류동 빈 방 | 건물이 시험 장면과 같은가 · 지운 자리에 얼룩 · 그림자가 없는가 · 새 물건이 생기지 않았는가 |
+| 증류기 | 바닥 · 벽 없이 **물건만** 투명 배경으로 나왔는가 · 빈 방에 얹었을 때 빛과 크기가 맞는가 |
+| 증류기 부품 | 9개가 떨어져 있는가 · 본체 셋의 목 끝과 라인 암의 이음 크기가 같은가(다르면 코드에서 배율로 맞춘다) |
+| 숙성고 | 증류동과 한 증류소로 보이는가 · 안이 비어 있는가 · 통 6단이 들어갈 높이인가 |
+| 통 | 마구리가 **정원**인가 · 글자가 없는가 · 사람 키(165px)에 견줘 지름 60px 안팎으로 줄여도 알아볼 수 있는가 |
+
+- 통 6단 · 지름 60px의 근거: 소규모 숙성고 90통은 15열 × 6단, 표준 150통은 25열 × 6단으로 화면 폭(1,672px) 안에 들어간다 `[제안 — 화면 설계는 5단계]`
+- 증류동 2층은 통이 빠진 자리에 **발효조**(설비 종류: 증류기 · 발효조 · 숙성고)를 두는 것을 제안한다 `[제안]`
+- 보일 볼을 따로 뗀 부품(7)이 본체에 자연스럽게 끼워지지 않으면, 본체를 「보일 볼 있음 / 없음」 6장으로 뽑는다(그림 9장 → 11장)
+
 ## 9. 합격 기준
 
 그림을 한 장 뽑을 때마다 본다. 하나라도 「아니오」면 쓰지 않고 다시 뽑는다.
@@ -293,5 +392,4 @@ painterly oil texture with visible brush strokes, no outlines, warm light from u
 
 **오너가 정할 것**
 - 이 방향으로 #31을 대체할지(순서 1~3 시험 뒤에 정하는 것을 권한다)
-- 외형 묶음을 누가 고르는가 — 국가가 정하는가, 플레이어가 바꿀 수 있는가(§6.4)
 - 캐릭터가 게임 수치(직원 수 등)를 정확히 보여 줘야 하는지, 분위기 장식인지
