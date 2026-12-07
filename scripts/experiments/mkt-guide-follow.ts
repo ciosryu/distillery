@@ -9,6 +9,7 @@
 //   길잡이 흔들림 = 손대지 않은 판에서 같은 제품의 길잡이가 지난달보다 τ 넘게 움직인 제품-달(값을 안 바꿔도 길잡이가 스스로 움직인 횟수)
 // 쓰는 법: [DETAIL=1] npx tsx scripts/experiments/mkt-guide-follow.ts [개월=20] [세이브 경로 …]   (세이브를 안 주면 10차 70 · 11차 72 — #443이 가리킨 구간)
 //   DETAIL=1이면 지금 진열 · ±15%의 제품별 값 · 판매(안 손댐 → 따라감)를 더 적는다
+//   WHY=1이면 따라감 갈래(지금 진열)의 손질을 **폭 × 까닭**으로 나눠 적는다(±5% · ±15%) — 까닭은 지난 맞춤 뒤 달라진 것을 하나씩 되돌려 본 값(아래 `why`)
 import { readFileSync } from 'node:fs';
 import { parsePlayFile } from '../../src/store/playlog';
 import { applyAction, calendar, knownState, type GameState, type Product } from '../../src/sim';
@@ -82,6 +83,110 @@ function run(s0: GameState, mode: 'leave' | 'follow', shelf: Shelf, tau: number)
   return out;
 }
 
+/**
+ * 손질의 까닭 — 따라감 갈래(지금 진열)에서 값을 고친 제품-달마다 「지난 맞춤(값 = 길잡이였던 달) 뒤 무엇이 길잡이를 움직였나」를 나눈다.
+ * 방법: 이번 달 길잡이 셈에서 **한 가지만** 지난 맞춤 때 값으로 되돌려 다시 뽑고, 그 차이(로그 값)를 그 까닭의 몫으로 본다(하나씩 되돌리기 — 몫의 합이 전체와 꼭 맞지는 않는다 · 남는 것은 「기타」).
+ *   재고 = 이 제품의 병 수 · 원액 = 맞는 원액 + 들어올 원액(`matchingCaskBottles` — 자동 납품 제품만) · 계절 = 달력 달(12개월 길잡이는 한 해를 다 더하므로 0이어야 맞다)
+ *   다른 제품 값 = 진열의 다른 제품 출고가(따라감 갈래에서는 **내가 고친 값**이 대부분 — 한 제품을 고치면 같은 범주의 다른 길잡이가 움직인다)
+ *   다른 제품 재고 = 다른 제품이 품절로 빠지거나 다시 들어옴(지금 진열은 재고 있는 제품끼리 수요를 나눈다)
+ *   수요 = 브랜드 · 인지도 · 시장 · 경쟁 등 제품 밖의 상태 · 제품 = 이 제품의 품질 · 표기(보충으로 바뀜) · 기타 = 값 범위(바닥 · 천장) · 까닭끼리의 겹침
+ * 첫 손질(세이브의 사람 값 ↔ 길잡이)은 길잡이가 움직인 것이 아니라서 따로 센다. 한 손질의 까닭 = 몫이 가장 큰 것 하나(어림)
+ */
+const CAUSES = ['첫 맞춤', '재고', '원액', '계절', '다른 제품 값', '다른 제품 재고', '수요', '제품', '기타'] as const;
+const BINS = ['5% 미만', '5 ~ 15%', '15 ~ 30%', '30% 넘음'] as const;
+type Cause = (typeof CAUSES)[number];
+interface Touch { month: number; name: string; from: number; to: number; cause: Cause; at: 'cap' | 'floor' | null }
+function why(s0: GameState, tau: number): { touches: Touch[]; monthsTouched: number } {
+  let s = s0;
+  const touches: Touch[] = [];
+  let monthsTouched = 0;
+  const aligned = new Map<string, { ks: GameState; moy: number; stock: number; match: number }>();
+  for (let m = 0; m < N; m++) {
+    let touched = 0;
+    for (const id of s.commerce.products.map((p) => p.id)) {
+      const p = s.commerce.products.find((x) => x.id === id)!;
+      if (p.dutyFreeOnly || p.autoPrice || p.stockBottles <= 0 || p.price <= 0) continue;
+      const ks = knownState(s);
+      const kp = ks.commerce.products.find((x) => x.id === id) ?? p;
+      const b = drainBounds(ks, kp);
+      if (!b) continue;
+      const moy = calendar(s).monthOfYear;
+      const match = p.autoRestock ? matchingCaskBottles(s, p, H) : 0;
+      const supply = p.stockBottles + match;
+      const full = sellOutPrice(ks, id, moy, H, supply, b.lo, b.hi);
+      if (!full || !(Math.abs(full.price / p.price - 1) > tau)) continue;
+      const a = aligned.get(id);
+      let cause: Cause = '첫 맞춤';
+      if (a) {
+        const g = (k: GameState, mo: number, sup: number) => sellOutPrice(k, id, mo, H, sup, b.lo, b.hi)?.price ?? full.price;
+        const total = Math.log(full.price / p.price);
+        const part = (v: number) => Math.log(full.price / v);
+        const then = new Map(a.ks.commerce.products.map((x) => [x.id, x] as const));
+        const withProducts = (f: (x: Product) => Product): GameState => ({ ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map(f) } });
+        const parts: [Cause, number][] = [
+          ['재고', part(g(ks, moy, a.stock + match))],
+          ['원액', part(g(ks, moy, p.stockBottles + a.match))],
+          ['계절', part(g(ks, a.moy, supply))],
+          ['다른 제품 값', part(g(withProducts((x) => (x.id === id || !then.has(x.id) ? x : { ...x, price: then.get(x.id)!.price })), moy, supply))],
+          ['다른 제품 재고', part(g(withProducts((x) => (x.id === id || !then.has(x.id) ? x : { ...x, stockBottles: then.get(x.id)!.stockBottles })), moy, supply))],
+          ['수요', part(g({ ...a.ks, commerce: { ...a.ks.commerce, products: ks.commerce.products } }, moy, supply))],
+          ['제품', part(g(withProducts((x) => (x.id === id && then.has(id) ? { ...then.get(id)!, price: x.price, stockBottles: x.stockBottles } : x)), moy, supply))],
+        ];
+        parts.push(['기타', total - parts.reduce((t, [, v]) => t + v, 0)]);
+        cause = parts.reduce((best, x) => (Math.abs(x[1]) > Math.abs(best[1]) ? x : best))[0];
+      }
+      touches.push({ month: s.month, name: p.name, from: p.price, to: full.price, cause, at: full.at });
+      s = applyAction(s, { type: 'setPrice', productId: id, price: full.price }).state;
+      aligned.set(id, { ks: knownState(s), moy, stock: p.stockBottles, match });
+      touched++;
+    }
+    if (touched > 0) monthsTouched++;
+    s = advanceMonth(s);
+    if (s.status !== 'running') break;
+  }
+  return { touches, monthsTouched };
+}
+/** 같은 달 안에서 되풀이 — 달을 넘기지 않고 「모든 제품을 길잡이로 고친다」를 되풀이하면 몇 바퀴 만에 길잡이가 더 말을 안 하나(바퀴마다 고친 수). 한 제품을 고치면 같은 범주의 다른 길잡이가 움직이는 정도를 시간 흐름 없이 본다 */
+function cascade(s0: GameState, tau: number): number[] {
+  let s = s0;
+  const passes: number[] = [];
+  for (let k = 0; k < 12; k++) {
+    let n = 0;
+    for (const id of s.commerce.products.map((p) => p.id)) {
+      const p = s.commerce.products.find((x) => x.id === id)!;
+      if (p.autoPrice) continue;
+      const g = guide(s, p, 'now');
+      if (g != null && Math.abs(g / p.price - 1) > tau) { s = applyAction(s, { type: 'setPrice', productId: id, price: g }).state; n++; }
+    }
+    passes.push(n);
+    if (n === 0) break;
+  }
+  return passes;
+}
+/** 한 달 안에서 끝까지 맞춤 — 따라감 갈래인데, 달마다 「모두 길잡이로」를 길잡이가 더 말하지 않을 때까지 되풀이한다(제품-달마다 한 번으로 센다). 「한 번에 모두 맞춤」 단추가 있다면의 어림 */
+function followSettled(s0: GameState, tau: number): { sets: number; months: number; netWorth: number; ended: number | null } {
+  let s = s0, sets = 0, months = 0;
+  for (let m = 0; m < N; m++) {
+    const changed = new Set<string>();
+    for (let k = 0; k < 12; k++) {
+      let n = 0;
+      for (const id of s.commerce.products.map((p) => p.id)) {
+        const p = s.commerce.products.find((x) => x.id === id)!;
+        if (p.autoPrice) continue;
+        const g = guide(s, p, 'now');
+        if (g != null && Math.abs(g / p.price - 1) > tau) { s = applyAction(s, { type: 'setPrice', productId: id, price: g }).state; changed.add(id); n++; }
+      }
+      if (n === 0) break;
+    }
+    sets += changed.size;
+    if (changed.size > 0) months++;
+    s = advanceMonth(s);
+    if (s.status !== 'running') return { sets, months, netWorth: netWorth(s), ended: s.month };
+  }
+  return { sets, months, netWorth: netWorth(s), ended: null };
+}
+const binOf = (x: Touch): number => { const d = Math.abs(x.to / x.from - 1); return d < 0.05 ? 0 : d <= 0.15 ? 1 : d <= 0.3 ? 2 : 3; };
+
 const eok = (v: number) => (v / 1e8).toFixed(2);
 console.log(`길잡이 따라가기 — ${N}달 · 길잡이 = ${H}개월에 다 팔 값 · 통과선([결정 #443]) 20달에 손댄 달 ≤ 7 · setPrice ≤ 51`);
 for (const f of SAVES) {
@@ -105,4 +210,19 @@ for (const f of SAVES) {
   }
   if (ended.length) console.log(['  ⚠ 끝까지 못 간 갈래(끝 현금 · 순자산은 끝난 달의 값 — 「같은 달」로 견준다):', ...ended].join('\n'));
   if (detail.length) console.log(['  제품별(지금 진열 · ±15%):', ...detail].join('\n'));
+  if (process.env.WHY) for (const tau of [0.05, 0.15]) {
+    const w = why(s0, tau);
+    const n = w.touches.length;
+    console.log(`  손질의 폭 × 까닭 — 지금 진열 · ±${Math.round(tau * 100)}% · setPrice ${n}번 · 손댄 달 ${w.monthsTouched}달 (올림 ${w.touches.filter((x) => x.to > x.from).length} · 내림 ${w.touches.filter((x) => x.to < x.from).length} · 천장 ${w.touches.filter((x) => x.at === 'cap').length} · 바닥 ${w.touches.filter((x) => x.at === 'floor').length})`);
+    console.log(`  | 까닭 | ${BINS.join(' | ')} | 합 |`);
+    console.log(`  |---|${BINS.map(() => '---').join('|')}|---|`);
+    for (const c of CAUSES) {
+      const row = BINS.map((_, i) => w.touches.filter((x) => x.cause === c && binOf(x) === i).length);
+      console.log(`  | ${c} | ${row.join(' | ')} | ${row.reduce((a, b) => a + b, 0)} |`);
+    }
+    console.log(`  | 합 | ${BINS.map((_, i) => w.touches.filter((x) => binOf(x) === i).length).join(' | ')} | ${n} |`);
+    console.log(`  같은 달 안에서 되풀이(±${Math.round(tau * 100)}%) — 바퀴마다 고친 수: ${cascade(s0, tau).join(' → ')}`);
+    { const f = followSettled(s0, tau); console.log(`  한 달 안에서 끝까지 맞추면(±${Math.round(tau * 100)}%) — 고친 제품-달 ${f.sets} · 손댄 달 ${f.months}달 · 끝 순자산 ${eok(f.netWorth)}억${f.ended != null ? ` (${f.ended}개월에 끝)` : ''}`); }
+    if (process.env.WHY === '2') for (const x of w.touches) console.log(`    ${x.month}개월 ${x.name}: ${x.from.toLocaleString()} → ${x.to.toLocaleString()}원 (${x.to > x.from ? '+' : ''}${Math.round((x.to / x.from - 1) * 100)}%) · ${x.cause}${x.at ? ` · ${x.at === 'cap' ? '천장' : '바닥'}` : ''}`);
+  }
 }
