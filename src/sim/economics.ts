@@ -1261,7 +1261,7 @@ export function autoRestockStarvedNote(s: GameState, p: Pick<Product, 'name'>, f
 export const AUTO_RESTOCK_SHORT_WINDOW = 12;
 
 /**
- * [P-PROD-94] 최근 `AUTO_RESTOCK_SHORT_WINDOW`달 결산(이번 달 빼고) 가운데 이 제품 보충 메모에 「목표의 n%까지만」이 있던 달 수(접힌 메모 포함).
+ * [결정 #466 · 구 P-PROD-94] 최근 `AUTO_RESTOCK_SHORT_WINDOW`달 결산(이번 달 빼고) 가운데 이 제품 보충 메모에 「목표의 n%까지만」이 있던 달 수(접힌 메모 포함).
  * 처음([결정 #456])에는 「연달아」 셌는데 11차 163 세이브에서 46건 중 2건만 접혔다. 모자람이 석 달에 한 번꼴이라 6달 창도 3건뿐 — 12달 창이면 13건(prod-restock-blend.md §13)
  */
 export function autoRestockShortRecent(s: GameState, p: Pick<Product, 'name'>): number {
