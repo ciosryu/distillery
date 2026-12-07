@@ -8,9 +8,9 @@
 import { writeFileSync } from 'node:fs';
 import { advanceMonth, offersExpiringNow, OPS_STOPS, SAFETY_STOPS, stopReasonOf, type GameState, type StopReason } from '../../src/sim';
 import { autoRestockStarvedMonths } from '../../src/sim/economics';
-import { monthTodos, splitTodos, TODO_ORDER, TODO_SHOWN } from '../../src/ui/alerts';
+import { bottleableNow, monthTodos, splitTodos, stockoutGroups, stockoutSoon, TODO_ORDER, TODO_SHOWN } from '../../src/ui/alerts';
 
-interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]; /** [결정 #462 S3] 상한 뒤 — 보이는 줄 · 접힌 종류(주의/안내) · 보이는 줄 가운데 STALE_MONTHS달 넘게 떠 있는 줄 */ shown: number; foldedWarn: string[]; foldedInfo: string[]; staleShown: number }
+interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]; /** [S3 2차] 주의(warn) 이상으로 뜬 종류 */ warnIds: string[]; /** [S3 2차] 품절 줄의 묶음 — 곧 품절 · 지금 채울 수 있다 · 손 보충만 · 맞는 원액 없음 · 직접 병입 · (옛 줄이 말하던) 병입할 통 수 */ so: [number, number, number, number, number, number]; /** [결정 #462 S3] 상한 뒤 — 보이는 줄 · 접힌 종류(주의/안내) · 보이는 줄 가운데 STALE_MONTHS달 넘게 떠 있는 줄 */ shown: number; foldedWarn: string[]; foldedInfo: string[]; staleShown: number }
 /** 「그대로 떠 있다」로 치는 달 수 — S3 다음 걸음(오래된 줄을 먼저 접기)의 근거를 재는 값이고 게임 규칙이 아니다 */
 export const STALE_MONTHS = 6;
 
@@ -76,7 +76,7 @@ export class VolumeTracker {
   presses: Press[] = [];
   /** 봇이 그 달 일을 마친 뒤(달을 넘기기 직전) 부른다 — 분기 첫 달이면 3달, 해 첫 달이면 12달을 굴려 본다 */
   observeRollout(s: GameState): void {
-    if (s.month < ROLLOUT_FROM || s.month % 3 !== 0 || s.status !== 'running') return;
+    if (process.env.UIVOL_ROLL === '0' || s.month < ROLLOUT_FROM || s.month % 3 !== 0 || s.status !== 'running') return; // UIVOL_ROLL=0 — 굴림을 건너뛴다(할 일 줄만 볼 때 · 약 4배 빠르다)
     for (const span of s.month % 12 === 0 ? [3, 12] : [3]) {
       const steps: Step[] = [];
       let cur = s;
@@ -108,7 +108,7 @@ export class VolumeTracker {
     for (const id of [...this.since.keys()]) if (!now.has(id)) this.since.delete(id);
     const { shown, folded } = splitTodos(todos);
     const kind = (t: { id: string }) => t.id.split(':')[0]!;
-    this.rows.push({ month: s.month, ids: todos.map(kind), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes],
+    this.rows.push({ month: s.month, ids: todos.map(kind), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes], warnIds: todos.filter((t) => t.level !== 'info').map(kind), so: (() => { const o = stockoutSoon(s); const g = stockoutGroups(s, o.empty); return [o.soon.length, g.fill.length, g.byHand.length, g.none.length, g.other.length, o.empty.length ? bottleableNow(s).ready : 0] as [number, number, number, number, number, number]; })(),
       shown: shown.length, foldedWarn: folded.filter((t) => t.level !== 'info').map(kind), foldedInfo: folded.filter((t) => t.level === 'info').map(kind),
       staleShown: shown.filter((t) => s.month - this.since.get(t.id)! >= STALE_MONTHS).length });
   }
@@ -162,6 +162,27 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
   const line = (xs: [string, number][]) => xs.slice(0, 10).map(([k, n]) => `${k} ${Math.round((n / all.length) * 100)}%`).join(' · ') || '없음';
   console.log(`\n- 주의(warn)인데 접힌 종류(전체 달 가운데): ${line(foldCount((r) => r.foldedWarn))}`);
   console.log(`- 안내(info)로 접힌 종류: ${line(foldCount((r) => r.foldedInfo))}`);
+  // [S3 2차] 종류마다 뜬 달 · 그 가운데 주의 이상인 달 — 등급을 바꾼 줄의 전 · 후를 본다
+  const LEVEL_WATCH = ['stockout', 'soju-supply', 'restock-starved', 'restock-short', 'casks-low', 'idle-cash'];
+  console.log('\n**종류마다 뜬 달 / 주의 이상으로 뜬 달(전체 달 가운데)**\n');
+  console.log(`| 연차 | ${LEVEL_WATCH.join(' | ')} | 주의 이상 줄 수(평균) |`);
+  console.log(`|---|${LEVEL_WATCH.map(() => '---').join('|')}|---|`);
+  const BANDS5 = [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15]] as const;
+  for (const [a0, a1] of BANDS5) {
+    const rs = all.filter((r) => r.month >= a0 * 12 && r.month < a1 * 12);
+    if (!rs.length) continue;
+    console.log(`| ${a0 + 1} ~ ${a1} | ${LEVEL_WATCH.map((k) => `${pct(rs.map((r) => r.ids.includes(k)))} / ${pct(rs.map((r) => r.warnIds.includes(k)))}`).join(' | ')} | ${avg(rs.map((r) => r.hard)).toFixed(1)} |`);
+  }
+  console.log('\n**품절 줄의 묶음(S3 2차) — 품절 제품이 있는 달 가운데**\n');
+  console.log('| 연차 | 품절이 있는 달 | 품절 종 수(평균) | 지금 채울 수 있는 것이 있다 | 손 보충만 되는 것이 있다 | 맞는 원액 없는 것이 있다 | **맞는 원액 없는 것뿐**(채울 것 0) | 그 가운데 옛 줄이 「병입할 통 n개」를 말했을 달 | 직접 병입 묶음 |');
+  console.log('|---|---|---|---|---|---|---|---|---|');
+  for (const [a0, a1] of BANDS5) {
+    const rs = all.filter((r) => r.month >= a0 * 12 && r.month < a1 * 12);
+    const em = rs.filter((r) => r.so[1] + r.so[2] + r.so[3] + r.so[4] > 0);
+    if (!em.length) { if (rs.length) console.log(`| ${a0 + 1} ~ ${a1} | 0% | — | — | — | — | — | — | — |`); continue; }
+    const only = em.filter((r) => r.so[1] + r.so[2] === 0);
+    console.log(`| ${a0 + 1} ~ ${a1} | ${pct(rs.map((r) => em.includes(r)))} | ${avg(em.map((r) => r.so[1] + r.so[2] + r.so[3] + r.so[4])).toFixed(1)} | ${pct(em.map((r) => r.so[1] > 0))} | ${pct(em.map((r) => r.so[2] > 0))} | ${pct(em.map((r) => r.so[3] > 0))} | ${pct(em.map((r) => only.includes(r)))} | ${pct(em.map((r) => only.includes(r) && r.so[5] > 0))} | ${pct(em.map((r) => r.so[4] > 0))} |`);
+  }
 
   // [통합 목록 S4 · 잠정] 여러 달 진행 멈춤 — 분기 · 해 첫 달마다 손대지 않고 굴려 본 결과
   if (process.env.UIVOL_DUMP && runs.some((t) => t.presses.length)) writeFileSync(process.env.UIVOL_DUMP, JSON.stringify(runs.map((t) => t.presses)));

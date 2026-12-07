@@ -18,7 +18,7 @@ import { exportShortfalls } from '../sim/market';
 import { retailBreakRemaining, retailCancellationCost } from '../sim/deals';
 import { OVERHANG, overhangFactor, overhangMonths } from '../sim/retail';
 import { autoFillPreview, ONGGI_IDLE_NOTE_MONTHS, onggiAutoFillOn } from '../sim/autoFill';
-import { AUTO_RESTOCK_CONTEST_FOLD, autoRestockContest, autoRestockContestChoices, autoRestockContestMonths, autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
+import { AUTO_RESTOCK_CONTEST_FOLD, autoRestockContest, autoRestockContestChoices, autoRestockContestMonths, autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace, restockableNow } from '../sim/economics';
 import { reserveCaskIds } from '../sim/tags';
 import { tanninOutlook } from '../sim/warehouse'; // [결정 #411] 12년 탄닌 전망(PROD 계산 — 통 표와 같은 값)
 import { candidateHorizon, caskEligibility, isCampaignCandidate } from '../sim/ledger';
@@ -148,6 +148,28 @@ export function recentlySoldIds(s: Pick<GameState, 'history' | 'month'>, months:
   const ids = new Set<string>();
   for (const r of s.history.reports) if (r.month >= s.month - months) for (const x of r.sales) if (x.bottles > 0) ids.add(x.productId);
   return ids;
+}
+
+const monthsText = (m: number) => (m % 12 === 0 ? `${m / 12}년` : `${m}개월`);
+/** 품절 제품 한 묶음 — 이름 · (채울 수 있으면) 어림 병 수 */
+export interface StockoutGroup { name: string; bottles?: number }
+/**
+ * [통합 목록 S3 2차 · P-PROD-85] 품절 제품을 「지금 무엇을 할 수 있나」로 나눈다 — 10차 153개월: 품절 5종에 「병입할 통 67개」였지만 자동 납품 규칙으로 채울 수 있는 것은 소주 하나뿐이었고,
+ * 11차 163개월: 품절 7종에 「병입할 통 14개」였지만 여섯은 맞는 원액이 아예 없었다. 계산은 PROD `restockableNow`(자동 납품과 같은 원액 고르기) 그대로 — 상태를 읽기만 한다.
+ * - `fill`: 지금 채울 수 있다(자동 납품 규칙 그대로) · `byHand`: 손 보충([기존 제품 재고 보충])만 된다 — 자동 납품의 통 범위([결정 #399])가 막는다
+ * - `none`: 이 제품에 맞는 원액이 없다 → 생산 지시 · 숙성 · `other`: 자동 납품 대상이 아닌 제품(직접 블렌딩 · 병입)
+ */
+export function stockoutGroups(s: GameState, empty: { id: string }[]): { fill: StockoutGroup[]; byHand: StockoutGroup[]; none: StockoutGroup[]; other: StockoutGroup[] } {
+  const g = { fill: [] as StockoutGroup[], byHand: [] as StockoutGroup[], none: [] as StockoutGroup[], other: [] as StockoutGroup[] };
+  for (const e of empty) {
+    const p = s.commerce.products.find((x) => x.id === e.id);
+    if (!p) continue;
+    if (!autoRestockSupported(p, s)) { g.other.push({ name: p.name }); continue; }
+    const r = restockableNow(s, p);
+    if (!r) g.none.push({ name: p.name });
+    else (r.byHand ? g.byHand : g.fill).push({ name: p.name, bottles: r.bottles });
+  }
+  return g;
 }
 
 export function stockoutSoon(s: GameState): { soon: { id: string; name: string; stock: number; demand: number }[]; empty: { id: string; name: string }[] } {
@@ -670,17 +692,24 @@ export function monthTodos(s: GameState): Todo[] {
   // 결품 — 이번 달 수요보다 재고가 적어 다음 턴에 바닥난다 / 이미 품절 (2026-11-09 오너 요청: 다음 턴 재고 0 예정이면 미리 알려 달라)
   const sOut = stockoutSoon(s);
   if (sOut.soon.length || sOut.empty.length) {
-    const names = (xs: { name: string }[]) => xs.slice(0, 3).map((x) => `「${x.name}」`).join(' · ') + (xs.length > 3 ? ` 외 ${xs.length - 3}개` : '');
-    const parts = [
-      sOut.soon.length ? `다음 달 결품 예상 ${names(sOut.soon)}(재고 ${sOut.soon[0]!.stock.toLocaleString()}병 < 수요 약 ${sOut.soon[0]!.demand.toLocaleString()}병${sOut.soon.length > 1 ? ' 등' : ''})` : '',
-      sOut.empty.length ? `품절 ${names(sOut.empty)}` : '',
+    // [통합 목록 S3 2차] 묶음마다 이름 하나 + 「외 n개」 — 「병입할 통 n개」(어느 제품에 맞는지 모르는 수) 대신 제품마다 「약 n병」(PROD restockableNow)
+    const one = (xs: StockoutGroup[]) => `「${xs[0]!.name}」${xs[0]!.bottles != null ? ` 약 ${xs[0]!.bottles.toLocaleString()}병` : ''}${xs.length > 1 ? ` 외 ${xs.length - 1}개` : ''}`;
+    const g = stockoutGroups(s, sOut.empty);
+    const canFill = g.fill.length + g.byHand.length > 0;
+    const groups = [
+      g.fill.length ? `지금 채울 수 있다: ${one(g.fill)}` : '',
+      g.byHand.length ? `손 보충만 된다(자동 납품의 통 범위 밖): ${one(g.byHand)}` : '',
+      g.none.length ? `맞는 원액이 없다: ${one(g.none)}(생산 지시를 늘리거나 숙성을 기다린다)` : '',
+      g.other.length ? `직접 블렌딩 · 병입: ${one(g.other)}` : '',
     ].filter(Boolean);
-    // [제안 P-ARCH-66] 이미 품절인데 병입할 원액이 있으면 warn — 7차 끝: 전 제품 품절이 info(회색)로 가장 약하게 보였고 병입할 통 33개 · 탱크 소주 5,423L가 있었다.
-    // "곧 품절"(soon)이 없으면 등급이 내려가던 규칙의 빈틈. 탱크 소주는 '병입 가능'으로만 짧게(생산을 줄이라는 소주 과잉 줄은 PROD 식 — 따로)
-    const b = bottleableNow(s);
-    const canFill = sOut.empty.length > 0 && (b.ready > 0 || b.tankSojuL >= 50);
-    const fillParts = [b.ready ? `병입할 통 ${b.ready}개` : '', b.tankSojuL >= 50 ? `탱크 소주 ${Math.round(b.tankSojuL).toLocaleString()}L 병입 가능` : ''].filter(Boolean).join(' · ');
-    out.push({ id: 'stockout', level: sOut.soon.length || canFill ? 'warn' : 'info', text: `${parts.join(' · ')}${canFill ? ` — ${fillParts}` : ''} — 병입하거나 [기존 제품 재고 보충]으로 채운다`, action: '블렌딩·병입', target: { tab: 'bottling' } });
+    const parts = [
+      sOut.soon.length ? `다음 달 결품 예상 「${sOut.soon[0]!.name}」${sOut.soon.length > 1 ? ` 외 ${sOut.soon.length - 1}개` : ''}(재고 ${sOut.soon[0]!.stock.toLocaleString()}병 < 수요 약 ${sOut.soon[0]!.demand.toLocaleString()}병)` : '',
+      sOut.empty.length ? `품절 ${sOut.empty.length}종 — ${groups.join(' · ')}` : '',
+    ].filter(Boolean);
+    // 등급: 곧 품절이 있거나 지금 채울 수 있는 품절이 있으면 warn([제안 P-ARCH-66] — 7차 끝: 전 제품 품절이 info로 가장 약하게 보였는데 채울 원액이 있었다).
+    // 맞는 원액이 없는 품절뿐이면 info — 후반의 상시 상태(40시드: 달의 96%)이고 지금 병입 탭에서 할 일이 없다 → 생산 지시로 보낸다
+    const act = sOut.soon.length || canFill;
+    out.push({ id: 'stockout', level: act ? 'warn' : 'info', text: `${parts.join(' · ')}${act ? ' — 병입하거나 [기존 제품 재고 보충]으로 채운다' : ''}`, ...(act ? { action: '블렌딩·병입', target: { tab: 'bottling' } } : { action: '생산 지시', target: { anchor: 'mvp-orders' } }) });
   }
   // 대출 거치가 3개월 안에 끝나 납부가 뛴다
   const jump = paymentJump(loanSchedule(s, 4));
@@ -719,7 +748,7 @@ export function monthTodos(s: GameState): Todo[] {
       const where: string[] = [];
       const cap = capacityReport(s);
       const runs = cap.stills.reduce((t, x) => ({ used: t.used + x.used, cap: t.cap + x.cap }), { used: 0, cap: 0 });
-      if (runs.cap - runs.used >= 3) where.push(`증류기 ${runs.used}/${runs.cap}회 — 생산 지시를 늘릴 자리(늘린 원액은 3년 뒤부터 판다)`);
+      if (runs.cap - runs.used >= 3) where.push(`증류기 ${runs.used}/${runs.cap}회 — 생산 지시를 늘릴 자리(${s.commerce.products.some((p) => p.category === SOJU) ? '소주는 다음 달부터 · ' : ''}위스키는 빨라야 ${monthsText(whiskyMinMonths(regionOf(s).whisky))} 뒤부터 판다)`); // [P-MGT-77] 소주는 숙성을 기다리지 않는다(11차 163: 지시 × 2 → 소주 24달 61,450 → 91,490병) · 위스키는 지역의 법정 최소 숙성(한국 1년)
       const vip = EQUIPMENT.visitor_vip;
       if (vip && !isLocked(s, `facility:${vip.id}`) && !s.production.equipment.some((e) => e.catalogId === vip.id)) where.push(`${vip.nameKo.replace(/^비지터 센터 — /, '')}(${fmtWon(vip.cost)} · 월 유지 ${fmtWon(vip.maintenance ?? 0)} — 방문객 매출 · 평판)`);
       const free = warehouseCapacity(s) - slotsUsed(s);
@@ -759,7 +788,7 @@ export function monthTodos(s: GameState): Todo[] {
   {
     const rw = caskRunway(s);
     if (rw && rw.casksPerMonth > 0 && rw.months < rw.leadMonths + 1) {
-      out.push({ id: 'casks-low', level: rw.months < 1 ? 'warn' : 'info', text: `${rw.months < 1 ? '빈 통이 모자란다' : `빈 통이 약 ${rw.months}개월 뒤 바닥난다`} — 몰트·그레인에 달마다 약 ${Math.ceil(rw.casksPerMonth)}통이 드는데 빈 통 ${rw.empty}개 + 주문 ${rw.onOrder}개${rw.tankCasks >= 1 ? `(탱크 적체 몫 약 ${Math.ceil(rw.tankCasks)}통 먼저)` : ''}. 쿠퍼리지 주문은 ${rw.leadMonths}개월 뒤 도착하니 지금 주문한다`, action: '통 사기', target: { anchor: 'mvp-space' } });
+      out.push({ id: 'casks-low', level: rw.months < 1 ? 'warn' : 'info', text: `${rw.months < 1 ? '빈 통이 모자란다' : `빈 통이 약 ${rw.months}개월 뒤 바닥난다`} — 몰트·그레인에 달마다 약 ${Math.ceil(rw.casksPerMonth)}통${rw.sojuWoodPerMonth != null && rw.sojuWoodPerMonth >= 0.05 ? ` + 소주 → 나무 통 약 ${rw.sojuWoodPerMonth.toFixed(1)}통` : ''}이 드는데 빈 통 ${rw.empty}개 + 주문 ${rw.onOrder}개${rw.tankCasks >= 1 ? `(탱크 적체 몫 약 ${Math.ceil(rw.tankCasks)}통 먼저)` : ''}. 쿠퍼리지 주문은 ${rw.leadMonths}개월 뒤 도착하니 지금 주문한다`, action: '통 사기', target: { anchor: 'mvp-space' } });
     }
   }
   // 탱크 몰트·그레인 통입 대기 — 통에 넣어야 숙성이 시작된다
