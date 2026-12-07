@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { migrateSave } from './migrate';
 import {
-  applyAutoRestock, AUTO_RESTOCK_NOTE_FOLD, autoRestockFillNote, autoRestockShortRun, autoRestockStarvedMonths, autoRestockStarvedNote, autoRestockStarvedRun, handRestockCount,
+  applyAutoRestock, AUTO_RESTOCK_NOTE_FOLD, autoRestockFillNote, autoRestockShortRecent, AUTO_RESTOCK_SHORT_WINDOW, autoRestockStarvedMonths, autoRestockStarvedNote, autoRestockStarvedRun, handRestockCount,
 } from './economics';
 import type { GameState, MonthReport } from './types';
 
@@ -74,29 +74,38 @@ describe('[결정 #456] 「못 채웠다」 접기', () => {
   });
 });
 
-describe('[결정 #456] 「목표의 n%까지만」 접기', () => {
+describe('[결정 #456 · P-PROD-94] 「목표의 n%까지만」 접기 — 최근 12달에 3번', () => {
   const arg = { added: 120, target: 400, months: 2, used: 'K12, 탱크', pct: 30, relabel: '' };
-  it('모자란 달이 3달 이어진 뒤 「목표 …병 = n개월분」 풀이를 빼고 n달째 — 통 번호(원액)와 보충 머리말은 남는다', () => {
+  const fullOf = (p: { name: string }) => `자동 납품 「${p.name}」 +120병 (목표 400병 = 2개월분, 원액 K12, 탱크) — 원액이 모자라 목표의 30%까지만`;
+  it('모자란 달이 3달 이어진 뒤 「목표 …병 = n개월분」 풀이를 빼고 n번째 — 통 번호(원액)와 보충 머리말은 남는다', () => {
     const { s, p } = soju();
-    const full = autoRestockFillNote(s, p, arg);
-    expect(full).toBe(`자동 납품 「${p.name}」 +120병 (목표 400병 = 2개월분, 원액 K12, 탱크) — 원액이 모자라 목표의 30%까지만`);
+    expect(autoRestockFillNote(s, p, arg)).toBe(fullOf(p));
     for (let m = 0; m < AUTO_RESTOCK_NOTE_FOLD; m++) pushReport(s, [autoRestockFillNote(s, p, arg)]);
-    expect(s.history.reports.slice(-AUTO_RESTOCK_NOTE_FOLD).every((r) => r.notes[0] === full)).toBe(true);
+    expect(s.history.reports.slice(-AUTO_RESTOCK_NOTE_FOLD).every((r) => r.notes[0] === fullOf(p))).toBe(true);
     const folded = autoRestockFillNote(s, p, { ...arg, pct: 45 });
-    expect(folded).toBe(`자동 납품 「${p.name}」 +120병 (원액 K12, 탱크) — 원액이 모자라 목표의 45%까지만 (${AUTO_RESTOCK_NOTE_FOLD + 1}달째)`);
+    expect(folded).toBe(`자동 납품 「${p.name}」 +120병 (원액 K12, 탱크) — 원액이 모자라 목표의 45%까지만 (최근 ${AUTO_RESTOCK_SHORT_WINDOW}달 ${AUTO_RESTOCK_NOTE_FOLD + 1}번째)`);
     pushReport(s, [folded]);
-    expect(autoRestockShortRun(s, p)).toBe(AUTO_RESTOCK_NOTE_FOLD + 1);
+    expect(autoRestockShortRecent(s, p)).toBe(AUTO_RESTOCK_NOTE_FOLD + 1);
     expect(handRestockCount(s, p)).toBeGreaterThanOrEqual(0); // 머리말 「자동 납품 「제품」 +」 그대로 — 자동 보충으로 센다
     expect(s.history.reports.at(-1)!.notes[0]!.startsWith(`자동 납품 「${p.name}」 +`)).toBe(true);
   });
-  it('다 채운 달이 끼면 처음부터 · 표기가 바뀐 달은 접지 않는다', () => {
+  it('띄엄띄엄 와도 접힌다(11차 옹기소주 116 · 119 · 122 · 123개월 꼴) — 창을 벗어나면 다시 편다', () => {
+    const { s, p } = soju();
+    const ok = autoRestockFillNote(s, p, { ...arg, pct: null });
+    // 모자람 · 다 채움 · 다 채움 · 모자람 · 다 채움 · 모자람 → 이번 달이 최근 12달의 4번째
+    for (const short of [true, false, false, true, false, true]) pushReport(s, [short ? autoRestockFillNote(s, p, arg) : ok]);
+    expect(s.history.reports.slice(-6).filter((r) => r.notes[0] === fullOf(p))).toHaveLength(3);
+    expect(autoRestockFillNote(s, p, arg)).toContain(`(최근 ${AUTO_RESTOCK_SHORT_WINDOW}달 4번째)`);
+    // 다 채운 달이 이어져 창(12달) 안의 모자란 달이 3번 아래로 줄면 다시 전문
+    for (let m = 0; m < AUTO_RESTOCK_SHORT_WINDOW - 2; m++) pushReport(s, [ok]);
+    expect(autoRestockShortRecent(s, p)).toBe(1);
+    expect(autoRestockFillNote(s, p, arg)).toBe(fullOf(p));
+  });
+  it('표기가 바뀐 달은 접지 않는다', () => {
     const { s, p } = soju();
     for (let m = 0; m < AUTO_RESTOCK_NOTE_FOLD; m++) pushReport(s, [autoRestockFillNote(s, p, arg)]);
     const relabel = ' — 표기 「2년」 → 「1년」';
     expect(autoRestockFillNote(s, p, { ...arg, relabel })).toContain('목표 400병');
     expect(autoRestockFillNote(s, p, { ...arg, relabel })).toContain(relabel);
-    pushReport(s, [autoRestockFillNote(s, p, { ...arg, pct: null })]);
-    expect(autoRestockShortRun(s, p)).toBe(0);
-    expect(autoRestockFillNote(s, p, arg)).toContain('목표 400병');
   });
 });
