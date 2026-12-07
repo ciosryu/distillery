@@ -6,7 +6,9 @@
 //   C 프리미엄 유지(premium) = 목표 배수 유지(기본 n = 1.3), 분기 경계에서만 맞춘다. 적체면 분기에 한 단계 내림, 판매 0이 3개월이면 하한을 낮춘다
 //   D 원액 소화(drain, [결정 #441]) = 공급(병 재고 + 표기에 맞는 통 원액, 같은 원액을 쓰는 제품 수로 나눔)이 기간 H(기본 12개월)에 팔리는 값 + 한 달 한 단계 가드
 // 모든 배수는 기준가(currentSuggested — 권장가 식 그대로) 대비 한 가지 뜻이다(PROD AP3-PROD-1, P-PROD-53). 값은 100원 단위로 반올림한다(#200과 같다)
-import { AUTO_PRICE_FACTORS, autoRestockCeiling, autoRestockSources, bestAutoPrice, currentSuggested } from './economics';
+import { AUTO_PRICE_FACTORS, autoRestockCeiling, autoRestockFloor, autoRestockSources, autoRestockVesselNeed, bestAutoPrice, blendedRestock, currentSuggested, newmakeRestock, recipeFilter, RESTOCK_KIND, whiskyRange } from './economics';
+import { isWhiskyCategory } from './blending';
+import { vesselMaterial } from './maturation';
 import { bottleMargin, knownState, priceOptions, SELL_THROUGH_MONTHS, sellOutPrice, STOCKOUT_LOOKBACK_MONTHS } from './market';
 import { outboundLogistics } from './sites';
 import { DEFAULT_POLICY_N, defaultPolicyPrice } from './content/market';
@@ -60,6 +62,9 @@ export const PRICE_POLICY = {
   /** `[튜닝]` D: 기간 고르기 · 기본(12 — 6은 원액이 계속 들어오는 소주에서 너무 높게 나와 흔들린다, mkt-pricing-postrun §6.7) · 범위(D만 상한 ×4 — 원액이 없을 때 ×2 위로 가는 것이 D의 뜻, 153 세이브 시그니처 블랜드 ×3.62) */
   drainHorizons: [6, 12, 24, 36] as readonly number[],
   drainHorizon: 12,
+  /** `[튜닝]` [결정 #464] 「들어올 원액」 — 탱크 원액 제품의 생산 흐름을 보는 달 수(이 기간 생산이 0이면 세지 않는다) · 「탱크에 남는 몫」을 보는 달 수(`[잠정]` — 통입은 몇 달에 한 번 몰아서 한다) */
+  inflowMonths: 3,
+  inflowShareMonths: 12,
   drainMin: 0.6,
   drainMax: 4, // `[튜닝]` D 상한(기준가 배수) — 코어 POLICY_FACTOR_LIMITS(0.6 ~ 2)와 따로 둔다(ARCH (나) 안)
 } as const;
@@ -96,24 +101,102 @@ export function zeroSalesRun(s: GameState, productId: string, limit = 12): numbe
  *
  * [P-MKT-57 · 결정 #444 ①] **기간 H 안에 이 제품의 통 범위 상한(`autoRestockCeiling`)을 넘을 통은 넘기 전 개월만큼만 센다** — 몫 = min(1, (상한 − 통 개월 + 1) ÷ H).
  * 상한을 넘은 통은 이 제품이 더는 쓸 수 없다(더 높은 연수 제품의 원액이 되거나 남는다). 11차 「더 퍼스트」(12 ~ 24개월)는 23개월 통까지 12개월 공급으로 셌다.
- * 상한이 없는 제품(소주 용기 · 뉴본 탱크 · 상한을 두지 않은 위스키)은 그대로다. 범위에 곧 들어올 어린 통은 지금처럼 세지 않는다
+ * 상한이 없는 제품(소주 용기 · 뉴본 탱크 · 상한을 두지 않은 위스키)은 그대로다
+ *
+ * [결정 #464 · P-MKT-65 · R7] **「기간 안에 들어올 원액」도 센다** — 지금 맞는 원액만 세면 계속 만드는 제품은 늘 「빠듯 → 올려라」가 된다(11차 72: 길잡이를 따르면 20달 −17%).
+ *  - **통 · 용기 원액**(위스키 · 블렌디드 · 옹기/오크에서 쉰 소주): 지금은 하한보다 어리지만 기간 안에 범위에 들어올 통. 몫 = 범위 안에 있는 개월 ÷ H
+ *    (들어오는 달 = 하한 − 통 개월 · 나가는 달 = 상한 − 통 개월 + 1 — 지금 맞는 통의 P-MKT-57 몫과 한 식). 레시피 · 피니시 · 통 종류 · 아는 품질 하한 · 띠 정책은
+ *    `autoRestockSources`가 그대로 거른다(개월만 H − 1달 앞으로 돌린 판에서 다시 부른다 — 거름을 여기 베끼지 않는다). 띠 정책은 그때의 띠로 본다. 줄어들 양(천사의 몫)은 빼지 않는다
+ *  - **탱크 원액**(탱크 소주 · 진 · 백주 · 뉴본): 최근 `inflowMonths`(3)달 생산 흐름(LPA ÷ 3) × **탱크에 남는 몫** × H. 탱크에 남는 몫 = 1 − (최근 `inflowShareMonths`(12)달 안에
+ *    통 · 용기에 담긴 같은 레시피 원액 ÷ 같은 기간 생산) — 몰트는 거의 다 통으로 가므로 뉴본에 생산을 통째로 세면 반대로 값을 너무 내린다. **최근 3달 생산이 0이면 세지 않는다**
+ *    (생산을 끊은 제품). 원액 계약 납품 · 현물 판매로 나갈 몫은 빼지 않는다
+ * 나눔은 그대로 — 같은 통(지금 맞든 곧 들어오든) · 같은 레시피 흐름을 쓰는 진열 제품 수로 나눈다. 공개 값(개월 · 양 · 생산 기록)만 읽는다(I2). H = 1이면 들어올 통은 없다
  */
 export function matchingCaskBottles(s: GameState, p: Product, horizon: number): number {
   const perBottle = p.abv * (p.bottleMl / 1000);
   if (perBottle <= 0) return 0;
-  const mine = autoRestockSources(s, p);
-  if (!mine.length) return 0;
-  const key = (x: { comp: { source: string; id: string } }) => `${x.comp.source}:${x.comp.id}`;
+  const h = Math.max(1, horizon);
+  const aged = h > 1 ? agedVessels(s, h - 1) : null;
+  const mine = supplySources(s, aged, p, h);
+  const flow = tankFlowOf(s, p);
+  if (!mine.length && !flow) return 0;
   const sold = new Set(s.history.reports.slice(-STOCKOUT_LOOKBACK_MONTHS).flatMap((r) => r.sales.filter((x) => x.bottles > 0).map((x) => x.productId)));
   const users = new Map<string, number>();
+  const flowUsers = new Map<string, number>();
   for (const x of s.commerce.products) {
     if (x.id === p.id || x.dutyFreeOnly || (x.stockBottles <= 0 && !sold.has(x.id))) continue;
-    for (const y of autoRestockSources(s, x)) users.set(key(y), (users.get(key(y)) ?? 0) + 1);
+    for (const y of supplySources(s, aged, x, h)) users.set(y.key, (users.get(y.key) ?? 0) + 1);
+    if (flow) for (const r of tankFlowOf(s, x)?.keys() ?? []) flowUsers.set(r, (flowUsers.get(r) ?? 0) + 1);
   }
-  const ceil = autoRestockCeiling(s, p);
-  const h = Math.max(1, horizon);
-  const share = (x: (typeof mine)[number]) => (x.comp.source === 'cask' && Number.isFinite(ceil) ? Math.max(0, Math.min(1, (ceil - x.lot.oakMonths + 1) / h)) : 1);
-  return Math.floor(mine.reduce((t, x) => t + (x.lot.volumeL * x.lot.abv * share(x)) / (1 + (users.get(key(x)) ?? 0)), 0) / perBottle);
+  const now = mine.reduce((t, x) => t + (x.lpa * x.share) / (1 + (users.get(x.key) ?? 0)), 0);
+  const incoming = flow ? [...flow].reduce((t, [r, perMonth]) => t + (perMonth * h) / (1 + (flowUsers.get(r) ?? 0)), 0) : 0;
+  return Math.floor((now + incoming) / perBottle);
+}
+
+/** [결정 #464] 통 · 용기 원액의 개월만 k달 앞으로 돌린 판(나무 통은 목재 개월 · 옹기는 쉰 개월 — 숙성 단계와 같은 쪽) — 양 · 도수 · 맛은 그대로 둔다 */
+function agedVessels(s: GameState, k: number): GameState {
+  return { ...s, inventory: { ...s.inventory, casks: s.inventory.casks.map((c) => (!c.contents ? c
+    : { ...c, contents: vesselMaterial(c) === 'wood' ? { ...c.contents, oakMonths: c.contents.oakMonths + k } : { ...c.contents, restMonths: (c.contents.restMonths ?? 0) + k } })) } };
+}
+
+/**
+ * 이 제품의 공급 원액 — 지금 맞는 원액(`autoRestockSources` · 상한을 넘을 통은 P-MKT-57 몫) + [결정 #464] 기간 안에 범위에 들어올 통 · 용기(`aged` = H − 1달 뒤의 판).
+ * `share` = 기간 H 중 범위 안에 있는 개월의 몫
+ */
+function supplySources(s: GameState, aged: GameState | null, x: Product, h: number): { key: string; lpa: number; share: number }[] {
+  const key = (y: { comp: { source: string; id: string } }) => `${y.comp.source}:${y.comp.id}`;
+  const ceil = autoRestockCeiling(s, x);
+  const out = autoRestockSources(s, x).map((y) => ({ key: key(y), lpa: y.lot.volumeL * y.lot.abv,
+    share: y.comp.source === 'cask' && Number.isFinite(ceil) ? Math.max(0, Math.min(1, (ceil - y.lot.oakMonths + 1) / h)) : 1 }));
+  if (!aged || newmakeRestock(x, s)) return out;
+  // 하한 — 위스키 · 블렌디드는 통 하한(목재 개월), 용기에서 쉰 소주는 그 용기의 개월. 탱크 원액 제품은 들어올 통이 없다(생산 흐름 — `tankFlowOf`)
+  const whisky = blendedRestock(x, s) || (!!RESTOCK_KIND[x.category] && isWhiskyCategory(x.category));
+  const vn = whisky ? null : autoRestockVesselNeed(s, x);
+  if (!whisky && !vn) return out;
+  const floor = vn ? vn.months : autoRestockFloor(s, x);
+  const range = whiskyRange(s, x);
+  const open = range?.maxMonths != null ? { ...x, autoRestockSource: { ...range, maxMonths: undefined } } : x; // 상한은 아래 몫으로 센다(돌린 판에서는 이미 넘었을 수 있다)
+  const have = new Set(out.map((y) => y.key));
+  for (const y of autoRestockSources(aged, open)) {
+    if (y.comp.source !== 'cask' || have.has(key(y))) continue;
+    const months = (vn?.vessel === 'onggi' ? y.lot.restMonths ?? 0 : y.lot.oakMonths) - (h - 1); // 지금 개월
+    const enter = floor - months;
+    if (enter <= 0) continue; // 개월은 지금도 맞는데 다른 거름(띠 정책 · 품질 하한)에 걸린 통 — 「들어올 통」이 아니다
+    const exit = Number.isFinite(ceil) ? Math.min(h, ceil - months + 1) : h;
+    if (exit > enter) out.push({ key: key(y), lpa: y.lot.volumeL * y.lot.abv, share: (exit - enter) / h });
+  }
+  return out;
+}
+
+/**
+ * [결정 #464] 탱크 원액 제품(탱크 소주 · 진 · 백주 · 뉴본)에 들어올 생산 흐름 — 레시피 id → LPA/월. 탱크 원액 제품이 아니거나 최근 `inflowMonths`달 생산이 0이면 null.
+ * 레시피 · 종류는 `autoRestockSources`의 탱크 갈래와 같은 잣대(같은 종류 · 제품 레시피 기록 · [결정 #422] 스타일 — 그 레시피의 가장 새 탱크 원액이 이 제품과 스타일이 다르면 세지 않는다)
+ */
+function tankFlowOf(s: GameState, x: Product): Map<string, number> | null {
+  const newmake = newmakeRestock(x, s);
+  const kind = RESTOCK_KIND[x.category];
+  if (!newmake && (blendedRestock(x, s) || !kind || isWhiskyCategory(x.category) || autoRestockVesselNeed(s, x))) return null;
+  const kindOk = (k: string) => (newmake ? k === 'malt' || k === 'grain' : k === kind);
+  const same = recipeFilter(x);
+  const sum = (months: number) => {
+    const m = new Map<string, number>();
+    for (const r of s.history.reports.slice(-months)) for (const y of r.production) m.set(y.recipeId, (m.get(y.recipeId) ?? 0) + y.lpa);
+    return m;
+  };
+  const made = sum(PRICE_POLICY.inflowShareMonths);
+  const out = new Map<string, number>();
+  for (const [rid, lpa] of sum(PRICE_POLICY.inflowMonths)) {
+    const recipe = s.production.recipes.find((r) => r.id === rid);
+    if (lpa <= 0 || !recipe || !kindOk(recipe.kind)) continue;
+    const tank = s.inventory.lots.filter((l) => l.recipeId === rid && l.kind === recipe.kind && l.oakMonths === 0 && !l.sourced).sort((a, b) => b.createdMonth - a.createdMonth)[0];
+    if (!same(tank ?? { recipeId: rid, kind: recipe.kind })) continue;
+    // 탱크에 남는 몫 — 최근 통 · 용기에 담긴 같은 레시피 원액(담긴 지 inflowShareMonths달 안)을 같은 기간 생산에서 뺀 비율
+    const filled = s.inventory.casks.reduce((t, c) => (c.contents && !c.contents.sourced && c.contents.recipeId === rid
+      && c.contents.oakMonths + (c.contents.restMonths ?? 0) < PRICE_POLICY.inflowShareMonths ? t + c.contents.volumeL * c.contents.abv : t), 0);
+    const stay = 1 - Math.min(1, filled / Math.max(1e-9, made.get(rid) ?? lpa));
+    if (stay > 0) out.set(rid, (lpa / PRICE_POLICY.inflowMonths) * stay);
+  }
+  return out.size ? out : null;
 }
 
 /** D의 바닥 배수 — drainMin과 「병당 공헌 > 0」 중 높은 쪽(0.05 간격으로 찾는다, drainMax까지). 없으면 null */

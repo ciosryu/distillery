@@ -11,6 +11,7 @@ import { wonFull } from './format';
 //   기간 = **12개월 고정**([결정 #447] · 구 6개월 — D 기본 기간과 같은 숫자. D를 켠 제품은 이 줄을 숨긴다 — 정책 설명 줄이 D 기간으로 같은 숫자를 말한다).
 //   길잡이가 범위 끝(바닥 · 상한)에 닿으면 한 칸 옆 기간(바닥이면 길게 · 상한이면 짧게)의 값을 「기간을 바꿔 보라」 한 줄로 보탠다(#447).
 //   공급 = 자동 납품을 켰으면 **병 + 맞는 원액**(같은 원액을 쓰는 진열 제품 수로 나눔 · `matchingCaskBottles`), 아니면 **병 재고만**.
+//   [결정 #464] 「맞는 원액」에는 기간 안에 들어올 원액(곧 통 범위에 들 어린 통 · 탱크 원액 제품의 최근 생산 흐름)도 든다.
 //   값 = 양쪽으로 찾는다(`sellOutPrice` · 범위 `drainBounds` [이익 나는 바닥, 기준가 × 4]) — 가격표에서 같은 기간 · 같은 공급을 고르면 같은 값이다
 
 /** [결정 #447] 판매 카드 · 한 화면 가격표의 「다 팔 값」 기본 기간 = 자동 가격 D의 기본 기간(12개월) — 같은 이름의 숫자는 같은 값(#441). 자동 납품을 끈 제품도 같다. 규칙 · 봇 · B의 다 팔 값 후보(`SELL_THROUGH_MONTHS` 6개월)는 그대로 */
@@ -94,7 +95,7 @@ export function SellThroughNote({ s, ks, p, suggested, monthOfYear, onApply }: {
   if (!v) return null;
   const what = v.refill > 0 ? `병 + 맞는 원액(약 ${v.supply.toLocaleString()}병)을` : `병 재고(${v.supply.toLocaleString()}병)를`;
   const edge = v.edge === 'cap' ? ' — 기준가 × 4에서도 다 팔린다' : v.edge === 'floor' ? ` — 이익 나는 바닥 값에서도 남는다${v.coverMonths != null && Number.isFinite(v.coverMonths) ? `(약 ${Math.round(v.coverMonths)}개월 치)` : ''}` : '';
-  const title = `${v.refill > 0 ? `병 재고 ${p.stockBottles.toLocaleString()}병 + 맞는 원액 약 ${v.refill.toLocaleString()}병(자동 납품이 쓸 수 있는 통 · 탱크 원액 — 같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 셈, ${CARD_SELL_THROUGH_MONTHS}개월 안에 통 범위 상한을 넘을 통은 넘기 전 개월만큼만)` : `병 재고 ${p.stockBottles.toLocaleString()}병(자동 납품을 끈 제품은 병만 센다)`}이 앞으로 ${CARD_SELL_THROUGH_MONTHS}개월 국내 수요(계절 · 같은 범주 제품과 나눔 포함, 잡음 없는 어림)와 같아지는 출고가. 「한 화면 가격표」에서 같은 기간 · 같은 공급을 고르면 같은 값이고, 자동 가격 D의 기본 기간(${PRICE_POLICY.drainHorizon}개월)과 같은 셈이다. 자동 납품을 끈 제품은 병만 세므로, 병이 떨어지면 다시 병입할 생각이면 이 값보다 낮게 둬도 된다(「내릴 값」은 ${HAND_BOTTLED_DOWN_MONTHS}개월 셈으로도 지금 값보다 낮을 때만 보인다 — 큰 배치를 오래 파는 제품은 알리지 않는다). 아는 품질(리뷰 · 샘플 어림)로 셌고, 다른 제품 값 · 재고는 그대로라고 본다. 수출 · 면세는 빠진다. 이익이 가장 큰 값이 아니다`;
+  const title = `${v.refill > 0 ? `병 재고 ${p.stockBottles.toLocaleString()}병 + 맞는 원액 약 ${v.refill.toLocaleString()}병(자동 납품이 쓸 수 있는 통 · 탱크 원액 — 같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 셈, ${CARD_SELL_THROUGH_MONTHS}개월 안에 통 범위 상한을 넘을 통은 넘기 전 개월만큼만 · 그 기간 안에 들어올 원액(곧 범위에 들 어린 통 · 최근 생산 흐름)도 센다)` : `병 재고 ${p.stockBottles.toLocaleString()}병(자동 납품을 끈 제품은 병만 센다)`}이 앞으로 ${CARD_SELL_THROUGH_MONTHS}개월 국내 수요(계절 · 같은 범주 제품과 나눔 포함, 잡음 없는 어림)와 같아지는 출고가. 「한 화면 가격표」에서 같은 기간 · 같은 공급을 고르면 같은 값이고, 자동 가격 D의 기본 기간(${PRICE_POLICY.drainHorizon}개월)과 같은 셈이다. 자동 납품을 끈 제품은 병만 세므로, 병이 떨어지면 다시 병입할 생각이면 이 값보다 낮게 둬도 된다(「내릴 값」은 ${HAND_BOTTLED_DOWN_MONTHS}개월 셈으로도 지금 값보다 낮을 때만 보인다 — 큰 배치를 오래 파는 제품은 알리지 않는다). 아는 품질(리뷰 · 샘플 어림)로 셌고, 다른 제품 값 · 재고는 그대로라고 본다. 수출 · 면세는 빠진다. 이익이 가장 큰 값이 아니다`;
   const altLine = altHorizonText(v);
   const tone = v.kind === 'up' ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100' : 'border-stone-200 bg-stone-50 text-stone-700 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300';
   return (
