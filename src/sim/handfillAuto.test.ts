@@ -85,6 +85,27 @@ describe('[결정 #454] 핸드필 다음 통 자동 지정', () => {
     expect(t.cur()).toBeUndefined();
   });
 
+  it('[P-PROD-93] 조건이 없는 판(#454 전에 지정한 세이브)에서 켜면 지금 지정된 통으로 조건을 채운다 — 띠 밖 통(5 ~ 9년 C1)을 집지 않는다', () => {
+    const t = setup();
+    t.apply({ type: 'setHandfillCask', caskId: 'A1' });
+    delete t.get().inventory.handfillAuto; // #454 전 세이브: 통은 지정돼 있고 조건 기록은 없다
+    const r = t.apply({ type: 'setHandfillAuto', on: true });
+    expect(r.message).toContain('같은 조건(몰트 · ex-버번 배럴 200L · 3 ~ 4년');
+    expect(t.get().inventory.handfillAuto).toEqual({ on: true, last: { kind: 'malt', typeId: 'ex_bourbon_barrel', oakMonths: 40 } });
+    expect(t.month()[0]).toContain('→ 다음 통 자동 지정: A2 ');
+    t.month(); // A2 → B1(같은 띠 다른 종류)
+    expect(t.month()[0]).toContain('자동 지정하지 못했다'); // B1이 비면 같은 띠가 없다 — C1(70개월)은 그대로
+    expect(t.get().inventory.casks.find((c) => c.id === 'C1')!.handfill).toBeUndefined();
+  });
+
+  it('[P-PROD-93] 이미 조건이 있으면 켤 때 덮어쓰지 않는다(조건은 손으로 지정할 때만 바뀐다)', () => {
+    const t = setup();
+    t.apply({ type: 'setHandfillCask', caskId: 'A1' });
+    t.get().inventory.handfillAuto = { last: { kind: 'malt', typeId: 'oloroso_butt', oakMonths: 70 } };
+    t.apply({ type: 'setHandfillAuto', on: true });
+    expect(t.get().inventory.handfillAuto?.last).toEqual({ kind: 'malt', typeId: 'oloroso_butt', oakMonths: 70 });
+  });
+
   it('핸드필 존이 없으면 켤 수 없다', () => {
     const s = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
     expect(applyAction(s, { type: 'setHandfillAuto', on: true }).error).toContain('핸드필 존');
