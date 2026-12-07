@@ -89,11 +89,18 @@ describe('[결정 #447] 기본 기간 12개월 · 범위 끝이면 「기간을 
     expect(altHorizon('cap', 6)).toBeNull();
     expect(altHorizon('floor', 36)).toBeNull();
   });
-  it('11차 72 「더 퍼스트」: 6개월이면 바닥(18,300원)이던 줄이 12개월이면 오너 값(40,000원) ±5% 안이라 사라진다', () => {
+  it('11차 72 「더 퍼스트」: 들어올 통을 빼면 12개월 값이 오너 값(40,000원) ±5% 안이라 줄이 사라진다 · [결정 #464] 들어올 어린 통을 세면 「내릴 값」 20,100원', () => {
     const s = p11();
     const p = byName(s, '김포 더 퍼스트');
     expect(p.price).toBe(40_000);
-    expect(view(s, '김포 더 퍼스트')).toBeNull();
+    // 하한(12개월)보다 어린 통이 없는 판 — [결정 #447] 때의 셈(지금 맞는 통만)
+    const noYoung = { ...s, inventory: { ...s.inventory, casks: s.inventory.casks.filter((c) => !c.contents || c.contents.oakMonths >= 12) } };
+    expect(view(noYoung, '김포 더 퍼스트')).toBeNull();
+    // 어린 통(1 ~ 11개월)이 12개월 안에 범위(12 ~ 24개월)에 들어온다 — 공급 3,725 → 7,817병. 따라가면 석 달 뒤 36,600원으로 돌아온다(mkt-guide-follow.md 7.3절 — 첫 달 출렁임)
+    const v = view(s, '김포 더 퍼스트')!;
+    expect(v.kind).toBe('down');
+    expect(v.refill).toBe(matchingCaskBottles(s, p, CARD_SELL_THROUGH_MONTHS));
+    expect(v.refill).toBeGreaterThan(matchingCaskBottles(noYoung, p, CARD_SELL_THROUGH_MONTHS));
   });
   it('10차 153 「시그니처 블랜드」(손 병입): 12개월이면 기준가 × 4 상한 → 6개월 값을 한 줄로 — 가격표에서 6개월을 고른 값과 같다', () => {
     const s = p153();

@@ -37,7 +37,7 @@ describe('[#438 ③] 한 화면 가격표', () => {
     expect(sig.sellThrough!).toBeGreaterThan(sig.price);
   });
 
-  it('병 + 맞는 원액: 병 재고 0인 「김포 소주」도 맞는 원액만큼 병입했다고 보고 다 팔 값을 센다 — 기간이 길면 값이 오른다', () => {
+  it('병 + 맞는 원액: 병 재고 0인 「김포 소주」도 맞는 원액만큼 병입했다고 보고 다 팔 값을 센다 — [결정 #464] 생산 흐름이 기간만큼 들어와 값이 기간에 거의 안 흔들린다', () => {
     const s = load();
     const { ks, moy } = ctx(s);
     const at = (h: number) => priceTableRows(s, ks, moy, {}, h, 'withCasks').find((r) => r.name === '김포 소주')!;
@@ -48,9 +48,12 @@ describe('[#438 ③] 한 화면 가격표', () => {
     expect(r6.demand).toBeGreaterThan(0);
     expect(r6.sellThrough).not.toBeNull();
     const r12 = at(12);
-    // 공급이 같으면 기간이 길수록 천천히 팔아야 하므로 다 팔 값이 오른다(9,000원에 월 약 1,100병 · 원액 약 4,200병분)
-    expect(r12.sellThrough!).toBeGreaterThan(r6.sellThrough!);
-    expect(r6.sellThrough!).toBeGreaterThan(r6.price);
+    // 공급 = 탱크 원액(약 4,200병분) + 최근 생산 흐름 × 기간 — 기간이 6개월 늘 때마다 같은 양이 더 들어온다(±1병)
+    const r24 = at(24);
+    expect(r12.caskBottles).toBeGreaterThan(r6.caskBottles);
+    expect(Math.abs((r24.caskBottles - r12.caskBottles) - 2 * (r12.caskBottles - r6.caskBottles))).toBeLessThanOrEqual(2);
+    // 예전에는 공급이 같아 기간이 길수록 값이 올랐다(6개월 < 12개월). 이제는 6 · 12개월 값이 거의 같다(±5%)
+    expect(Math.abs(r12.sellThrough! / r6.sellThrough! - 1)).toBeLessThan(0.05);
     expect(priceTableRows(s, ks, moy, {}, 6, 'bottles').find((r) => r.name === '김포 소주')!.sellThrough).toBeNull();
   });
 
