@@ -3,6 +3,7 @@
 //   ① 양: 연차마다 달 평균 · 중앙 · 90% · 최대 줄 수(할 일 · 위험/주의 · 결산 메모)
 //   ⑤ 죽은 길: 할 일 종류 · 메모 틀마다 「몇 판에서 떴나 · 처음 뜬 달 · 뜬 달 비율 · 가장 길게 이어진 달 수」 — 한 번도 안 뜨는 것을 미리 본다(12차: #451 · #452 · #455 · #456이 0번)
 // 실행: UIVOL=1 P8=1 TIER=standard ONLY=X0 AUTORESTOCK=1 npx tsx scripts/experiments/mvp-human.ts <시드수> 180   (UIVOL이 없으면 mvp-human 출력은 그대로다)
+//   UIVOL_TOP=<n> 결산 메모 틀을 위에서 n개까지(기본 40 · 999면 전부 — 어떤 메모가 한 번이라도 떴는지 찾을 때)
 // 한계: 봇은 할 일을 「읽고」 움직이지 않는다 — 사람이 할 일을 따라 치우면 줄 수는 이보다 적다(상한에 가까운 값). 「닫기」([결정 #448])도 세지 않는다(닫지 않은 사람 기준).
 import type { GameState } from '../../src/sim';
 import { monthTodos, TODO_ORDER } from '../../src/ui/alerts';
@@ -13,6 +14,19 @@ interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]
 export const noteTemplate = (n: string) => n.replace(/「[^」]*」/g, '「·」').replace(/[\d,.]+/g, 'n').slice(0, 28);
 /** 같은 메모(제품 이름은 두고 숫자만 지움) — 같은 제품의 같은 말이 달마다 되풀이되는지 */
 const noteKey = (n: string) => n.replace(/[\d,.]+/g, 'n').slice(0, 60);
+
+/** 감시 메모 — 최근 결정으로 넣은 결산 메모가 봇 판에서 한 번이라도 뜨는가(틀 표는 앞 28자라 꼬리로 갈리는 메모를 못 가른다). 새 메모를 넣으면 여기에 한 줄 */
+export const WATCH_NOTES: [string, RegExp][] = [
+  ['[결정 #451] 자동 납품 — 표기가 내려감(값 함께)', /^자동 납품 「.*(」 → (「[^」]*」 표기|표기 없음)|표기 「[^」]*」 → )/],
+  ['[결정 #452] 통 다툼 — 어린 통을 가져간다', /어린 통 \d+개를 가져간다/],
+  ['[결정 #456] 접힌 메모 — 같은 까닭', /같은 까닭 — 할 일 참고/],
+  ['P-PROD-94 접힌 메모 — 최근 12달 n번째', /최근 \d+달 \d+번째/],
+  ['P-PROD-86 자동 통입 쉼', /^자동 통입 쉼/],
+  ['[결정 #454] 핸드필 다음 통 자동 지정', /다음 통 자동 지정/],
+  ['납품 제안 만료', /납품 제안 만료/],
+  ['IB 입찰 제안', /^IB 입찰 제안/],
+  ['블렌딩 의뢰', /^블렌딩 의뢰 — /],
+];
 
 export class VolumeTracker {
   rows: MonthRow[] = [];
@@ -76,7 +90,11 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
 
   const tplSpans = runs.map((t) => spans(t.rows, (r) => r.notes.map(noteTemplate)));
   const tplKeys = [...new Set(tplSpans.flatMap((m) => [...m.keys()]))].sort((a, b) => avg(tplSpans.map((m) => m.get(b)?.months ?? 0)) - avg(tplSpans.map((m) => m.get(a)?.months ?? 0)));
-  table(`**결산 메모 틀 — 많이 뜨는 순(위 40 / ${tplKeys.length})**`, tplSpans, tplKeys.slice(0, 40), lens);
+  const top = Number(process.env.UIVOL_TOP ?? 40);
+  table(`**결산 메모 틀 — 많이 뜨는 순(위 ${Math.min(top, tplKeys.length)} / ${tplKeys.length})**`, tplSpans, tplKeys.slice(0, top), lens);
+
+  const watchSpans = runs.map((t) => spans(t.rows, (r) => WATCH_NOTES.filter(([, re]) => r.notes.some((n) => re.test(n))).map(([k]) => k)));
+  table('**감시 메모 — 최근 결정으로 넣은 메모가 뜨는가**', watchSpans, WATCH_NOTES.map(([k]) => k), lens);
 
   // 같은 제품의 같은 메모가 달마다 되풀이 — 가장 긴 것들(11차 W5 유형)
   const rep = runs.flatMap((t) => [...spans(t.rows, (r) => r.notes.map(noteKey))].map(([k, v]) => ({ k, streak: v.streak })));
