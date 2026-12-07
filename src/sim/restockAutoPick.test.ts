@@ -7,7 +7,7 @@ import { agePolicyFilter } from './ageBand';
 import { caskFamily } from './agedCombos';
 import { knownReads } from './blendTable';
 import { reserveCaskIds } from './tags';
-import { productFamilyShares, RESTOCK_FAMILY_NOTE_SHARE, restockFamilyNote, restockAutoPick, restockAutoPickSupported, restockBottleOptions, restockLabelMonths, restockPickDefaultBottles, restockPickFamilies, type RestockPickCond } from './restockAutoPick';
+import { productFamilyShares, RESTOCK_FAMILY_NOTE_SHARE, restockFamilyNote, restockAutoPick, restockAutoPickSupported, restockBottleOptions, restockLabelMonths, restockPickDefaultBottles, restockPickFamilies, stretchPlan, type RestockPickCond } from './restockAutoPick';
 import type { GameState, Product } from './types';
 
 const load = (): GameState => migrateSave(JSON.parse(readFileSync('docs/playtest/10/distillery-mvp-standard-y6m11-202611261003.json', 'utf8')).save)!;
@@ -109,5 +109,57 @@ describe('[결정 #437 ①] 자동으로 골라 담기', () => {
     expect(restockFamilyNote(virgin, 'sherry')).toBeNull(); // 21% — 20% 이상이라 알리지 않는다
     expect(restockFamilyNote(virgin, 'wine')).not.toBeNull();
     expect(restockFamilyNote({ caskMix: undefined }, 'bourbon')).toBeNull(); // 기록 없으면 알리지 않는다
+  });
+});
+
+describe('[결정 #437 ①] 블렌더 계획을 부탁한 양까지 늘린다 — `stretchPlan`', () => {
+  type PoolCask = Parameters<typeof stretchPlan>[0][number];
+  const cask = (id: string, volumeL: number, abv = 0.6) => ({ id, contents: { volumeL, abv } }) as unknown as PoolCask;
+  const lpa = (pool: PoolCask[], cs: { caskId: string; liters: number }[]) => cs.reduce((t, x) => t + x.liters * pool.find((c) => c.id === x.caskId)!.contents.abv, 0);
+
+  it('작은 통 하나에 묶여 줄어든 계획 — 그 통은 다 쓰고 남은 몫은 나머지 통에 계획의 비율대로', () => {
+    const pool = [cask('A', 10), cask('B', 200), cask('C', 200)];
+    // delegatePlan이 A(10L)에 맞춰 줄인 꼴: A 50% · B 30% · C 20% → 10L · 6L · 4L (필요 60 LPA 가운데 12 LPA만)
+    const r = stretchPlan(pool, [{ caskId: 'A', liters: 10 }, { caskId: 'B', liters: 6 }, { caskId: 'C', liters: 4 }], 60);
+    const got = new Map(r.components.map((x) => [x.caskId, x.liters]));
+    expect(got.get('A')).toBe(10);
+    expect(got.get('B')! / got.get('C')!).toBeCloseTo(1.5, 1); // B : C = 30 : 20 그대로
+    expect(lpa(pool, r.components)).toBeGreaterThan(59.8);
+    expect(r.shortLPA).toBeLessThan(0.2);
+  });
+
+  it('이미 넉넉한 계획은 그대로 · 후보를 다 써도 모자라면 모자란 양을 돌려준다', () => {
+    const pool = [cask('A', 100), cask('B', 100)];
+    expect(stretchPlan(pool, [{ caskId: 'A', liters: 30 }, { caskId: 'B', liters: 20 }], 30).components).toEqual([{ caskId: 'A', liters: 30 }, { caskId: 'B', liters: 20 }]);
+    const short = stretchPlan(pool, [{ caskId: 'A', liters: 30 }, { caskId: 'B', liters: 20 }], 200);
+    expect(short.components).toEqual([{ caskId: 'A', liters: 100 }, { caskId: 'B', liters: 100 }]);
+    expect(short.shortLPA).toBeCloseTo(200 - 120, 5);
+  });
+
+  const loadAt = (path: string): GameState => migrateSave(JSON.parse(readFileSync(path, 'utf8')).save)!;
+  const fits = (s: GameState, p: Product, r: ReturnType<typeof restockAutoPick>, asked: number) => {
+    expect(r.error).toBeUndefined();
+    expect(r.method).toBe('flavor');
+    expect(r.bottles).toBeGreaterThanOrEqual(Math.floor(asked * 0.98));
+    expect(r.bottles).toBeLessThanOrEqual(asked);
+    for (const x of r.components) expect(x.liters).toBeLessThanOrEqual(s.inventory.casks.find((c) => c.id === x.caskId)!.contents!.volumeL + 1e-9);
+    expect(new Set(r.components.map((x) => x.caskId)).size).toBe(r.components.length);
+    expect(bottle(s, p, r.components).error).toBeUndefined();
+  };
+
+  it('9차 133개월 「김포 퍼스트 배치」 — 기본 병 수 1,610병을 채운다(고치기 전: 746병 — 통 하나가 바닥나며 계획 전체가 줄었다) · 담은 그대로 병입된다', () => {
+    const s = loadAt('docs/playtest/9/distillery-mvp-standard-y12m2-202611241000.json');
+    const p = prod(s, '김포 퍼스트 배치');
+    const cond = keep(s, p);
+    expect(cond.bottles).toBe(1610);
+    fits(s, p, restockAutoPick(s, p, cond), cond.bottles);
+  });
+
+  it('11차 163개월 「김포 스위트」 300병 — 블렌더 계획이 한 통(14L)에만 몫을 주면 모자란 만큼은 남은 통에서 어린 통부터 보탠다(고치기 전: 29병)', () => {
+    const s = loadAt('docs/playtest/11/distillery-mvp-standard-y14m8-202612051456.json');
+    const p = prod(s, '김포 스위트');
+    const r = restockAutoPick(s, p, keep(s, p, { bottles: 300 }));
+    fits(s, p, r, 300);
+    expect(r.components.length).toBeGreaterThan(1);
   });
 });
