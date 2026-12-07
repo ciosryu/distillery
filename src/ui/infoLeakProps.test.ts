@@ -14,11 +14,15 @@
 // 참 품질 최댓값으로 정해지고(exportDeals.ts makeExportOffer — 제안 카드에 비율이 보인다), 참 품질 70↑ 제품이 있으면 제안 확률이 ×1.5다(refreshExportOffers — 제안 빈도가 문턱 신호).
 // 고치는 쪽은 MKT(수출을 여는 PR에서 `knownProductQuality(s, p).q`로). 잠금과 무관하게 함수를 직접 부른다
 // 지금 새는 길은 `it.fails`로 적어 둔다 — 고치면 이 시험이 "통과해 버려서" 실패하므로, 고친 PR이 `it.fails`를 `it`으로 바꾼다(목록이 줄어들기만 한다)
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parsePlayFile } from '../store/playlog';
 import { calendar, domesticDemands, knownState, knownView, newScenarioGame, priceOptions, type GameState, type Product } from '../sim';
 import { feedFor } from '../sim/feed';
 import { retailPriceBasis } from '../sim/deals';
-import { stockoutSoon } from './alerts';
+import { monthTodos, stockoutSoon, unsoldStock } from './alerts';
+import { sellThroughView } from './SellThroughNote';
+import { labelShift } from '../sim/labelShift';
 import { applyEffects, runEvents } from '../sim/events';
 import { rngFor } from '../sim/rng';
 import { makeExportOffer, refreshExportOffers } from '../sim/exportDeals';
@@ -142,5 +146,77 @@ describe('I2 — 같은 공개 정보 · 다른 참 품질이면 화면 읽기 �
       return out;
     };
     expect(months(75)).toEqual(months(65));
+  });
+});
+
+// ── B3(1단계 통합 목록 · 2026-12-07) — 2026-12 화면 읽기 함수가 I2에 드는지: 「다 팔 값」 카드 · 표기 하락 셈 · 안 팔리는 재고 · 「이번 달 할 일」 전체 ──
+describe('I2 — 2026-12에 더한 화면 읽기 함수도 참 품질을 읽지 않는다 (B3)', () => {
+  /** 위 `withProduct`에 더 싼 같은 범주 제품 하나 + 0병 석 달 결산([결정 #455] 조건)을 더한 판 — 참 품질만 인자로 */
+  const stuck = (q: number) => {
+    const { s, p } = withProduct(q);
+    p.price = 150_000; p.stockBottles = 600; // 기준가보다 한참 높은 손 값 · 재고 넉넉 → 「내릴 값」 · 까닭 ②
+    const cheap = { ...p, id: 'P2', name: '싱글 몰트 2', price: 45_000, quality: q - 5, stockBottles: 300, qualityKnown: { est: 58, sigma: 8, reviews: 3, month: 39 } } as Product;
+    s.commerce.products.push(cheap);
+    s.history.reports.length = 0;
+    for (const m of [37, 38, 39]) s.history.reports.push({ month: m, sales: [{ productId: 'P1', name: p.name, bottles: 0, revenue: 0, demandBottles: 0 }, { productId: 'P2', name: cheap.name, bottles: 20, revenue: 900_000, demandBottles: 25 }],
+      saleEvents: [{ productId: 'P2', channel: 'domestic', bottles: 20, revenue: 900_000 }], notes: [], expenses: {}, production: [] } as never);
+    return { s, p };
+  };
+  it('전제: 시험 판에서 「안 팔리는 재고」가 실제로 잡히고 까닭이 하나 이상 나온다(헛도는 시험 방지)', () => {
+    const u = unsoldStock(stuck(40).s);
+    expect(u.map((x) => x.p.id)).toEqual(['P1']);
+    expect(u[0]!.reasons.length).toBeGreaterThan(0);
+    // 참 상태로 세면 두 판이 갈린다 — 아래 시험들이 「같다」고 나오는 것이 참 품질이 셈에 안 닿아서가 아님을 보인다
+    expect([...domesticDemands(stuck(80).s, moy)]).not.toEqual([...domesticDemands(stuck(40).s, moy)]);
+  });
+  it('[결정 #455] 안 팔리는 재고 `unsoldStock` — 달 수 · 까닭 문구(기준가 · 「내릴 값」 · 수요 어림)', () => {
+    const f = (q: number) => unsoldStock(stuck(q).s).map((x) => ({ id: x.p.id, months: x.months, reasons: x.reasons }));
+    expect(f(80)).toEqual(f(40));
+  });
+  it('[결정 #447] 판매 카드 「다 팔 값」 `sellThroughView` — 12 · 24개월', () => {
+    const f = (q: number, months: number) => { const { s, p } = stuck(q); return sellThroughView(s, knownState(s), p, moy, months); };
+    expect(f(40, 12)).not.toBeNull();
+    for (const months of [6, 12, 24]) expect(f(80, months)).toEqual(f(40, months));
+  });
+  it('[결정 #451] 표기 하락 셈 `labelShift` — 수요 전후 · 기준가 전후', () => {
+    const f = (q: number) => { const { s, p } = stuck(q); return labelShift(knownState(s), p, moy, { ageYears: 1, oakMonths: 20 }); };
+    expect(f(40)).not.toBeNull();
+    expect(f(80)).toEqual(f(40));
+  });
+  it('「이번 달 할 일」 전체 `monthTodos` — id · 문구 · 단계가 같다(할 일이 하나라도 참 품질을 읽으면 여기서 갈린다)', () => {
+    const f = (q: number) => monthTodos(stuck(q).s).map((t) => ({ id: t.id, level: t.level, text: t.text, action: t.action }));
+    expect(f(40).some((t) => t.id.startsWith('unsold'))).toBe(true);
+    expect(f(80)).toEqual(f(40));
+  });
+});
+
+// ── B3 — 사람 판 세이브에서: 가려진 제품의 참 품질 · 참 향미만 흔들어도 화면 읽기가 같다 ──
+// 위 시험은 손으로 지은 판이라 할 일 몇 종류만 지난다. 사람 판 네 세이브(10차 70 · 153개월 · 11차 72 · 163개월)는 재고 적체 · 자동 납품 부족 · 통 입찰 · 핸드필이 실제로 있는 상태다(할 일 35종 가운데 17종이 뜬다 · 2026-12-07).
+// 흔드는 것: `qualityKnown`이 있는 제품(= 화면이 추정으로 보는 제품)의 `quality` ±12 · `hex` 삭제 없이 그대로. 통 · 탱크 원액은 건드리지 않는다(원액 평가액은 참 품질 합계 A — #167).
+describe('I2 — 사람 판 세이브: 가려진 제품의 참 품질을 흔들어도 「이번 달 할 일」 · 「다 팔 값」 · 안 팔리는 재고가 같다 (B3)', () => {
+  const SAVES = [
+    'docs/playtest/10/distillery-mvp-standard-y6m11-202611261003.json', 'docs/playtest/10/distillery-mvp-standard-y13m10-202611270816.json',
+    'docs/playtest/11/distillery-mvp-standard-y7m1-202612040614.json', 'docs/playtest/11/distillery-mvp-standard-y14m8-202612051456.json',
+  ];
+  const load = (f: string, shift: number): GameState => {
+    const r = parsePlayFile(readFileSync(f, 'utf8')); if ('error' in r) throw new Error(r.error);
+    for (const p of r.save.commerce.products) if (p.qualityKnown) p.quality = Math.max(1, Math.min(99, p.quality + shift));
+    return r.save;
+  };
+  const view = (s: GameState) => {
+    const ks = knownState(s); const m = calendar(s).monthOfYear;
+    return {
+      todos: monthTodos(s).map((t) => ({ id: t.id, level: t.level, text: t.text, action: t.action })),
+      unsold: unsoldStock(s).map((x) => ({ id: x.p.id, months: x.months, reasons: x.reasons })),
+      cards: s.commerce.products.map((p) => [p.id, sellThroughView(s, ks, p, m), priceOptions(s, p, m)]),
+      demand: [...domesticDemands(ks, m)],
+    };
+  };
+  for (const f of SAVES) it(f.split('/').slice(-2).join('/').replace(/distillery-mvp-standard-|-\d{12}\.json/g, ''), () => {
+    const lo = load(f, -12), hi = load(f, +12);
+    // 헛돌지 않게: 가려진 제품이 있고, 참 상태로 세면 두 판의 수요가 갈린다
+    expect(lo.commerce.products.some((p) => p.qualityKnown)).toBe(true);
+    expect([...domesticDemands(hi, calendar(hi).monthOfYear)]).not.toEqual([...domesticDemands(lo, calendar(lo).monthOfYear)]);
+    expect(view(hi)).toEqual(view(lo));
   });
 });
