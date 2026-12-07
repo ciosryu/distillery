@@ -8,6 +8,7 @@
 import { writeFileSync } from 'node:fs';
 import { advanceMonth, offersExpiringNow, OPS_STOPS, SAFETY_STOPS, stopReasonOf, type GameState, type StopReason } from '../../src/sim';
 import { autoRestockStarvedMonths } from '../../src/sim/economics';
+import { rivalBoard, rivalBoardOn } from '../../src/sim/rivalBoard';
 import { bottleableNow, monthTodos, splitTodos, stockoutGroups, stockoutSoon, TODO_ORDER, TODO_SHOWN } from '../../src/ui/alerts';
 
 interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]; /** [S3 2차] 주의(warn) 이상으로 뜬 종류 */ warnIds: string[]; /** [S3 2차] 품절 줄의 묶음 — 곧 품절 · 지금 채울 수 있다 · 손 보충만 · 맞는 원액 없음 · 직접 병입 · (옛 줄이 말하던) 병입할 통 수 */ so: [number, number, number, number, number, number]; /** [결정 #462 S3] 상한 뒤 — 보이는 줄 · 접힌 종류(주의/안내) · 보이는 줄 가운데 STALE_MONTHS달 넘게 떠 있는 줄 */ shown: number; foldedWarn: string[]; foldedInfo: string[]; staleShown: number }
@@ -97,7 +98,10 @@ export class VolumeTracker {
   /** [결정 #471] 봇 판에 온 IB 입찰 — 온 달 · 제안가(현물 견적 × 1.35) */
   bids: { month: number; price: number }[] = [];
   private seenBids = new Set<string>();
+  /** [통합 목록 S7 · PM 요청] 경쟁 자리판 — 해 첫 달(지난 12개월 매출)마다 내 순위 · 줄 수 · 바로 위와의 매출 비 */
+  ranks: { month: number; rank: number; total: number; gapUp: number | null }[] = [];
   observe(s: GameState): void {
+    if (rivalBoardOn(s) && s.month > 0 && s.month % 12 === 0) { const b = rivalBoard(s); const me = b.find((r) => r.isPlayer)!; const up = b[me.rank - 2]; this.ranks.push({ month: s.month, rank: me.rank, total: b.length, gapUp: up && up.revenue12 > 0 ? me.revenue12 / up.revenue12 : null }); }
     for (const b of s.b2b.caskBids) if (!this.seenBids.has(b.id)) { this.seenBids.add(b.id); this.bids.push({ month: s.month, price: b.price }); }
     const todos = monthTodos(s);
     const r = s.history.reports.at(-1);
@@ -235,6 +239,20 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
     const first = new Map<string, number>(); let cut = 0;
     for (const t of runs) for (const p of t.presses.filter((x) => x.span === 3)) { const k = p.steps.findIndex((x) => x.now); if (k >= 0 && k < 2) { cut++; first.set(p.steps[k]!.now!, (first.get(p.steps[k]!.now!) ?? 0) + 1); } }
     console.log(`- 운영 모드 분기 진행을 끊은 사유(S4 · 먼저 걸린 것 · 끊긴 ${cut}번 가운데): ${[...first].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${Math.round((n / Math.max(1, cut)) * 100)}%`).join(' · ') || '없음'}`);
+  }
+
+  // [통합 목록 S7 · PM 요청] 경쟁 자리판 순위 — 연차 끝(지난 12개월 매출)
+  if (runs.some((t) => t.ranks.length)) {
+    console.log('\n**경쟁 자리판 — 연차 끝 내 순위(지난 12개월 매출 · S7 `rivalBoard`)**\n');
+    console.log('| 연차 끝 | 줄 수 | 순위 중앙값(25 ~ 75%) | 1위 | 3위 안 | 꼴찌 | 바로 위 증류소 매출 대비(중앙값) |');
+    console.log('|---|---|---|---|---|---|---|');
+    const ys = [...new Set(runs.flatMap((t) => t.ranks.map((r) => r.month)))].sort((a, b) => a - b);
+    for (const m of ys) {
+      const rs = runs.flatMap((t) => t.ranks.filter((r) => r.month === m));
+      const gaps = rs.map((r) => r.gapUp).filter((g): g is number => g != null);
+      const tot = [...new Set(rs.map((r) => r.total))].join(' · ');
+      console.log(`| ${m / 12}년 차 | ${tot} | ${q(rs.map((r) => r.rank), 0.5)}(${q(rs.map((r) => r.rank), 0.25)} ~ ${q(rs.map((r) => r.rank), 0.75)}) | ${pct(rs.map((r) => r.rank === 1))} | ${pct(rs.map((r) => r.rank <= 3))} | ${pct(rs.map((r) => r.rank === r.total))} | ${gaps.length ? `${Math.round(q(gaps, 0.5) * 100)}%` : '—'} |`);
+    }
   }
 
   const table = (title: string, per: Map<string, { first: number; months: number; streak: number }>[], keys: string[], lens: number[]) => {
