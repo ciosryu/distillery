@@ -70,12 +70,13 @@ describe('#416 newChoices', () => {
   });
 });
 
-// [제안 midgame.md M1] 중반 소식 G · I · D — 화면만. 10차 판 세이브(70개월)와 새 판으로 본다
-describe('midgame M1 — 중반 소식', () => {
+// [결정 #462 S1 · midgame.md M1] 중반 띠 G · D — 화면만. 10차 판 세이브(70개월)와 새 판으로 본다(시험 틀은 검토 세션 초안 #1342 `62374b7`에서 옮김 · I는 넣지 않는다)
+describe('S1 — 중반 띠 G(리필 통) · D(대형 유통 제안)', () => {
   const s70 = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/10/distillery-mvp-standard-y6m11-202611261003.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
   const v16 = (seed = 5) => newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed, rules: 'v16' });
+  const mid = (s: GameState) => newChoices(s, false).map((c) => c.key).filter((k) => k.startsWith('mid:'));
 
-  it('G 72개월: 첫 채움 vs 리필 12년 어림 — 10차 판 값(#1211 줄: 약 75 · 나무 맛 −15 · 리필 약 89)', () => {
+  it('G 72개월: 첫 채움 vs 리필 12년 어림 — 10차 판 값(#1211 통 줄과 같은 식: 약 75 · 나무 맛 −15 · 리필 약 89)', () => {
     const g = refill12Outlook(s70())!;
     expect(Math.round(g.first.q)).toBe(75);
     expect(Math.round(g.first.woodLoss)).toBe(15);
@@ -85,21 +86,19 @@ describe('midgame M1 — 중반 소식', () => {
     expect(c.go?.target).toEqual({ anchor: 'mvp-space' });
   });
 
-  it('G는 비교만 — 권고(「리필 통에」 · 「~하라」)도, 기다리면 n개월 뒤 S(#439)도 말하지 않는다', () => {
+  it('G는 비교만 — 권고(「리필 통에」 · 「~하라」)도, 기다리면 n개월 뒤 S([결정 #439])도 말하지 않는다', () => {
     const c = newChoices({ ...s70(), month: MID_NEWS.refill12 }, false).find((x) => x.key === 'mid:refill12')!;
     expect(c.text).not.toMatch(/리필 통에|하라|권장|추천|S 등급|개월 뒤/);
   });
 
-  it('G · I는 그 달부터 12개월만 · 옛 판(legacy)에는 없다 · 단식 증류기가 공사 중이면 I는 없다', () => {
+  it('G는 72개월부터 12개월만 · 옛 판(legacy)에는 없다 · 증류기 개조 소식(I)은 없다([결정 #462])', () => {
     const s = s70();
-    expect(keys({ ...s, month: MID_NEWS.refill12 - 1 })).not.toContain('mid:refill12');
-    expect(keys({ ...s, month: MID_NEWS.refill12 + NEW_CHOICE_MONTHS + 1 })).not.toContain('mid:refill12');
-    expect(keys({ ...s, month: MID_NEWS.stillRefit })).toContain('mid:still-refit');
-    expect(keys({ ...s, month: MID_NEWS.stillRefit - 1 })).not.toContain('mid:still-refit');
-    const busy = { ...s, month: MID_NEWS.stillRefit, production: { ...s.production, equipment: s.production.equipment.map((e) => ({ ...e, refitUntil: 70 })) } };
-    expect(keys(busy)).not.toContain('mid:still-refit');
+    expect(mid({ ...s, month: MID_NEWS.refill12 - 1 })).not.toContain('mid:refill12');
+    expect(mid({ ...s, month: MID_NEWS.refill12 })).toContain('mid:refill12');
+    expect(mid({ ...s, month: MID_NEWS.refill12 + NEW_CHOICE_MONTHS + 1 })).not.toContain('mid:refill12');
+    for (let m = 60; m <= 84; m++) expect(mid({ ...s, month: m })).not.toContain('mid:still-refit');
     const legacy = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed: 5, rules: 'legacy-v15' });
-    expect(keys({ ...legacy, month: MID_NEWS.refill12 }).filter((k) => k.startsWith('mid:'))).toEqual([]);
+    expect(mid({ ...legacy, month: MID_NEWS.refill12 })).toEqual([]);
   });
 
   it('G 새 판에도 몰트 레시피로 어림이 선다(통을 채운 적 없어도)', () => {
@@ -117,10 +116,11 @@ describe('midgame M1 — 중반 소식', () => {
     expect(c.text).toContain('월 300병');
     expect(c.text).toContain('2개월 후 만료');
     expect(c.text).toContain('(외 1건)');
+    expect(newChoices({ ...open, month: 88 }, false).find((x) => x.key === 'mid:retail:U-1')!.text).toContain('이번 달 만료'); // 「0개월 후」라고 쓰지 않는다
     expect(c.go?.target).toEqual({ tab: 'b2b' });
-    expect(keys({ ...open, scenario: base.scenario })).not.toContain('mid:retail:U-1'); // 아직 잠김(84개월 전)
-    expect(keys({ ...open, commerce: { ...open.commerce, retailOffers: [] } }).some((k) => k.startsWith('mid:retail'))).toBe(false);
-    expect(keys({ ...open, commerce: { ...open.commerce, retailContracts: [{ ...offer, startMonth: 80, monthsDone: 6, delivered: 0, shortfall: 0 }] } }).some((k) => k.startsWith('mid:retail'))).toBe(false);
+    expect(mid({ ...open, scenario: base.scenario })).toEqual([]); // 아직 잠김(84개월 전)
+    expect(mid({ ...open, commerce: { ...open.commerce, retailOffers: [] } })).toEqual([]);
+    expect(mid({ ...open, commerce: { ...open.commerce, retailContracts: [{ ...offer, startMonth: 80, monthsDone: 6, delivered: 0, shortfall: 0 }] } } as never)).toEqual([]);
   });
 
   it('D의 열린 달 = 만료 − RETAIL_OFFER_MONTHS — deals.ts 제안 기간과 같다', () => {

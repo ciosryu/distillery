@@ -7,10 +7,9 @@ import { refillBlocker } from '../sim/actions.prod';
 import { onggiAutoFillOn } from '../sim/autoFill';
 import { ibAgedCaskCount } from '../sim/bulk';
 import { fillOutlookQuality } from '../sim/agedOutlook';
-import { CASK_MARKET, CASKS, EQUIPMENT } from '../sim/content/catalog';
+import { CASK_MARKET, CASKS } from '../sim/content/catalog';
 import { CATEGORY } from '../sim/content/categories';
 import { isLocked } from '../sim/scenario';
-import { shapeable } from '../sim/stillShape';
 import type { Cask, SpiritLot } from '../sim/types';
 import { newFacilities, stageTarget, type TodoTarget } from './alerts';
 
@@ -20,8 +19,8 @@ export const OPS_MODE_FROM = 120;
 export const NEW_CHOICE_MONTHS = 12;
 /** 맨 위에 한 번에 펼쳐 보이는 수 — 나머지는 「외 n개」로 접는다 */
 export const NEW_CHOICE_SHOWN = 3;
-/** [제안 midgame.md M1] 중반 소식의 달 `[튜닝]` — G(12년 후보 통을 무엇으로 채울까) 72 · I(증류기 개조) 66. D(대형 유통 받을 제안)는 단계 y7_retail(84)이 연 뒤 제안이 올 때마다 */
-export const MID_NEWS = { refill12: 72, stillRefit: 66 } as const;
+/** [결정 #462 S1 · midgame.md M1] 중반 띠의 달 `[튜닝]` — G(12년 후보 통을 무엇으로 채울까) 72. D(대형 유통 받을 제안)는 단계 y7_retail(84)이 연 뒤 제안이 올 때마다. I(증류기 개조 소식)는 넣지 않는다([결정 #462]) */
+export const MID_NEWS = { refill12: 72 } as const;
 /** 대형 유통 제안이 오고 만료되기까지 개월 — deals.ts `expiresMonth: s.month + 3`과 같은 값(newChoices.test가 맞춰 본다) */
 export const RETAIL_OFFER_MONTHS = 3;
 
@@ -66,7 +65,7 @@ function midMaltLot(s: GameState): { recipeId: string; name: string; stillShape?
 }
 
 /**
- * [제안 midgame.md M1 G] 72개월 — 12년 후보 통을 무엇으로 채울까. 같은 몰트 원액을 **새 ex-버번 배럴(첫 채움)**과 **리필(한 번 쓴) 통**에 지금 채웠을 때의 12년 품질 어림만 견준다.
+ * [결정 #462 S1 · midgame.md M1 G] 72개월 — 12년 후보 통을 무엇으로 채울까. 같은 몰트 원액을 **새 ex-버번 배럴(첫 채움)**과 **리필(한 번 쓴) 통**에 지금 채웠을 때의 12년 품질 어림만 견준다.
  * 숫자는 통입 칸 · 빈 통 사기와 같은 식(PROD fillOutlookQuality — 평년 기후 · 첫 숙성고 칸). 권고 문구는 넣지 않는다(#367 · #411 · 오너 2026-11-26) ·
  * 「기다리면 n개월 뒤 S」 꼴도 아니다(#439 — 오너 2026-12-02: 채울 때의 비교만이면 괜찮다)
  */
@@ -126,7 +125,7 @@ export function newChoices(s: GameState, opsOn: boolean): NewChoice[] {
   if (rulesVersionOf(s) !== 'legacy-v15' && !refillBlocker(s) && recent(CASK_MARKET.refill.fromMonth)) {
     out.push({ key: 'refill', openedMonth: CASK_MARKET.refill.fromMonth, title: '리필(한 번 쓴 통) 주문', text: '빈 통을 살 때 새 통 대신 한 번 쓴 ex-버번 배럴을 새 통 값의 65%에 주문할 수 있다 — 통 줄의 활성도 · 「12년 감점」 숫자로 새 통과 견준다', go: { target: { anchor: 'mvp-space' }, label: '빈 통 사기' } });
   }
-  // ⑥ [제안 midgame.md M1] 중반 소식 — 이미 있는 기능을 그 시기에 한 번 보인다(화면만 · 규칙 · 봇 · 세이브 그대로). 새 판(v16)만
+  // ⑥ [결정 #462 S1 · midgame.md M1] 중반 띠 — 이미 있는 기능을 그 시기에 한 번 보인다(화면만 · 규칙 · 봇 · 세이브 그대로). 새 판(v16)만. 틀은 검토 세션 초안 #1342(`62374b7`)에서 옮겼다
   if (rulesVersionOf(s) !== 'legacy-v15') {
     // G 72개월 — 12년 후보 통을 무엇으로 채울까(첫 채움 vs 리필 12년 어림 비교만)
     const g = !refillBlocker(s) && recent(MID_NEWS.refill12) ? refill12Outlook(s) : null;
@@ -135,20 +134,13 @@ export function newChoices(s: GameState, opsOn: boolean): NewChoice[] {
         text: `지금 채우는 통이 12년 뒤 후보다. 「${g.name}」 원액을 새 ex-버번 배럴에 채우면 12년에 ${outlookText(g.first)} · 리필(한 번 쓴) 통이면 약 ${Math.round(g.refill.q)}점(평년 기후 어림). 빈 통 사기 · 통입 칸에서 통마다 같은 어림을 본다`,
         go: { target: { anchor: 'mvp-space' }, label: '빈 통 사기' } });
     }
-    // I 66개월 — 증류기 개조(#418 · #421: 처음부터 열려 있었지만 10차 판에서 0번 썼다 — prod-midgame.md). 단식 증류기가 있고 공사 중이 아니면
-    const pots = s.production.equipment.filter((e) => { const d = EQUIPMENT[e.catalogId]; return d?.kind === 'still' && shapeable(d); });
-    if (recent(MID_NEWS.stillRefit) && pots.length && !pots.some((e) => e.refitUntil != null)) {
-      out.push({ key: 'mid:still-refit', openedMonth: MID_NEWS.stillRefit, title: '증류기를 개조할 수 있다',
-        text: '설비 칸 증류기 아래 「개조」에서 본체 · 라인 암 · 옵션 · 응축기를 바꾸면 원액 성격(환류 · 구리 접촉)이 바뀐다. 견적(값 · 공사 개월)을 먼저 보이고, 공사 동안(1 ~ 3개월) 그 증류기는 멈춘다. 개조 뒤 원액은 새 레시피 기록으로 잡힌다',
-        go: { target: { anchor: 'mvp-equipment' }, label: '설비 칸' } });
-    }
   }
-  // D [제안 midgame.md M1] 대형 유통 — 받을 제안이 와 있으면 한 줄(제안마다 키 · 받거나 만료되면 빠진다). 계약이 이미 돌고 있으면 띄우지 않는다(원액 B2B 탭에 있다)
+  // D [결정 #462 S1 · midgame.md M1] 대형 유통 — 받을 제안이 와 있으면 한 줄(제안마다 키 · 받거나 만료되면 빠진다). 계약이 이미 돌고 있으면 띄우지 않는다(원액 B2B 탭에 있다)
   if (!isLocked(s, 'action:acceptRetail') && !s.commerce.retailContracts.length && s.commerce.retailOffers.length) {
     const o = s.commerce.retailOffers[0]!;
     const more = s.commerce.retailOffers.length - 1;
     out.push({ key: `mid:retail:${o.id}`, openedMonth: o.expiresMonth - RETAIL_OFFER_MONTHS, title: '받을 제안 — 대형 유통 납품',
-      text: `${o.partner} · ${CATEGORY[o.category].nameKo} 월 ${o.bottlesPerMonth.toLocaleString()}병 · 출고가 × ${Math.round(o.priceFactor * 100)}% · ${o.termMonths}개월 · 못 채우면 병당 ${o.penaltyPerBottle.toLocaleString()}원 위약금 — ${Math.max(0, o.expiresMonth - s.month)}개월 후 만료${more ? ` (외 ${more}건)` : ''}. 받기 전에 원액 B2B 탭에서 지금 재고로 몇 개월 채우는지 본다`,
+      text: `${o.partner} · ${CATEGORY[o.category].nameKo} 월 ${o.bottlesPerMonth.toLocaleString()}병 · 출고가 × ${Math.round(o.priceFactor * 100)}% · ${o.termMonths}개월 · 못 채우면 병당 ${o.penaltyPerBottle.toLocaleString()}원 위약금 — ${o.expiresMonth - s.month <= 0 ? '이번 달 만료' : `${o.expiresMonth - s.month}개월 후 만료`}${more ? ` (외 ${more}건)` : ''}. 받기 전에 원액 B2B 탭에서 지금 재고로 몇 개월 채우는지 본다`,
       go: { target: { tab: 'b2b' }, label: '원액 B2B 탭' } });
   }
   // 지을 수 있는 시설이 붙은 줄을 맨 앞에(오너: "VIP라운지나 어떤 시설을 지을수있게 되거나") → 운영 모드 → 단계 · 중반 소식 → 후반 목표 → 옹기 · 리필. 같은 무리는 최근 것 먼저

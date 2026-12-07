@@ -5,7 +5,7 @@ import { bottleWithHeritage, HeritageReveal, type HeritageRevealData } from './H
 import { BOTTLE_SIZES, CASKS, PACKAGING } from '../../sim/content/catalog';
 import { CATEGORY } from '../../sim/content/categories';
 import { AXIS } from '../../sim/content/axes';
-import { agePerception, calendar, estimateBlend, finishOf, type Cask, type CaskTypeId, hexOf, whiskyMinMonths, type ProfileAxis, type SpiritLot, priceAtQuality, weightedAverage, finishLabel, HEX_AXES, HEX_LABEL, knownReads, type Hex, DUTY_FREE, isWhiskyCategory, dutyFreeAgedAppeal, dutyFreeSlotBlocker, hasDutyFree, nextDutyFreeEdition, previewBlend, productDutyFreeDemand, demandFor, topNotes, type BlendComponent, type BottleOptions, type Product, type SpiritKind, type AxisId, type KnownRead, vesselMaterial, sampleAxesOf, restockable, monthLabel, skuSplitEqual, isCaskStrength, knownProductQuality, restockMix, restockPrior, recipeSharesOf, RESTOCK_PRIOR_SIGMA_FLOOR, batchQualityKnown, hidesProductQuality, newFinishShort, restockFinishOff, restockLabelChange, caskStrengthCompare, CS_COMPARE_ABV, knownState } from '../../sim';
+import { agePerception, calendar, estimateBlend, finishOf, type Cask, type CaskTypeId, hexOf, whiskyMinMonths, type ProfileAxis, type SpiritLot, priceAtQuality, weightedAverage, finishLabel, HEX_AXES, HEX_LABEL, knownReads, type Hex, DUTY_FREE, isWhiskyCategory, dutyFreeAgedAppeal, dutyFreeSlotBlocker, hasDutyFree, nextDutyFreeEdition, previewBlend, productDutyFreeDemand, demandFor, topNotes, type BlendComponent, type BottleOptions, type Product, type SpiritKind, type AxisId, type KnownRead, vesselMaterial, sampleAxesOf, restockable, monthLabel, skuSplitEqual, isCaskStrength, knownProductQuality, restockMix, restockPrior, recipeSharesOf, RESTOCK_PRIOR_SIGMA_FLOOR, batchQualityKnown, hidesProductQuality, newFinishShort, restockFinishOff, restockLabelChange, restockYounger, caskStrengthCompare, CS_COMPARE_ABV, knownState } from '../../sim';
 import { agedWhitePerception } from '../../sim/content/market';
 import { labelShift, labelShiftText } from '../../sim/labelShift'; // [결정 #451] 보충 뒤 숙성 표기 → 수요 · 값 배수 (MKT 셈 한 곳)
 import { regionOf } from '../../sim/content/regions';
@@ -530,6 +530,11 @@ export function Bottling() {
                     if (!carried) return <span className="block text-amber-800 dark:text-amber-300">이 제품과 겹치는 원액 레시피가 없어 리뷰 {k.reviews}건으로 좁힌 추정을 잇지 않는다 — 보충 뒤 새 병 몫은 「병입 때」 추정{knownBatch ? `(±${num(knownBatch.sigma, 1)})` : ''}으로 다시 시작</span>;
                     if (carried.newShare <= 0) return null;
                     return <span className="block text-stone-600 dark:text-stone-400" title="새 몫은 샘플 없는 원액과 같은 오차로 본다 — 추정값은 그대로, 리뷰 수도 잇는다. 리뷰가 쌓이면 다시 좁혀진다">이 제품 목록에 없던 원액 레시피가 {num(carried.newShare * 100, 0)}% 섞인다 — 리뷰 {k.reviews}건 추정을 잇되 오차를 넓힌다(±{num(Math.max(k.sigma, RESTOCK_PRIOR_SIGMA_FLOOR), 1)} → ±{num(carried.sigma, 1)})</span>;
+                  })()}
+                  {/* [결정 #453 → #462 S2] 어린 원액 보충 — 아는 품질은 이전 병의 추정을 잇는다(#346). 규칙은 그대로 두고 그 사실만 말한다(11차: 20개월 원액 보충 뒤 화면 83 · 참 62) */}
+                  {hideBottled && masked && carried && (() => {
+                    const y = restockYounger(restockTarget, preview.minOakMonths);
+                    return y ? <span className="block font-medium text-amber-800 dark:text-amber-300" title="같은 레시피 보충은 이 제품의 리뷰 · 추정을 잇는다 — 숙성이 훨씬 짧은 원액이면 실제 품질은 화면 숫자보다 낮을 수 있다. 보충 뒤 리뷰가 쌓이면 맞춰진다. 새 제품으로 내면 이 원액의 추정으로 따로 시작한다">⚠ 이 원액은 지금 병보다 <b>{y.years}년</b> 어리다(목재 {y.from}개월 → {y.to}개월) · 보충 뒤 품질 숫자는 이전 병 기준이다 — 실제는 이보다 낮을 수 있다(리뷰가 쌓이면 맞춰진다)</span> : null;
                   })()}
                   {/* [결정 #362] 보충하면 피니시 표기 효과(매력도 · 기대 가격 ×1.08 · 럭셔리)가 꺼지는가 — 보충 뒤 피니시 개월은 매대에 섞이는 병 중 짧은 쪽(MKT 문턱 FINISH_EFFECT_MIN_MONTHS) */}
                   {(() => {
