@@ -3,13 +3,14 @@ import { advanceMonth } from './step';
 import type { GameState, MonthReport } from './types';
 import { campaignWon, caskEligibility } from './ledger';
 import { rulesVersionOf } from './rules';
+import { autoRestockStarvedMonths } from './economics';
 
 // 엔진 계약 (docs/design/architecture.md §3.2) — 명령이 들어가고 스냅샷이 나온다.
 // 지금은 같은 스레드 구현(createLocalEngine). 월 처리가 무거워지면 Web Worker 구현(단계 E),
 // Godot 이식(Phase G)에서는 C# 라이브러리가 같은 모양을 구현한다. 화면·store는 이 계약만 안다.
 
 /** 자동 진행이 멈추는 이유 (PRD §2.1 "다음 이벤트·알림까지 진행") */
-export type StopReason = 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'gameOver' | 'verdict' | 'equipmentReady' | 'forecast' | 'commission' | 'flagshipReady' | 'caskBid' | 'goalDone' | 'maxMonths';
+export type StopReason = 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'gameOver' | 'verdict' | 'equipmentReady' | 'forecast' | 'commission' | 'flagshipReady' | 'caskBid' | 'goalDone' | 'stockout' | 'restockStarved' | 'retailOffer' | 'offerExpiring' | 'maxMonths';
 
 export const DEFAULT_STOPS: StopReason[] = ['pendingEvent', 'cashWarning', 'bankrupt', 'gameOver', 'verdict', 'equipmentReady', 'forecast', 'commission', 'flagshipReady'];
 
@@ -17,9 +18,41 @@ export const DEFAULT_STOPS: StopReason[] = ['pendingEvent', 'cashWarning', 'bank
  * [#388 ① A1] 종반 운영 모드의 여러 달 진행 — 안전 정지(현금 · 파산 · 끝 · 판정 · 12년 적격)에 더해 **결정이 필요한 것**에서 멈춘다:
  * 선택 이벤트 · 블렌딩 의뢰(6개월 마감) · IB 입찰 제안(2개월 안에 답) · 중반 · 후반 목표 달성. 9차 판: 133번 모두 1개월 진행 — 분기 진행은 이것들을 지나쳤다(endgame.md §7.4)
  */
-export const OPS_STOPS: StopReason[] = ['cashWarning', 'bankrupt', 'gameOver', 'verdict', 'flagshipReady', 'pendingEvent', 'commission', 'caskBid', 'goalDone'];
+// [결정 #462 S4] 운영 모드 멈춤에 셋을 더한다 — 새 대형 유통 제안 · 팔 제품이 하나도 안 남음(진열이 통째로 빔) · 자동 납품이 (6달 만에) 처음 못 채움. 모두 「새로 생긴 달」에만 멈춘다.
+// 「제품 하나가 0병이 될 때마다」는 넣지 않았다 — 40시드 측정에서 그런 달이 53%라 분기 진행이 0 ~ 2%만 끝까지 갔다(`ui-volume.md` 8절)
+export const OPS_STOPS: StopReason[] = ['cashWarning', 'bankrupt', 'gameOver', 'verdict', 'flagshipReady', 'pendingEvent', 'commission', 'caskBid', 'goalDone', 'retailOffer', 'stockout', 'restockStarved'];
+/** [결정 #462 S4] 운영 모드가 아닌 여러 달 진행의 멈춤 — 안전 멈춤 + 「받을 제안이 이번 달까지」(운영 모드는 제안이 도착한 달에 이미 멈춘다 — 두 번 멈추지 않게 여기에만 둔다) */
+export const SAFETY_STOPS: StopReason[] = ['cashWarning', 'bankrupt', 'gameOver', 'verdict', 'flagshipReady', 'offerExpiring'];
 
 const doneGoals = (s: GameState) => (s.progress.midGoals ?? []).filter((g) => g.result === 'done').length + (s.progress.lateGoals ?? []).filter((g) => g.result === 'done').length;
+
+/** 이번 달이 답할 마지막 달인 제안 — 대형 유통 납품 제안 · IB 입찰(결산이 `expiresMonth <= month`인 것을 지운다 → 그 달 화면까지는 받을 수 있다) */
+export function offersExpiringNow(s: GameState): { kind: 'retail' | 'caskBid'; id: string }[] {
+  return [
+    ...s.commerce.retailOffers.filter((o) => o.expiresMonth === s.month).map((o) => ({ kind: 'retail' as const, id: o.id })),
+    ...s.b2b.caskBids.filter((b) => b.expiresMonth === s.month).map((b) => ({ kind: 'caskBid' as const, id: b.id })),
+  ];
+}
+
+/** 지난달에는 팔 제품이 있었는데 이번 달 **진열이 통째로 비었다**(재고 있는 제품 0개) — 면세 한정판은 국내 진열이 아니라 뺀다 */
+export function shelfEmptied(prev: GameState, next: GameState): boolean {
+  const any = (s: GameState) => s.commerce.products.some((p) => !p.dutyFreeOnly && p.stockBottles > 0);
+  return any(prev) && !any(next);
+}
+
+/** 자동 납품 「못 채웠다」 멈춤이 다시 걸리기까지의 달 수 `[잠정 · 튜닝]` — 채웠다 못 채웠다를 오가는 제품으로 달마다 멈추지 않게 */
+export const STARVED_QUIET_MONTHS = 6;
+
+/** 자동 납품이 이번 달 처음 「쓸 원액이 없어 못 채웠다」인 제품 — 앞선 `STARVED_QUIET_MONTHS`달에 같은 일이 없던 제품만. 둘째 달부터는 할 일 `restock-starved`가 맡는다 */
+export function newlyStarved(s: GameState): string[] {
+  const reps = s.history.reports;
+  const at = (n: number): GameState => ({ ...s, history: { ...s.history, reports: reps.slice(0, n) } });
+  return s.commerce.products.filter((p) => {
+    if (autoRestockStarvedMonths(s, p) !== 1) return false;
+    for (let back = 2; back <= STARVED_QUIET_MONTHS + 1 && back <= reps.length; back++) if (autoRestockStarvedMonths(at(reps.length - back + 1), p) > 0) return false;
+    return true;
+  }).map((p) => p.id);
+}
 
 /**
  * 새 캠페인(v16) 승리 전 — 승리 적격 통(승리 판정과 같은 `caskEligibility`)이 하나라도 있는가.
@@ -64,6 +97,12 @@ export function stopReasonOf(prev: GameState, next: GameState, stopOn: StopReaso
   // [#388 ① A1] IB 입찰 제안(2개월 안에 답) · 목표 달성 — 읽기만 한다(출력 불변)
   if (on.has('caskBid') && next.b2b.caskBids.some((b) => !prev.b2b.caskBids.some((c) => c.id === b.id))) return 'caskBid';
   if (on.has('goalDone') && doneGoals(next) > doneGoals(prev)) return 'goalDone';
+  // [결정 #462 S4] 받을 제안 — 새 대형 유통 제안(3개월 안에 답) / 답하지 않은 제안 · 입찰이 「이번 달까지」가 된 달(11차 판: 답 없이 지나간 제안)
+  if (on.has('retailOffer') && next.commerce.retailOffers.some((o) => !prev.commerce.retailOffers.some((p) => p.id === o.id))) return 'retailOffer';
+  if (on.has('offerExpiring') && offersExpiringNow(next).length > 0) return 'offerExpiring';
+  // [결정 #462 S4] 팔 제품이 하나도 안 남았다 · 자동 납품이 (6달 만에) 처음 못 채웠다 — 이어지는 달에는 멈추지 않는다
+  if (on.has('stockout') && shelfEmptied(prev, next)) return 'stockout';
+  if (on.has('restockStarved') && newlyStarved(next).length > 0) return 'restockStarved';
   return null;
 }
 

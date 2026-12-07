@@ -687,6 +687,7 @@ function play(p: Policy, seed: number): Row {
     // GAME_BANKRUPT=1 이면 게임 파산 규칙을 그대로 쓴다(TECH-02 — 막지 않는다. 6개월 규칙 열은 3개월과 같아진다)
     if (!GAME_BANKRUPT) s.finance.negativeCashMonths = Math.min(s.finance.negativeCashMonths, 1);
     H.beforeAdvance?.(s, p, m, seed); // @hook:before-advance
+    vol?.observeRollout(s); // [결정 #462 S4] 여러 달 진행 멈춤 — 손대지 않고 굴려 본다(결과는 버림 · 읽기만)
     s = advanceMonth(s);
     H.afterMonth?.(s, p, m, seed); // @hook:after-month
     retailRev += s.history.reports.at(-1)?.retailDealRevenue ?? 0;
