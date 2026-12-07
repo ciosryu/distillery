@@ -297,6 +297,11 @@ export interface CaskRunway {
   months: number;
   /** 쿠퍼리지 주문이 도착하기까지(개월) */
   leadMonths: number;
+  /**
+   * [결정 #470 R8] 「소주 → 나무 통」이 켜져 있을 때 그 몫이 달마다 쓰는 빈 나무 통 수(어림) — `months`에는 들어 있고 `casksPerMonth`(몰트 · 그레인)에는 없다.
+   * 꺼져 있으면 필드가 없다
+   */
+  sojuWoodPerMonth?: number;
 }
 
 /** 몰트·그레인을 만들고 있지 않으면 null */
@@ -321,8 +326,32 @@ export function caskRunway(s: GameState): CaskRunway | null {
   const casksPerMonth = litersPerMonth / avg;
   const tankCasks = tankL / avg;
   const have = empties.length + onOrder;
-  const months = have < tankCasks ? 0 : casksPerMonth > 0 ? Math.floor((have - tankCasks) / casksPerMonth) : Infinity;
-  return { empty: empties.length, onOrder, casksPerMonth, tankCasks, months, leadMonths: cooperageLeadMonths(s) };
+  // [결정 #470 R8] 「소주 → 나무 통」을 켰으면 소주도 빈 나무 통을 쓴다 — 같은 달에는 몰트 · 그레인이 먼저 잡지만, 소주가 쓴 통은 다음 달 몰트 · 그레인 몫에서 빠진다
+  // (12차 27개월 판 무개입 12달: 끔 = 몰트 · 그레인 통 +4 · 한 번에 1통 = +1 · 2통 이상 = 0 이하). 어림: (제품 몫을 뺀 탱크 소주 + 달 순증) ÷ 통 크기, 한 번에 n통 ÷ 간격이 상한
+  const sw = rulesVersionOf(s) !== 'legacy-v15' ? s.inventory.autoFill?.casksFor?.soju : undefined;
+  let sojuWoodPerMonth: number | undefined;
+  if (sw) {
+    const every = Math.max(1, s.inventory.autoFill?.everyMonths ?? 1);
+    const tankSoju = s.inventory.lots.filter((l) => l.kind === 'soju' && !l.sourced);
+    const tankSojuL = tankSoju.reduce((a, l) => a + l.volumeL, 0);
+    const tankSojuLPA = tankSoju.reduce((a, l) => a + l.volumeL * l.abv, 0);
+    const fromTank = s.commerce.products.filter((p) => p.category === 'soju_distilled' && !p.dutyFreeOnly && autoRestockVesselNeed(s, p) === null);
+    const paceLPA = fromTank.reduce((a, p) => a + productMonthlyPace(s, p) * (p.bottleMl / 1000) * p.abv, 0);
+    const keepLPA = fromTank.reduce((a, p) => a + productMonthlyPace(s, p) * (p.autoRestock ?? 2) * (p.bottleMl / 1000) * p.abv, 0);
+    let madeLPA = 0;
+    for (const x of orderPlan(s, { steady: true })) {
+      if (x.kind !== 'soju') continue;
+      const r = s.production.recipes.find((y) => y.id === x.recipeId);
+      const b = r ? steadyBatch(s, r) : null;
+      if (b) madeLPA += b.lpa * x.feasible;
+    }
+    const abv = tankSojuL > 0 ? tankSojuLPA / tankSojuL : 0.45;
+    const freeL = Math.max(0, tankSojuLPA - keepLPA + Math.max(0, madeLPA - paceLPA)) / abv;
+    sojuWoodPerMonth = Math.min(Math.max(1, Math.floor(sw.maxCasks ?? 1)) / every, freeL / avg);
+  }
+  const perMonth = casksPerMonth + (sojuWoodPerMonth ?? 0);
+  const months = have < tankCasks ? 0 : perMonth > 0 ? Math.floor((have - tankCasks) / perMonth) : Infinity;
+  return { empty: empties.length, onOrder, casksPerMonth, tankCasks, months, leadMonths: cooperageLeadMonths(s), ...(sojuWoodPerMonth != null ? { sojuWoodPerMonth } : {}) };
 }
 
 /**

@@ -210,6 +210,12 @@ function bottleMessage(p: Product, r?: BlendReveal): string {
   return parts.join(' · ');
 }
 
+/**
+ * [결정 #470 R8] 「소주 → 나무 통」 한 번 통입에 채울 통 수 — 기본 · 화면에서 고르는 값 · 상한 `[튜닝 · 잠정]`
+ * (12차 판: 27개월 동안 소주를 넣은 나무 통 10개 — 달 한 통이 안 된다. 읽는 곳은 `autoFill.ts sojuWoodPick`)
+ */
+export const SOJU_WOOD = { defaultMaxCasks: 1, maxCasksChoices: [1, 2, 3, 5] as const, maxCasksLimit: 10 } as const;
+
 export const PROD_HANDLERS: Handlers<ProdAction> = {
   skipSojuThisMonth: (s, _prev, a) => {
     if (a.on) { s.production.skipSojuMonth = s.month; return { state: s, message: '이번 달 소주 생산을 건너뛴다 — 다음 달부터 다시 만든다' }; }
@@ -316,6 +322,13 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
         const types = [...new Set(p.types ?? [])].filter((t) => CASKS[t] && (CASKS[t].material ?? 'wood') === 'wood');
         const pick = { ...(types.length ? { types } : {}), ...(p.prefer === 'new' || p.prefer === 'used' ? { prefer: p.prefer } : {}) };
         if (Object.keys(pick).length) out[kind] = pick;
+      }
+      // [결정 #470 R8] 「소주 → 나무 통」 — 키가 있으면 켬(기본 끔). 한 번에 채울 통 수는 늘 적는다(1 ~ 10 · 기본 1)
+      const sj = x.casksFor.soju;
+      if (sj) {
+        const types = [...new Set(sj.types ?? [])].filter((t) => CASKS[t] && (CASKS[t].material ?? 'wood') === 'wood');
+        const max = Math.floor(sj.maxCasks ?? SOJU_WOOD.defaultMaxCasks);
+        out.soju = { ...(types.length ? { types } : {}), ...(sj.prefer === 'new' || sj.prefer === 'used' ? { prefer: sj.prefer } : {}), maxCasks: Number.isFinite(max) ? Math.max(1, Math.min(SOJU_WOOD.maxCasksLimit, max)) : SOJU_WOOD.defaultMaxCasks };
       }
       if (Object.keys(out).length) clean.casksFor = out;
     }
