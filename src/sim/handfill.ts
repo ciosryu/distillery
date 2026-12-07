@@ -5,7 +5,14 @@ import { regionOf } from './content/regions';
 import { emptyCask, vesselMaterial } from './maturation';
 import { ledgerOf, scaleLedger, splitLedger } from './ledger';
 import { addLot, sellFromLots } from './lots';
-import type { Cask, GameState, MonthReport, SpiritLot } from './types';
+import { ageBand, AGE_BANDS } from './ageBand';
+import { knownReads } from './blendTable';
+import { CASKS } from './content/production';
+import { rankHandfill } from './handfillPick';
+import { campaignWon, isFlagshipCandidate } from './ledger';
+import { rulesVersionOf } from './rules';
+import { protectedCaskIds } from './tags';
+import type { Cask, GameState, InventorySlice, MonthReport, SpiritLot } from './types';
 
 // ───────────── 핸드필 존 (#233, 2026-11-10 오너 요청 — 비지터 센터 확장 중 PROD 몫) ─────────────
 // 숙성고 한쪽에 통 하나를 내놓고, 비지터 센터 방문객이 직접 병에 담아 이름·날짜를 적어 가는 한정판.
@@ -74,6 +81,11 @@ export function recordHandfillSale(s: GameState, report: MonthReport, cask: Cask
 /** 틱 6단계(운영) — 관광(runTourism) 바로 뒤: 이번 달 방문객이 지정 통에서 담아 간다. 통이 비면 지정이 풀린다 */
 export function runHandfill(s: GameState, report: MonthReport): void {
   if (!hasHandfillZone(s)) return;
+  // [결정 #454] 지정이 풀려 있으면(병입 · 원액 판매로 비었거나 켠 뒤 처음) 자동 지정을 켠 판만 이번 달 손님 전에 고른다
+  if (!handfillCask(s) && s.inventory.handfillAuto?.on) {
+    const got = assignAutoHandfill(s);
+    if (got) report.notes.push(`핸드필 다음 통 자동 지정 — ${got}`);
+  }
   const cask = handfillCask(s);
   if (!cask) return;
   const bottles = handfillBottles(report.visitors ?? 0, cask.contents);
@@ -91,11 +103,74 @@ export function runHandfill(s: GameState, report: MonthReport): void {
     const empty = emptyCask(cask);
     delete empty.handfill;
     s.inventory.casks[idx] = empty;
-    report.notes.push(`핸드필 ${bottles}병 (${revenue.toLocaleString()}원) — 통 ${cask.id}가 비었다. 다음 핸드필 통을 지정하세요`);
+    // [결정 #454] 자동 지정을 켰으면 바로 다음 통을 고른다(같은 메모 끝에 — 「핸드필 n병」 · 「비었다」 머리말은 그대로라 할 일 · 진행 요약이 그대로 읽는다)
+    const auto = s.inventory.handfillAuto?.on ? assignAutoHandfill(s) : null;
+    const like = s.inventory.handfillAuto?.last;
+    const next = auto ? ` → 다음 통 자동 지정: ${auto}`
+      : s.inventory.handfillAuto?.on ? `. 같은 조건${like ? `(${handfillLikeText(like)})` : ''}의 통이 없어 자동 지정하지 못했다 — 다음 핸드필 통을 지정하세요`
+      : '. 다음 핸드필 통을 지정하세요';
+    report.notes.push(`핸드필 ${bottles}병 (${revenue.toLocaleString()}원) — 통 ${cask.id}가 비었다${next}`);
   } else {
     // F2 원장 지점 19(MKT): 담아 판 몫은 원가와 함께 나간다(R4 leak) — 원장이 있는 로트만, 비율은 남은 L ÷ 전체 L
     const lot = cask.contents;
     s.inventory.casks[idx] = { ...cask, contents: { ...lot, volumeL: remain, ...(lot.components?.length ? { components: scaleLedger(lot.components, remain / lot.volumeL, 'leak') } : {}) } };
     report.notes.push(`핸드필 ${bottles}병 (${revenue.toLocaleString()}원) — 통 ${cask.id} 남은 ${Math.round(remain)}L`);
   }
+}
+
+// ───────────── [결정 #454] 핸드필 다음 통 자동 지정 (구 P-PROD-35 · 기본 끔) ─────────────
+// 11차 판: 73 ~ 162개월 90달 중 26달 핸드필 통이 비어 있었다. 켜 두면 통이 빌 때 「같은 조건」의 통을 저절로 지정하고 결산 메모에 적는다.
+// 「같은 조건」(`handfillAuto.last` — 마지막으로 손으로 지정한 통에서 남긴다 · 상태 칸은 ARCH 코어 #1425):
+//   - 반드시 같다: 주종(몰트 · 그레인) · 숙성 띠(`ageBand.ts AGE_BANDS` — 0 ~ 2 · 3 ~ 4 · 5 ~ 9 · 10년 이상, 지정한 때의 목재 개월 `last.oakMonths`로)
+//   - 먼저 고른다: 같은 통 종류(버번 배럴 · 올로로소 벗 …). 같은 종류가 없으면 띠 · 주종이 같은 다른 종류
+//   - 그 안의 순서: 화면 추천 통과 같은 `rankHandfill`(아는 품질을 같은 나이대 평균 쪽으로 오차만큼 당긴 점수). 시나리오는 샘플로 아는 값만 읽는다(참값 누수 없음)
+// 쓰지 않는 통: 보호 태그(플래그십 예비 = 12년 예비 포함 · `protectedCaskIds`) · 캠페인 승리 전 12년 후보(`isFlagshipCandidate 'hint'`) — 화면 추천 통과 같다.
+// `last`가 없으면(한 번도 지정하지 않음) 조건 없이 화면 추천 통과 같은 통.
+
+type FullCask = Cask & { contents: SpiritLot };
+
+export type HandfillLast = NonNullable<NonNullable<InventorySlice['handfillAuto']>['last']>;
+
+/** 지정할 때 남기는 조건 */
+export const handfillLikeOf = (c: FullCask): HandfillLast =>
+  ({ kind: c.contents.kind === 'grain' ? 'grain' : 'malt', typeId: c.typeId, oakMonths: c.contents.oakMonths });
+
+/** 조건 한 줄 — 「몰트 · ex-버번 배럴 200L · 3 ~ 4년」(띠는 지정 때 목재 개월로) */
+export function handfillLikeText(like: HandfillLast): string {
+  const band = ageBand(like.oakMonths);
+  return `${like.kind === 'grain' ? '그레인' : '몰트'} · ${CASKS[like.typeId]?.nameKo ?? like.typeId} · ${AGE_BANDS.find((b) => b.id === band)?.label ?? band}`;
+}
+
+/** 추천 · 자동 지정 후보 — 지정할 수 있고(`handfillBlocker`) 보호 태그 · 승리 전 12년 후보가 아닌 통 */
+export function handfillPickable(s: GameState): FullCask[] {
+  const prot = protectedCaskIds(s);
+  const won12 = rulesVersionOf(s) === 'legacy-v15' || campaignWon(s);
+  return s.inventory.casks.filter((c): c is FullCask => !!c.contents && !handfillBlocker(s, c) && !prot.has(c.id) && (won12 || !isFlagshipCandidate(s, c, 'hint')));
+}
+
+/** 추천 순서(`rankHandfill`)로 줄 세운 통 — 시나리오는 아는 품질(샘플 추정 · 오차), 샌드박스는 참값 */
+export function rankHandfillCasks(s: GameState, casks: FullCask[]): FullCask[] {
+  const hide = !!s.scenario;
+  const known = hide ? knownReads(s) : null;
+  const rows = casks.map((c) => ({ id: c.id, oakMonths: c.contents.oakMonths, volumeL: c.contents.volumeL, est: known ? known.get(c.id)?.estQuality ?? null : lotQuality(c.contents), sigma: known ? known.get(c.id)?.sigma ?? 0 : 0 }));
+  const byId = new Map(casks.map((c) => [c.id, c]));
+  return rankHandfill(rows).map((r) => byId.get(r.id)!);
+}
+
+/** 자동 지정이 고를 통 — 없으면 undefined. 같은 주종 · 같은 띠만, 같은 통 종류 먼저 */
+export function autoPickHandfill(s: GameState): FullCask | undefined {
+  const like = s.inventory.handfillAuto?.last;
+  const band = like ? ageBand(like.oakMonths) : null;
+  const pool = handfillPickable(s).filter((c) => !like || (handfillLikeOf(c).kind === like.kind && ageBand(c.contents.oakMonths) === band));
+  const same = like ? pool.filter((c) => c.typeId === like.typeId) : [];
+  return rankHandfillCasks(s, same.length ? same : pool)[0];
+}
+
+/** 자동으로 골라 지정한다 — 메모에 쓸 한 줄(「K12 (몰트 · ex-버번 배럴 200L · 3 ~ 4년 · 180L)」), 고를 통이 없으면 null. `last`는 그대로 둔다(조건이 흘러가지 않게 — 손으로 지정할 때만 바뀐다) */
+export function assignAutoHandfill(s: GameState): string | null {
+  const c = autoPickHandfill(s);
+  if (!c) return null;
+  const idx = s.inventory.casks.indexOf(c);
+  s.inventory.casks[idx] = { ...c, handfill: true };
+  return `${c.id} (${handfillLikeText(handfillLikeOf(c))} · ${Math.round(c.contents.volumeL)}L)`;
 }

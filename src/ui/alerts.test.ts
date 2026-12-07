@@ -257,6 +257,22 @@ describe('핸드필 존 할 일 (#233)', () => {
     c.handfill = true;
     expect(monthTodos(s).some((t) => t.id === 'handfill')).toBe(false);
   });
+  it('[결정 #454] 자동 지정이 꺼져 있으면 「자동 지정 켜기」 버튼 · 켜져 있고 고를 통이 있으면 숨김 · 고를 통이 없으면 띄우고 그렇다고 말한다', () => {
+    const s = mvp();
+    s.production.equipment.push({ id: 'EV', catalogId: 'visitor_basic', readyMonth: 0 } as never, { id: 'EH', catalogId: 'handfill_zone', readyMonth: 0 } as never);
+    const t = monthTodos(s).find((x) => x.id === 'handfill')!;
+    expect(t.quick?.label).toBe('자동 지정 켜기');
+    expect(t.quick?.action).toEqual({ type: 'setHandfillAuto', on: true });
+    // 켜고 고를 통 없음(빈 통만) → 할 일은 남고 버튼은 없다
+    s.inventory.handfillAuto = { on: true };
+    for (const c of s.inventory.casks) delete c.contents;
+    const u = monthTodos(s).find((x) => x.id === 'handfill')!;
+    expect(u.quick).toBeUndefined();
+    expect(u.text).toContain('자동 지정이 켜져 있지만 지금 고를 통이 없다');
+    // 고를 통이 생기면 숨김(다음 진행 첫머리에 고른다). 승리 전에는 가장 오래된 자가 몰트 4통이 12년 예비라 자동 지정이 쓰지 않는다 — 그 넷 + 고를 통 하나
+    [40, 110, 111, 112, 113].forEach((oak, i) => { s.inventory.casks[i]!.contents = { id: `LX${i}`, name: 'x', kind: 'malt', volumeL: 150, abv: 0.6, flavor: {}, createdMonth: 0, oakMonths: oak, sourced: false, costPerLPA: 1, batchId: `BX${i}` }; });
+    expect(monthTodos(s).some((x) => x.id === 'handfill')).toBe(false);
+  });
 });
 
 describe('자동 통입과 통입 대기 안내 (#239)', () => {
@@ -442,7 +458,7 @@ describe('할 일 A1·A4·A7', () => {
 });
 
 describe('피니싱 할 일 (#345 ② GAP-PROD-4)', () => {
-  it('권장 기간(최대 24개월)을 넘긴 피니싱 통만 「finish-long」으로 — 숙성 개월 · 통 종류만 읽는다', async () => {
+  it('[결정 #448] 경고 문턱(12개월 — 권장 상한 6개월과 따로)을 넘긴 피니싱 통만 「finish-long」으로 — 숙성 개월 · 통 종류만 읽는다', async () => {
     const { finishOverdue, stageTarget } = await import('./alerts');
     let s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 3, rules: 'v16' });
     const malt = s.production.recipes.find((r) => r.kind === 'malt')!;
@@ -453,8 +469,8 @@ describe('피니싱 할 일 (#345 ② GAP-PROD-4)', () => {
       id, typeId: 'oloroso_butt', sizeL: 500, wood: 'european_oak', activity: 0.6, seasoning: 0.8, fills: 1, recharCount: 0, char: 'none',
       contents: { ...lot, oakMonths: 36 + finishMonths, caskHistory: [{ typeId: 'ex_bourbon_barrel', fromMonth: 0, months: 36 }, { typeId: 'oloroso_butt', fromMonth: 36, months: 0 }] },
     }) as unknown as GameState['inventory']['casks'][number];
-    s.inventory.casks.push(finishing('KF1', 24), finishing('KF2', 30));
-    expect(finishOverdue(s).map((x) => x.id)).toEqual(['KF2']); // 24개월째는 아직 권장 안
+    s.inventory.casks.push(finishing('KF0', 8), finishing('KF1', 12), finishing('KF2', 30));
+    expect(finishOverdue(s).map((x) => x.id)).toEqual(['KF2']); // 8개월째는 권장 밖이지만 경고 아님 · 12개월째까지는 경고 안
     const t = monthTodos(s).find((x) => x.id === 'finish-long');
     expect(t?.level).toBe('warn');
     expect(t?.text).toContain('KF2');

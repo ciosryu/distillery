@@ -968,6 +968,12 @@ export interface InventorySlice {
    * 새 판(v16)은 기본값으로 시작한다(`ageBand.ts defaultAgePolicy` — #399 A). 없으면 정책 없음(지금 동작 · 진행 중 세이브). 블렌더 맡기기 · IB 입찰은 읽지 않는다(#399 B)
    */
   agePolicy?: AgePolicy;
+  /**
+   * [결정 #454] 핸드필 다음 통 자동 지정 — `on`: 지정 통이 비거나 없으면 다음 통을 저절로 고른다(없으면 끔 · 기본 끔). `last`: 마지막으로 지정한 통의 조건
+   * (주종 · 통 종류 · 지정 때 목재 개월) — 통이 비면 내용이 사라져 주종을 알 수 없어 지정할 때마다 적는다(PROD `setHandfillCask`). 고르는 규칙 · 행동은 PROD(`handfill.ts` · `actions.prod.ts`).
+   * 선택 필드(#187) — 마이그레이션 · 스키마 번호 그대로, 없으면 끔 · 기억 없음
+   */
+  handfillAuto?: { on?: boolean; last?: { kind: Extract<SpiritKind, 'malt' | 'grain'>; typeId: CaskTypeId; oakMonths: number } };
   /** [결정 #425] 빈 옹기가 있는데 「소주 → 옹기」 자동 통입이 꺼진 상태가 시작된 달 — 3개월째에 알린다(그 뒤 12개월마다). 상태가 풀리면 지운다. 선택 필드(#187) · v16만 · 난수 · 수치에 닿지 않는다 */
   onggiIdleSince?: number;
 }

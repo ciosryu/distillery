@@ -5,10 +5,11 @@ import { bottleWithHeritage, HeritageReveal, type HeritageRevealData } from './H
 import { BOTTLE_SIZES, CASKS, PACKAGING } from '../../sim/content/catalog';
 import { CATEGORY } from '../../sim/content/categories';
 import { AXIS } from '../../sim/content/axes';
-import { agePerception, calendar, estimateBlend, finishOf, type Cask, type CaskTypeId, hexOf, whiskyMinMonths, type ProfileAxis, type SpiritLot, priceAtQuality, weightedAverage, finishLabel, HEX_AXES, HEX_LABEL, knownReads, type Hex, DUTY_FREE, isWhiskyCategory, dutyFreeAgedAppeal, dutyFreeSlotBlocker, hasDutyFree, nextDutyFreeEdition, previewBlend, productDutyFreeDemand, demandFor, topNotes, type BlendComponent, type BottleOptions, type Product, type SpiritKind, type AxisId, type KnownRead, vesselMaterial, sampleAxesOf, restockable, monthLabel, skuSplitEqual, isCaskStrength, knownProductQuality, restockMix, restockPrior, recipeSharesOf, RESTOCK_PRIOR_SIGMA_FLOOR, batchQualityKnown, hidesProductQuality, newFinishShort, restockFinishOff, caskStrengthCompare, CS_COMPARE_ABV } from '../../sim';
+import { agePerception, calendar, estimateBlend, finishOf, type Cask, type CaskTypeId, hexOf, whiskyMinMonths, type ProfileAxis, type SpiritLot, priceAtQuality, weightedAverage, finishLabel, HEX_AXES, HEX_LABEL, knownReads, type Hex, DUTY_FREE, isWhiskyCategory, dutyFreeAgedAppeal, dutyFreeSlotBlocker, hasDutyFree, nextDutyFreeEdition, previewBlend, productDutyFreeDemand, demandFor, topNotes, type BlendComponent, type BottleOptions, type Product, type SpiritKind, type AxisId, type KnownRead, vesselMaterial, sampleAxesOf, restockable, monthLabel, skuSplitEqual, isCaskStrength, knownProductQuality, restockMix, restockPrior, recipeSharesOf, RESTOCK_PRIOR_SIGMA_FLOOR, batchQualityKnown, hidesProductQuality, newFinishShort, restockFinishOff, restockLabelChange, caskStrengthCompare, CS_COMPARE_ABV, knownState } from '../../sim';
 import { agedWhitePerception } from '../../sim/content/market';
+import { labelShift, labelShiftText } from '../../sim/labelShift'; // [결정 #451] 보충 뒤 숙성 표기 → 수요 · 값 배수 (MKT 셈 한 곳)
 import { regionOf } from '../../sim/content/regions';
-import { autoRestockCeiling, autoRestockFloor, autoRestockHint, handRestockCount, STANDARD_BOTTLE, stockMonthsAfter, STOCK_STRONG_WARN_MONTHS, STOCK_WARN_MONTHS } from '../../sim/economics';
+import { autoRestockCeiling, autoRestockFloor, autoRestockHint, currentSuggested, handRestockCount, labelShiftLoud, STANDARD_BOTTLE, stockMonthsAfter, STOCK_STRONG_WARN_MONTHS, STOCK_WARN_MONTHS } from '../../sim/economics';
 import { overhangFactor } from '../../sim/retail'; // 제품 재고 적체 → 수요 배수(시장이 쓰는 그 함수 — 9차 중간 기록: 오크소주 31.8개월 ×0.60이 어느 화면에도 없었다)
 import { protectedCaskIds, reserveCaskIds } from '../../sim/tags';
 import { campaignMinOakMonths, campaignWon, isFlagshipCandidate, rulesVersionOf } from '../../sim';
@@ -20,7 +21,7 @@ import { agedOutlook, type AgedOutlookRow } from '../../sim/agedOutlook'; // [P1
 import { isWinBottling, sGradeNow } from '../sGrade'; // [결정 #439] 승리 병입 확인 창
 import { restockStockTags, sortByStockTag } from './restockStockTag'; // [P-PROD-76] 보충할 제품 — 결품 · 결품 예정 표시
 import { RestockAutoPick } from './RestockAutoPick'; // [결정 #437 ①] 자동으로 골라 담기
-import { restockAutoPickSupported } from '../../sim/restockAutoPick';
+import { labelLadder, restockAutoPickSupported } from '../../sim/restockAutoPick';
 import { useGame } from '../../store/game';
 import { Radar } from '../charts';
 import { ProfileRadar } from './Production';
@@ -376,6 +377,14 @@ export function Bottling() {
                 );
               })()}
               {/* [결정 #437 ①] 조건으로 통 · L을 병입 칸에 담는다 — 병입은 아래 「병입」으로 사람이 누른다 */}
+              {/* [P-PROD-87 · 결정 #444 ②] 제품 사다리 — 표기는 보충으로 오르지 않는다(11차: 3년 통이 38개월부터 있었는데 3년 제품은 71개월 · 오너 「까먹었다」) */}
+              {(() => {
+                const up = labelLadder(s, restockTarget);
+                if (!up) return null;
+                const now = currentSuggested(s, restockTarget);
+                const next = currentSuggested(s, { ...restockTarget, ageYears: up.next, oakMonths: up.next * 12 });
+                return <p className="text-xs text-sky-800 dark:text-sky-300">표기는 보충으로 오르지 않는다 — 「{restockTarget.name}」은 {up.label}년 표기라 더 오래된 통을 넣어도 {up.label}년이다. 지금 {up.next}년 이상 통 {up.casks}통(약 {num(up.bottles)}병 · 플래그십 예비 · 보호 통 뺌)이 있다 — 「{up.next}년」 새 제품으로 내면 권장가 약 {won(next)}(지금 {up.label}년 약 {won(now)} · 같은 품질로 셈)</p>;
+              })()}
               {restockAutoPickSupported(s, restockTarget) && <RestockAutoPick key={restockTarget.id} p={restockTarget} onPick={(m) => setPicked(m)} />}
               <p className="text-xs text-stone-500">병·도수·포장은 「{restockTarget.name}」과 같게 맞춘다: {restockTarget.bottleMl}ml · {isCaskStrength(restockTarget) ? `캐스크 스트렝스(지금 ${Math.round(restockTarget.abv * 1000) / 10}% — 통마다 달라 병 수로 평균)` : `${Math.round(restockTarget.abv * 1000) / 10}%`} · {restockTarget.chillFiltered ? '칠 필터링' : '논칠필터'} · {PACKAGING[restockTarget.packagingId]?.nameKo ?? restockTarget.packagingId}. 이름·출고가({won(restockTarget.price)})·판매 기록은 그대로, 품질·향·원가는 남은 재고와 새 병 수로 평균 낸다.</p>
               {/* [결정 #399 · #386 ④] 손 보충이 잦은 위스키 — 자동 납품이 있다는 것을 알린다(판매 탭 제품 줄에서 켠다 · 통 범위 · 띠 정책을 지킨다) */}
@@ -526,6 +535,19 @@ export function Bottling() {
                   {(() => {
                     const off = restockFinishOff(restockTarget, preview.finishMonths);
                     return off ? <span className="block font-medium text-amber-800 dark:text-amber-300">⚠ 보충 뒤 피니시 {off.before}개월 → <b>{off.after}개월</b> — {off.min}개월 미만이라 「{finishLabel(restockTarget.finish!)}」 표기 효과(매력도 · 기대 가격)가 꺼진다. 피니시 통에서 {off.min}개월 이상 쉰 원액으로 보충하세요(새 배치가 {off.min}개월 미만이면 재고를 다 판 뒤에도 꺼진다)</span> : null;
+                  })()}
+                  {/* [P-MKT-59 · 결정 #444 ⑤ · 결정 #451 PROD 몫] 보충 뒤 숙성 표기 — 짧은 쪽 규칙(restockedProduct). 수요 % · 「지금 값은 새 기준가 × k」는 MKT labelShift(셈 한 곳 —
+                      판매 화면 통 하한 경고 · 자동 납품 결산 메모와 같은 숫자). 표기를 잃거나 값이 새 기준가 × LABEL_SHIFT_LOUD_MULTIPLE 이상이면 주황(11차 포트캐스크: 20개월 원액으로 1년 표기 · 353,400원 그대로 0병) */}
+                  {(() => {
+                    const batch = { ageYears: preview.ageYears, oakMonths: preview.minOakMonths, restMonths: preview.minRestMonths };
+                    const ch = restockLabelChange(restockTarget, batch);
+                    if (!ch) return null;
+                    const sh = labelShift(knownState(s), restockTarget, calendar(s).monthOfYear, batch);
+                    const text = sh ? labelShiftText(sh) : `「${ch.before}」 → ${ch.after ? `「${ch.after}」 표기` : '표기 없음'}`;
+                    const tip = '수요는 지금 값 · 진열 그대로 숙성 표기만 바꾼 이번 달 국내 수요 어림(아는 품질). 기준가는 보충 뒤 표기 · 아는 품질로 다시 센 권장 기준 — 판매 화면 통 하한 경고 · 자동 납품 결산 메모와 같은 셈';
+                    if (ch.lost) return <span className="block font-medium text-amber-800 dark:text-amber-300" title={tip}>⚠ 보충 뒤 {text} — 매대에 섞이는 병 중 짧은 쪽을 따른다. 표기를 잃으면 수요 · 기대 가격이 함께 내려간다(남은 재고를 다 판 뒤 보충하거나, 표기 이상 쉰 원액으로 채우세요)</span>;
+                    if (sh && labelShiftLoud(sh)) return <span className="block font-medium text-amber-800 dark:text-amber-300" title={tip}>⚠ 보충 뒤 {text} — 값이 앞 표기에 맞춰져 있다. 보충한 뒤 값을 내리거나, 표기 이상 쉰 원액으로 채우세요(매대에 섞이는 병 중 짧은 쪽)</span>;
+                    return <span className="block text-stone-600 dark:text-stone-400" title={tip}>보충 뒤 {text}(매대에 섞이는 병 중 짧은 쪽)</span>;
                   })()}
                   {restockStock && (
                     <span title="판매 평균의 6개월 치를 넘게 쌓이면 할인 이미지로 수요가 줄어든다(최저 ×0.6). 재고를 줄이면 돌아온다 — 판매 화면 「재고 n개월 치 · 수요 ×f」와 같은 셈(MKT)" className={`block ${restockStock.after > STOCK_STRONG_WARN_MONTHS ? 'font-medium text-rose-700 dark:text-rose-400' : restockStock.after > STOCK_WARN_MONTHS ? 'text-amber-800 dark:text-amber-300' : ''}`}>

@@ -5,17 +5,20 @@
 import { isFlagshipCandidate } from '../sim/delegateCheck';
 import { caskOutlookQuality, refillOutlookQuality } from '../sim/agedOutlook'; // [H1] 12년 품질 어림(PROD)
 import { regionOf } from '../sim/content/regions';
-import { GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
+import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
+import { CATEGORY } from '../sim/content/categories';
+import { CARD_SELL_THROUGH_MONTHS, sellThroughView } from './SellThroughNote'; // [결정 #455] 「내릴 값」 — 판매 카드와 같은 숫자(MKT)
 import { EQUIPMENT } from '../sim/content/catalog';
 import { isLocked } from '../sim/scenario';
+import { FINISH_LABEL } from '../sim/content/market'; // [결정 #448] 피니시 표기 효과 문턱 · 배수(MKT 규칙 값 — 화면은 읽기만)
 import { undefendedDisasters } from '../sim/events';
-import { handfillCask, hasHandfillZone } from '../sim/handfill';
+import { autoPickHandfill, handfillCask, hasHandfillZone } from '../sim/handfill';
 import { exportShortfalls } from '../sim/market';
 import { retailBreakRemaining, retailCancellationCost } from '../sim/deals';
 import { OVERHANG, overhangFactor, overhangMonths } from '../sim/retail';
 import { autoFillPreview, ONGGI_IDLE_NOTE_MONTHS, onggiAutoFillOn } from '../sim/autoFill';
-import { autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
+import { AUTO_RESTOCK_CONTEST_FOLD, autoRestockContest, autoRestockContestChoices, autoRestockContestMonths, autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
 import { reserveCaskIds } from '../sim/tags';
 import { tanninOutlook } from '../sim/warehouse'; // [결정 #411] 12년 탄닌 전망(PROD 계산 — 통 표와 같은 값)
 import { candidateHorizon, caskEligibility, isCampaignCandidate } from '../sim/ledger';
@@ -23,10 +26,10 @@ import { specialistOffers, SPECIALIST_STAGE } from '../sim/hr';
 import { bestEligibleMaltQuality } from './sGrade'; // [결정 #439] ⏳ 줄의 품질 조건
 import { TASK_VALUES, onTask } from '../sim/staffTaskRules'; // U1(10차 70) — 「숙성 점검」 맛볼 통(MGT 값)
 import { agingCheckPicks } from '../sim/staffTasks';
-import { AUTO_RESTOCK_EXPENSE, caskRunway, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
+import { AUTO_RESTOCK_EXPENSE, caskRunway, currentSuggested, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
 import { monthlyFixedCost } from '../sim/loans';
 import { capacityReport } from '../sim/production';
-import { FINISH, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
+import { FINISH, finishCount, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
 import { taintShown } from '../sim/taint'; // [결정 #382] 오염 원액 꼬리표(코어)
 
 // ───────────── ① 파산 카운트다운 ─────────────
@@ -117,7 +120,7 @@ export function paymentJump(sched: LoanMonth[]): { month: number; from: number; 
 export type TodoTarget = { tab: string } | { anchor: string };
 /** 할 일 줄에서 바로 실행하는 버튼(이동 대신) — 되돌릴 수 있는 설정만(#240 되돌릴 수 없는 버튼 원칙) */
 export interface TodoQuick { label: string; action: Action; done: string }
-export interface Todo { id: string; level: 'danger' | 'warn' | 'info'; text: string; action: string; target: TodoTarget; quick?: TodoQuick }
+export interface Todo { id: string; level: 'danger' | 'warn' | 'info'; text: string; action: string; target: TodoTarget; quick?: TodoQuick; /** [결정 #448] 줄에 「닫기」 — 닫으면 이 판(시드)에서 다시 뜨지 않는다(브라우저 저장 · 상태 밖) */ closable?: true }
 
 const SOJU = 'soju_distilled';
 const WHISKY_CATS = new Set(['whisky', 'grain_whisky', 'blended_whisky']);
@@ -349,12 +352,114 @@ export function maltStoppedMonths(s: GameState): number {
  * 결품(#204, 다음 달 매출을 잃는다)은 #203 뒤에 들어와 목록에 없었고 샘플 바로 위로 밀려 있었다 → 비지터 센터 다음
  */
 // IB 입찰(#224)은 답할 기한이 있는 제안이라 결품 바로 다음으로 올렸다 — 후반 확인 판 오너: 제안이 왔는데 못 봐서 사라졌다(#253)
-export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
-// 꼬리 7개(defense·whisky·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
+export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'unsold', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'restock-contest', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
+// 꼬리 8개(defense·whisky·aged3·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
 // `stage-<단계>` 할 일(#215)은 #416 맨 위 띠로 옮겼다 — 아래 순위 처리는 옛 id가 다시 들어와도 맨 위에 두려는 것
-const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const i = TODO_ORDER.indexOf(id); return i < 0 ? TODO_ORDER.indexOf('sample') - 0.5 : i; };
+// 「id:제품」 꼴(닫기를 다툼마다 따로 — #452)은 앞부분으로 순위를 매긴다
+const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const i = TODO_ORDER.indexOf(id.split(':')[0]!); return i < 0 ? TODO_ORDER.indexOf('sample') - 0.5 : i; };
 // danger 등급은 새 기능 바로 아래로 올린다(같은 danger끼리는 위 순서) — 6차 판: 오래 통입 대기(fill danger)가 할 일 3번째에 묻혔다
 const todoKey = (t: Todo) => (t.level === 'danger' && !t.id.startsWith('stage-') ? -1 + todoRank(t.id) / 100 : todoRank(t.id));
+
+/** [결정 #455] 재고가 있는데 연달아 0병인 달이 이만큼이면 할 일 `[튜닝]` (ARCH 안 3달) */
+export const UNSOLD_TODO_MONTHS = 3;
+/** [결정 #455] 「값이 기준가보다 높다」로 꼽는 배수 `[튜닝]` — 기준가 근처의 손 값은 까닭으로 치지 않는다 */
+export const UNSOLD_PRICE_OVER = 1.1;
+
+/**
+ * [결정 #455] 이 제품이 재고가 있는데 연달아 한 병도 안 나간 달 수(가장 최근 결산부터).
+ * 「재고가 있었다」 = 그달 결산 `sales`에 줄이 있다(국내 판매 셈은 판매 전 재고가 있는 제품마다 줄을 남긴다 — 0병이어도).
+ * 「안 나갔다」 = 모든 판로 0병 — 판매 사건(F3 `saleEvents`: 국내 · 면세 · 수출 · 대형 유통 · 핸드필)으로 센다(없는 옛 결산은 `sales`). 새 상태 없음
+ */
+export function unsoldMonths(s: GameState, p: Product): number {
+  const reps = s.history.reports;
+  let n = 0;
+  for (let i = reps.length - 1; i >= 0; i--) {
+    const r = reps[i]!;
+    if (!r.sales.some((x) => x.productId === p.id)) break;
+    const sold = r.saleEvents ? r.saleEvents.some((e) => e.productId === p.id && e.bottles > 0) : r.sales.some((x) => x.productId === p.id && x.bottles > 0);
+    if (sold) break;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * [결정 #455] 안 팔리는 재고와 까닭 후보 — 순서: ① 숙성 표기가 내려감(자동 납품 메모 「표기 … →」 — 그 0병 구간 안) ② 값이 기준가보다 높음(기준가로 내린 이번 달 국내 수요 어림)
+ * ③ 같은 종류에 더 싼 제품이 팔림(같은 범주는 수요를 나눈다). 기준가 · 수요는 아는 품질(`knownState` — I2). 손 보충으로 표기가 내려간 것은 기록이 없어 ①로 못 짚는다 `[한계]` — ②가 같은 까닭을 값으로 말한다
+ */
+export function unsoldStock(s: GameState): { p: Product; months: number; reasons: string[] }[] {
+  if (!s.scenario) return [];
+  const ks = knownState(s);
+  const moy = calendar(s).monthOfYear;
+  const last = s.history.reports.at(-1);
+  const out: { p: Product; months: number; reasons: string[] }[] = [];
+  for (const p of s.commerce.products) {
+    if (p.stockBottles <= 0 || p.dutyFreeOnly) continue;
+    const months = unsoldMonths(s, p);
+    if (months < UNSOLD_TODO_MONTHS) continue;
+    const kp = ks.commerce.products.find((x) => x.id === p.id);
+    const reasons: string[] = [];
+    // ① 표기 — 0병 구간과 그 직전 달의 자동 납품 메모(PROD [결정 #451] 꼴: 「자동 납품 「이름」 +n병 … — … → … 표기」)
+    const relabel = s.history.reports.slice(-(months + 1)).flatMap((r) => r.notes).filter((x) => x.startsWith(`자동 납품 「${p.name}」 +`) && x.includes('→') && x.includes('표기')).at(-1);
+    const m = relabel?.match(/「([^」]+)」 → (「([^」]+)」|표기 없음|없음)/);
+    if (m) reasons.push(`보충으로 숙성 표기가 내려갔다(「${m[1]}」 → ${m[3] ? `「${m[3]}」` : '표기 없음'})`);
+    // ② 값 — 아는 품질 기준가 · 그 값으로 내린 이번 달 국내 수요(같은 진열 · 어림)
+    if (kp) {
+      const sug = currentSuggested(ks, kp);
+      if (sug > 0 && p.price > sug * UNSOLD_PRICE_OVER) {
+        // 「얼마까지」는 판매 카드 「내릴 값」과 같은 숫자로(MKT `sellThroughView` · #441 「같은 이름의 숫자는 같은 값」) — 기준가 수요 어림만 보이면 「기준가까지 내려라」로 읽혀
+        // 재고를 한 달에 싸게 비운다(MKT: 11차 포트캐스크 588병 × (214,000 − 53,500)원 ≈ 0.9억 덜 받음). 카드가 내릴 값을 안 보이면(손 병입 · ±5% 안 · D) 기준가 수요 어림 그대로
+        const v = sellThroughView(s, ks, p, moy);
+        if (v?.kind === 'down') reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배 — 판매 카드 「내릴 값」 ≈ ${v.price.toLocaleString()}원(공급 ${v.supply.toLocaleString()}병을 ${CARD_SELL_THROUGH_MONTHS}개월에 다 팔 값)`);
+        else {
+          const at = { ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map((x) => (x.id === p.id ? { ...x, price: sug } : x)) } };
+          const d = Math.round(domesticDemands(at, moy).get(p.id)?.demandBottles ?? 0);
+          reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배(기준가 ${sug.toLocaleString()}원${d > 0 ? ` — 그 값이면 이번 달 국내 수요 약 ${d.toLocaleString()}병(어림)` : ''})`);
+        }
+      }
+    }
+    // ③ 같은 종류에 더 싼 제품 — 지난달 팔린 것 가운데 가장 싼 것
+    const cheaper = s.commerce.products.filter((q) => q.id !== p.id && q.category === p.category && !q.dutyFreeOnly && q.price < p.price && (last?.sales.some((x) => x.productId === q.id && x.bottles > 0) ?? false)).sort((a, b) => a.price - b.price)[0];
+    if (cheaper) reasons.push(`같은 종류(${CATEGORY[p.category].nameKo})에서 더 싼 「${cheaper.name}」(${cheaper.price.toLocaleString()}원) 쪽이 팔린다(같은 종류는 수요를 나눠 싼 쪽으로 쏠린다)`);
+    out.push({ p, months, reasons });
+  }
+  return out.sort((a, b) => b.p.stockBottles * b.p.price - a.p.stockBottles * a.p.price || a.p.id.localeCompare(b.p.id));
+}
+
+/** [P-ARCH-99] 「3년 숙성 위스키를 판다」 안내를 띄우는 마감 전 개월 수 `[튜닝]` */
+export const AGED3_TODO_MONTHS = 24;
+/** 3년 표기에 필요한 목재 숙성(개월) — 표기 연수는 가장 어린 원액 기준(blending.ts) */
+const AGED3_OAK_MONTHS = 36;
+
+/**
+ * [P-ARCH-99] 중반 목표 「3년 숙성 위스키를 판다」 — 아직 결과가 없고 마감 AGED3_TODO_MONTHS개월 안이며, 3년 넘은 자사 몰트 · 그레인 통(플래그십 예비 · 아는 오염 통 빼고)이 있는데
+ * 3년 이상 표기 위스키 제품이 목록에 없으면 통 수와 남은 달. 판정(`progress.ts midGoalMet`)은 그대로다 — 화면만
+ */
+export function aged3Todo(s: GameState): { casks: number; left: number } | null {
+  if (!s.scenario || campaignWon(s)) return null;
+  const goal = midGoalsOf(s).find((g) => g.id === 'aged3_sold');
+  if (!goal || (s.progress.midGoals ?? []).some((g) => g.id === 'aged3_sold')) return null;
+  const left = goal.byMonth - s.month;
+  if (left <= 0 || left > AGED3_TODO_MONTHS) return null;
+  if (s.commerce.products.some((p) => WHISKY_CATS.has(p.category) && (p.ageYears ?? 0) >= 3)) return null;
+  const reserve = reserveCaskIds(s);
+  const casks = s.inventory.casks.filter((c) => c.contents && !c.owner && !c.contaminationKnown && !reserve.has(c.id) && (c.contents.kind === 'malt' || c.contents.kind === 'grain') && c.contents.oakMonths >= AGED3_OAK_MONTHS).length;
+  return casks > 0 ? { casks, left } : null;
+}
+
+/**
+ * [결정 #448] 피니싱을 한 번도 안 했으면 한 번 권한다(prod-finishing.md §3.3 — 11차 오너 「피니싱은 어떻게 쓰는지 모르겠다」 · 피니싱 0번).
+ * 피니싱이 열렸고(`action:transferCask`, y5_finish 60개월) · 지금 피니싱 중인 통이 없고 · 피니시 표기 제품이 없고 · 몰트 위스키 제품이 있고 ·
+ * 옮길 만한 통(3년↑ 자기 몰트 통, 아는 오염 · 플래그십 예비 제외)이 있을 때. 줄의 「닫기」로 닫으면 이 판에서 다시 뜨지 않는다(`closable`)
+ */
+export function finishTry(s: GameState): { casks: number } | null {
+  if (!s.scenario || campaignWon(s) || isLocked(s, 'action:transferCask')) return null;
+  if (s.inventory.casks.some((c) => c.contents && finishOf(c.contents)) || s.inventory.lots.some((l) => finishCount(l) > 0) || s.commerce.products.some((p) => p.finish)) return null; // 탱크로 뺀 피니싱 원액도 「해 봤다」(PROD 의견)
+  if (!s.commerce.products.some((p) => p.category === 'whisky')) return null;
+  const reserve = reserveCaskIds(s);
+  const casks = s.inventory.casks.filter((c) => c.contents && !c.owner && !c.contaminationKnown && !reserve.has(c.id) && c.contents.kind === 'malt' && c.contents.oakMonths >= AGED3_OAK_MONTHS).length;
+  return casks > 0 ? { casks } : null;
+}
 
 /**
  * 이번 달 할 일 — 급한 순서. 시나리오 게임(MVP) 증류소 탭에 보인다. 규칙이 아니라 놓치기 쉬운 신호를 모은 안내다
@@ -374,11 +479,11 @@ export function bottleableNow(s: GameState): { ready: number; readyReserved: num
 }
 
 /**
- * 피니싱이 권장 기간을 넘긴 통 (#345 ② GAP-PROD-4) — 마지막 통 구간(`finishOf`)이 권장 상한(`FINISH.recommendedMonths[1]`)을 넘은, 고객 소유가 아닌 통.
+ * 피니싱이 너무 길어진 통 (#345 ② GAP-PROD-4) — 마지막 통 구간(`finishOf`)이 경고 문턱(`FINISH.longWarnMonths` — [결정 #448] 12개월, 권장 상한 6개월과 따로)을 넘은, 고객 소유가 아닌 통.
  * 숙성 개월 · 통 종류만 읽는다(원액 맛 · 품질을 읽지 않음 — 넘었다고 반드시 나빠지는 것이 아니라 "시즈닝 향이 덮을 수 있다"는 안내)
  */
 export function finishOverdue(s: GameState): { id: string; months: number; label: string }[] {
-  const hi = FINISH.recommendedMonths[1];
+  const hi = FINISH.longWarnMonths;
   return s.inventory.casks.flatMap((c) => {
     const f = c.contents && !c.owner ? finishOf(c.contents) : null;
     return f && f.months > hi ? [{ id: c.id, months: f.months, label: finishLabel(f.typeId) }] : [];
@@ -482,6 +587,17 @@ export function monthTodos(s: GameState): Todo[] {
     out.push({ id: 'restock-starved', level: 'warn', text: `「${p.name}」 자동 납품이 ${n}달째 못 채웠다${why ? ` — ${why}` : ''}. ${autoRestockRemedy(s, p)}${starved.length > 1 ? ` · 외 ${starved.length - 1}개 제품` : ''}`, action: go ? go.action : byPolicy ? '숙성고 띠 정책' : '판매', target: go ? { anchor: go.anchor } : byPolicy ? { anchor: 'mvp-warehouse' } : { tab: 'sales' } });
   }
   const starvedIds = new Set(starved.map((x) => x.p.id));
+  // [결정 #452] 자동 납품 통 다툼 메모(PROD `autoRestockContestMonths` — 결산 메모로 센다)가 3달 이어지면 할 일로 한 번 올린다 — 메모는 그 뒤 접힌다.
+  // 메모는 결산 기준이고 할 일은 지금 상태 기준이라, 이번 달 다툼이 풀렸으면(`autoRestockContest` null) 띄우지 않는다. 닫으면 같은 두 제품의 다툼은 다시 뜨지 않는다(다른 짝은 뜬다)
+  if (s.scenario) {
+    const contests = s.commerce.products.map((p) => ({ p, n: autoRestockContestMonths(s, p) })).filter((x) => x.n >= AUTO_RESTOCK_CONTEST_FOLD)
+      .map((x) => ({ ...x, c: autoRestockContest(s, x.p) })).filter((x): x is typeof x & { c: NonNullable<typeof x.c> } => !!x.c)
+      .sort((a, b) => b.n - a.n || a.p.id.localeCompare(b.p.id));
+    if (contests.length) {
+      const { p, n, c } = contests[0]!;
+      out.push({ id: `restock-contest:${p.id}:${c.rival.id}`, level: 'warn', closable: true, text: `「${p.name}」 자동 납품이 ${n}달째 「${c.rival.name}」 몫 어린 통을 가져간다 — 「${c.rival.name}」(${Math.floor(c.rivalFloor / 12)}년 이상 통)은 통이 모자라 못 채우는 중. 고르기: ${autoRestockContestChoices(s, p, c)}${contests.length > 1 ? ` · 외 ${contests.length - 1}개 제품` : ''}`, action: '판매', target: { tab: 'sales' } });
+    }
+  }
   // 자동 납품이 원액을 못 찾는 제품 (#243, 5차 판: 「안성 소주」가 탱크를 다 써 「옹기소주」가 못 채워졌는데 이유를 몰랐다)
   if (s.scenario) {
     const short = s.commerce.products.filter((p) => !starvedIds.has(p.id) && p.autoRestock && autoRestockSupported(p) && p.stockBottles < productMonthlyPace(s, p) && !autoRestockSources(s, p).length);
@@ -494,17 +610,20 @@ export function monthTodos(s: GameState): Todo[] {
       out.push({ id: 'restock-short', level: 'warn', text: `자동 납품 — 「${p.name}」 채울 원액이 없다(재고 ${p.stockBottles.toLocaleString()}병) — ${why}${short.length > 1 ? ` · 외 ${short.length - 1}개 제품` : ''}`, action: whisky ? '통입·병입' : '생산 지시로', target: whisky ? { tab: 'bottling' } : { anchor: 'mvp-orders' } });
     }
   }
-  // #345 ② 피니싱 권장 기간을 넘긴 통 — 병입하거나 계속 둘지. 피니싱은 한 번만이라 다른 통으로 다시 옮길 수 없다(FINISH.maxFinishes)
+  // #345 ② 피니싱이 너무 길어진 통([결정 #448] 12개월 넘음) — 병입하거나 계속 둘지. 피니싱은 한 번만이라 다른 통으로 다시 옮길 수 없다(FINISH.maxFinishes)
   const overdue = finishOverdue(s);
   if (overdue.length) {
     const o = overdue[0]!;
-    out.push({ id: 'finish-long', level: 'warn', text: `피니싱 ${overdue.length}통이 권장 기간(최대 ${FINISH.recommendedMonths[1]}개월)을 넘었다 — ${o.id} ${o.label} ${o.months}개월째${overdue.length > 1 ? ` 외 ${overdue.length - 1}통` : ''}. 오래 두면 시즈닝 향이 원래 성격을 덮어 품질이 내려갈 수 있다 — 샘플을 다시 떠 보고 병입할지 정하라(피니싱은 한 번만이라 다른 통으로 옮길 수 없다)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
+    out.push({ id: 'finish-long', level: 'warn', text: `피니싱 ${overdue.length}통이 ${FINISH.longWarnMonths}개월을 넘었다(권장 ${FINISH.recommendedMonths[0]} ~ ${FINISH.recommendedMonths[1]}개월) — ${o.id} ${o.label} ${o.months}개월째${overdue.length > 1 ? ` 외 ${overdue.length - 1}통` : ''}. 오래 두면 시즈닝 향이 원래 성격을 덮어 품질이 내려갈 수 있다 — 샘플을 다시 떠 보고 병입할지 정하라(피니싱은 한 번만이라 다른 통으로 옮길 수 없다)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
   }
   // 핸드필 존 (#233) — 지었는데 지정한 통이 없다(처음, 또는 통이 비어 풀림). 숙성 중인 캐스크 칸이 접혀 있어 놓치기 쉽다
-  if (s.scenario && hasHandfillZone(s) && !handfillCask(s) && s.production.equipment.some((e) => EQUIPMENT[e.catalogId]?.kind === 'visitor' && e.readyMonth <= s.month)) {
+  // [결정 #454] 자동 지정이 켜져 있고 고를 통이 있으면 띄우지 않는다(다음 진행 첫머리에 고른다 — 그 사이 잠깐 비는 것뿐). 꺼져 있으면 이 줄에서 바로 켠다(「알림 자리에서 바로」)
+  const handfillAutoOn = !!s.inventory.handfillAuto?.on;
+  if (s.scenario && hasHandfillZone(s) && !handfillCask(s) && !(handfillAutoOn && autoPickHandfill(s)) && s.production.equipment.some((e) => EQUIPMENT[e.catalogId]?.kind === 'visitor' && e.readyMonth <= s.month)) {
     // 6차 판(PROD prod.md ⑥): 142개월에 통이 빈 뒤 16개월 미지정 — 빈 지 몇 달째인지와 그 전 매출을 붙여 같은 warn 사이에서 덜 묻히게
     const idle = handfillIdle(s);
-    out.push({ id: 'handfill', level: 'warn', text: `핸드필 존에 통이 없다${idle ? ` — 핸드필 판매가 멈춘 지 ${idle.months}개월째${idle.monthly ? `(그 전 월 약 ${fmtWon(idle.monthly)} — 그만큼 놓치는 중)` : ''}` : ''} — 숙성 중인 캐스크 칸에서 핸드필 전용 통을 고르면 방문객이 매달 500ml씩 담아 간다(병입 권장가의 약 2배)`, action: '통 고르기', target: { anchor: 'mvp-warehouse' } });
+    out.push({ id: 'handfill', level: 'warn', text: `핸드필 존에 통이 없다${idle ? ` — 핸드필 판매가 멈춘 지 ${idle.months}개월째${idle.monthly ? `(그 전 월 약 ${fmtWon(idle.monthly)} — 그만큼 놓치는 중)` : ''}` : ''} — 숙성 중인 캐스크 칸에서 핸드필 전용 통을 고르면 방문객이 매달 500ml씩 담아 간다(병입 권장가의 약 2배)${handfillAutoOn ? ' · 자동 지정이 켜져 있지만 지금 고를 통이 없다(같은 주종 · 같은 숙성 띠 — 생기면 다음 진행 때 고른다)' : ''}`, action: '통 고르기', target: { anchor: 'mvp-warehouse' },
+      ...(handfillAutoOn ? {} : { quick: { label: '자동 지정 켜기', action: { type: 'setHandfillAuto', on: true }, done: '핸드필 자동 지정을 켰다 — 통이 비면 같은 주종 · 같은 숙성 띠의 다음 통을 저절로 고른다(핸드필 칸에서 끌 수 있다)' } }) });
   }
   // 핵심 전문가를 아직 고르지 않았다 (MGT #610 남은 점 — 할 일에서 직원 탭 카드로 잇는 안내). 해금 소식(stage 할 일)이 내려간 뒤 SPECIALIST_TODO_MONTHS개월 — 안 고르는 것도 선택이라 끝없이 띄우지는 않는다.
   // 7차 판(오너 "못봤다"): 해금 소식 3턴을 0·0·10초에 넘겼고, 그 뒤 9개월 info는 다른 할 일 아래에 묻혔다 → warn으로 올리고 기간을 늘린다(화면만)
@@ -599,8 +718,16 @@ export function monthTodos(s: GameState): Todo[] {
   // 재고 적체(9차 판 64개월 — 오크소주 · 뉴본 피티드가 20개월 치 넘게 쌓였는데 할 일에 신호가 없었다, PROD 제안 2026-11-24): 팔 재고가 판매의 `OVERHANG.months` 개월 치를 넘으면
   // 국내 수요가 깎인다(`retail.ts overhangFactor` · `overhangMonths`, 하한 `OVERHANG.floor` — 판매 셈과 같은 함수). 홈 「돈 흐름」의 재고 과잉(overstock)은 주종 묶음 금액이라 "수요가 준다"는 보이지 않는다.
   // 가장 많이 깎인 제품 하나 + "외 n개" 한 줄. 값은 재고 · 판매 추세(공개 정보)라 I2 누수가 아니다
+  // [결정 #455] 안 팔리는 재고 — 재고가 있는데 UNSOLD_TODO_MONTHS달 연달아 0병(11차: 네 제품 1,885병이 5 ~ 11달 0병인데 할 일이 없었다). 닫기는 제품마다.
+  // 같은 제품은 아래 재고 과잉 줄에서 뺀다(0병이면 재고 개월이 커서 거기도 걸린다 — 까닭은 이 줄이 더 많이 말한다)
+  const unsold = unsoldStock(s);
+  if (unsold.length) {
+    const { p, months, reasons } = unsold[0]!;
+    out.push({ id: `unsold:${p.id}`, level: 'warn', closable: true, text: `「${p.name}」 재고 ${p.stockBottles.toLocaleString()}병이 ${months}달째 한 병도 안 팔렸다${reasons.length ? ` — 까닭 후보: ${reasons.map((r, i) => `(${i + 1}) ${r}`).join(' ')}` : ' — 값 · 품질 · 같은 종류 제품을 판매 탭에서 견줘 보라'}${unsold.length > 1 ? ` · 외 ${unsold.length - 1}개 제품` : ''}`, action: '판매', target: { tab: 'sales' } });
+  }
+  const unsoldIds = new Set(unsold.map((x) => x.p.id));
   {
-    const hit = s.commerce.products.filter((p) => !p.dutyFreeOnly && p.stockBottles > 0).map((p) => ({ p, f: overhangFactor(p, s.month), m: overhangMonths(p, s.month) ?? 0 })).filter((x) => x.f < 1).sort((a, b) => a.f - b.f || b.m - a.m || a.p.id.localeCompare(b.p.id)); // 하한(×0.6)에 여럿이면 더 많이 쌓인 제품
+    const hit = s.commerce.products.filter((p) => !p.dutyFreeOnly && p.stockBottles > 0 && !unsoldIds.has(p.id)).map((p) => ({ p, f: overhangFactor(p, s.month), m: overhangMonths(p, s.month) ?? 0 })).filter((x) => x.f < 1).sort((a, b) => a.f - b.f || b.m - a.m || a.p.id.localeCompare(b.p.id)); // 하한(×0.6)에 여럿이면 더 많이 쌓인 제품
     if (hit.length) {
       const { p, f, m } = hit[0]!;
       out.push({ id: 'overhang', level: 'warn', text: `「${p.name}」 재고 ${m.toFixed(1)}개월 치 — 수요 ×${f.toFixed(2)}(팔 재고가 ${OVERHANG.months}개월 치를 넘게 쌓이면 줄어든다)${hit.length > 1 ? ` 외 ${hit.length - 1}개 제품` : ''} · 값을 내리거나 보충 · 병입을 멈춘다`, action: '판매', target: { tab: 'sales' } });
@@ -665,6 +792,16 @@ export function monthTodos(s: GameState): Todo[] {
   if (wh.months < RESTOCK_MONTHS) {
     if (ready > 0) out.push({ id: 'whisky', level: 'info', text: `위스키 재고 ${wh.stock ? `${wh.months.toFixed(1)}개월 치` : '없음'} — 숙성 ${min}개월을 채운 통 ${ready}개를 병입할 수 있다${readyReserved ? ` (플래그십 예비 ${readyReserved}통은 빼고 셌다)` : ''}`, action: '블렌딩·병입', target: { tab: 'bottling' } });
     else if (readyReserved > 0) out.push({ id: 'whisky', level: 'info', text: `위스키 재고 ${wh.stock ? `${wh.months.toFixed(1)}개월 치` : '없음'} — 숙성 ${min}개월을 채운 통은 플래그십 예비 ${readyReserved}통뿐이다. 예비 통을 병입하면 12년 목표가 늦어진다 — 다음 통이 ${min}개월을 채울 때까지 기다리거나, 꼭 필요하면 예비를 풀고 쓴다`, action: '블렌딩·병입', target: { tab: 'bottling' } });
+  }
+  // [제안 P-ARCH-99 · 결정 #444 ②] 중반 목표 「3년 숙성 위스키를 판다」가 아직인데 3년 넘은 통이 있고 3년 표기 제품이 없다 — 11차 판: 38개월부터 낼 수 있었는데
+  // 71개월(마감 한 달 전)에 냈다(오너 답 「까먹었다」, docs/playtest/11/arch.md ③). 목표 칸에는 마감만 보여 「이제 낼 수 있다」를 알리지 않았다. info · 마감 AGED3_TODO_MONTHS개월 전부터만(숙제 목록 반론)
+  {
+    const aged = aged3Todo(s);
+    if (aged) out.push({ id: 'aged3', level: 'info', text: `3년 넘게 숙성한 통 ${aged.casks}개 — 3년 표기 위스키를 낼 수 있다(중반 목표 「3년 숙성 위스키를 판다」 · ${aged.left}개월 남음). 블렌딩·병입에서 3년 넘은 통만 골라 새 제품으로 병입한다`, action: '블렌딩·병입', target: { tab: 'bottling' } });
+  }
+  {
+    const ft = finishTry(s);
+    if (ft) out.push({ id: 'finish-try', level: 'info', closable: true, text: `피니싱을 아직 한 번도 하지 않았다 — 3년 넘은 몰트 통 ${ft.casks}개. 셰리 · 버번 시즈닝 통으로 옮겨 ${FINISH_LABEL.minMonths}개월 이상 두면 「○○ 캐스크 피니시」 표기가 붙어 매력 · 기대 가격 ×${FINISH_LABEL.appeal}(그보다 짧으면 효과 없음). 품질은 몇 개월이면 크게 나빠지지 않고(어린 원액은 오르기도 한다), 오래 두면 내려간다 — 숙성 중인 캐스크 줄의 「피니싱」에서 통 종류마다 효과를 보고 고른다(한 통에 한 번만)`, action: '숙성 중인 캐스크', target: { anchor: 'mvp-warehouse' } });
   }
   // 방재 설비가 있었으면 막았을 재해를 최근 2년에 겪었다 ([제안 P-MGT-61] — 7차 판: 폭설 3회·한파 1회로 생산 4개월 정지, 제설·난방을 짓지 않았다). 설비 값을 낼 현금이 있을 때만
   if (s.scenario) {

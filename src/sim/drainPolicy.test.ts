@@ -33,10 +33,10 @@ describe('[결정 #441] D 원액 소화', () => {
     const lpa = new Map<string, number>();
     for (const p of ps) for (const x of autoRestockSources(s, p)) lpa.set(`${x.comp.source}:${x.comp.id}`, x.lot.volumeL * x.lot.abv);
     const totalLpa = [...lpa.values()].reduce((t, v) => t + v, 0);
-    const splitLpa = ps.reduce((t, p) => t + matchingCaskBottles(s, p) * p.abv * (p.bottleMl / 1000), 0);
+    const splitLpa = ps.reduce((t, p) => t + matchingCaskBottles(s, p, 12) * p.abv * (p.bottleMl / 1000), 0);
     expect(splitLpa).toBeLessThanOrEqual(totalLpa + 1);
-    expect(matchingCaskBottles(s, byName(s, '김포 시그니처 블랜드'))).toBe(0);
-    expect(matchingCaskBottles(s, byName(s, '김포 소주'))).toBeGreaterThan(0);
+    expect(matchingCaskBottles(s, byName(s, '김포 시그니처 블랜드'), 12)).toBe(0);
+    expect(matchingCaskBottles(s, byName(s, '김포 소주'), 12)).toBeGreaterThan(0);
   });
 
   it('원액이 없는 「시그니처 블랜드」(병 317 · 11만 원 ×2.42)는 올린다 — 한 달 한 단계(+0.1), 목표는 ×2 위', () => {
@@ -52,8 +52,10 @@ describe('[결정 #441] D 원액 소화', () => {
     expect(d.why).toMatch(/원액 소화 — 병 317 \+ 맞는 원액 0병을 12개월에 팔 값 ×4\.00 — 상한 ×4\.00에서도 다 팔린다, 가드로 한 단계\(×\d\.\d\d\)/);
   });
 
-  it('원액이 넉넉한 「김포 블렌디드」는 내린다(한 단계) · 바닥은 이익 나는 값', () => {
-    const s = load(S153); const ks = knownState(s); const p = byName(ks, '김포 블렌디드');
+  // [P-MKT-57] 「김포 블렌디드」(12 ~ 24개월 · 원액 4,735병 중 17 ~ 24개월 통이 대부분)는 12개월 안에 상한을 넘을 통을 덜 세어 내리지 않게 됐다 →
+  // 상한이 없는 「싱글몰트 5년」(24개월 이상 · 원액 5,166병 · 월 63병)으로 바꿨다(caskHorizon.test.ts)
+  it('원액이 넉넉한 「김포 싱글몰트 5년」은 내린다(한 단계) · 바닥은 이익 나는 값', () => {
+    const s = load(S153); const ks = knownState(s); const p = byName(ks, '김포 싱글몰트 5년');
     const sug = currentSuggested(ks, p);
     const t = drainTarget(ks, p, moy(s), 12)!;
     expect(t.factor).toBeLessThan(p.price / sug);

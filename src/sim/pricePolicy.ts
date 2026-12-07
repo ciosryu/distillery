@@ -6,7 +6,7 @@
 //   C 프리미엄 유지(premium) = 목표 배수 유지(기본 n = 1.3), 분기 경계에서만 맞춘다. 적체면 분기에 한 단계 내림, 판매 0이 3개월이면 하한을 낮춘다
 //   D 원액 소화(drain, [결정 #441]) = 공급(병 재고 + 표기에 맞는 통 원액, 같은 원액을 쓰는 제품 수로 나눔)이 기간 H(기본 12개월)에 팔리는 값 + 한 달 한 단계 가드
 // 모든 배수는 기준가(currentSuggested — 권장가 식 그대로) 대비 한 가지 뜻이다(PROD AP3-PROD-1, P-PROD-53). 값은 100원 단위로 반올림한다(#200과 같다)
-import { AUTO_PRICE_FACTORS, autoRestockSources, bestAutoPrice, currentSuggested } from './economics';
+import { AUTO_PRICE_FACTORS, autoRestockCeiling, autoRestockSources, bestAutoPrice, currentSuggested } from './economics';
 import { bottleMargin, knownState, priceOptions, SELL_THROUGH_MONTHS, sellOutPrice, STOCKOUT_LOOKBACK_MONTHS } from './market';
 import { outboundLogistics } from './sites';
 import { DEFAULT_POLICY_N, defaultPolicyPrice } from './content/market';
@@ -93,8 +93,12 @@ export function zeroSalesRun(s: GameState, productId: string, limit = 12): numbe
  * [결정 #441] D의 「맞는 원액」(병) — 자동 납품이 이 제품에 쓸 수 있는 원액(`autoRestockSources` — 표기 · 레시피 · 스타일이 맞는 통 · 탱크, 자동 납품을 켜지 않아도)을 병으로 바꾼 값.
  * **같은 원액을 쓸 수 있는 다른 진열 제품이 있으면 그 수로 나눈다**(겹쳐 세지 않게 — 단순한 안, PROD 자동 납품 우선순위와 맞추는 것은 뒤). 「진열 제품」 = 재고가 있거나
  * 최근 6개월(`STOCKOUT_LOOKBACK_MONTHS` — T8과 같은 잣대) 안에 판 제품 · 면세 전용 제외. 원액 양은 보이는 값이라 품질을 읽지 않는다(I2)
+ *
+ * [P-MKT-57 · 결정 #444 ①] **기간 H 안에 이 제품의 통 범위 상한(`autoRestockCeiling`)을 넘을 통은 넘기 전 개월만큼만 센다** — 몫 = min(1, (상한 − 통 개월 + 1) ÷ H).
+ * 상한을 넘은 통은 이 제품이 더는 쓸 수 없다(더 높은 연수 제품의 원액이 되거나 남는다). 11차 「더 퍼스트」(12 ~ 24개월)는 23개월 통까지 12개월 공급으로 셌다.
+ * 상한이 없는 제품(소주 용기 · 뉴본 탱크 · 상한을 두지 않은 위스키)은 그대로다. 범위에 곧 들어올 어린 통은 지금처럼 세지 않는다
  */
-export function matchingCaskBottles(s: GameState, p: Product): number {
+export function matchingCaskBottles(s: GameState, p: Product, horizon: number): number {
   const perBottle = p.abv * (p.bottleMl / 1000);
   if (perBottle <= 0) return 0;
   const mine = autoRestockSources(s, p);
@@ -106,7 +110,10 @@ export function matchingCaskBottles(s: GameState, p: Product): number {
     if (x.id === p.id || x.dutyFreeOnly || (x.stockBottles <= 0 && !sold.has(x.id))) continue;
     for (const y of autoRestockSources(s, x)) users.set(key(y), (users.get(key(y)) ?? 0) + 1);
   }
-  return Math.floor(mine.reduce((t, x) => t + (x.lot.volumeL * x.lot.abv) / (1 + (users.get(key(x)) ?? 0)), 0) / perBottle);
+  const ceil = autoRestockCeiling(s, p);
+  const h = Math.max(1, horizon);
+  const share = (x: (typeof mine)[number]) => (x.comp.source === 'cask' && Number.isFinite(ceil) ? Math.max(0, Math.min(1, (ceil - x.lot.oakMonths + 1) / h)) : 1);
+  return Math.floor(mine.reduce((t, x) => t + (x.lot.volumeL * x.lot.abv * share(x)) / (1 + (users.get(key(x)) ?? 0)), 0) / perBottle);
 }
 
 /** D의 바닥 배수 — drainMin과 「병당 공헌 > 0」 중 높은 쪽(0.05 간격으로 찾는다, drainMax까지). 없으면 null */
@@ -131,7 +138,7 @@ export function drainTarget(s: GameState, p: Product, monthOfYear: number, horiz
   const sug = currentSuggested(s, p);
   const b = drainBounds(s, p);
   if (sug <= 0 || b == null) return null;
-  const cask = matchingCaskBottles(s, p);
+  const cask = matchingCaskBottles(s, p, horizon);
   const r = sellOutPrice(knownState(s), p.id, monthOfYear, horizon, p.stockBottles + cask, b.lo, b.hi);
   if (!r) return null;
   return { price: r.price, factor: r.price / sug, at: r.at, stock: p.stockBottles, cask };
@@ -159,7 +166,7 @@ export function profitPlan(s: GameState, p: Product, monthOfYear: number, h: num
   const ks = knownState(s);
   const kp = ks.commerce.products.find((x) => x.id === p.id) ?? p;
   const b = drainBounds(ks, kp);
-  const supply = p.stockBottles + (p.autoRestock ? matchingCaskBottles(s, p) : 0);
+  const supply = p.stockBottles + (p.autoRestock ? matchingCaskBottles(s, p, SELL_THROUGH_MONTHS) : 0);
   const st = b ? sellOutPrice(ks, p.id, monthOfYear, SELL_THROUGH_MONTHS, supply, b.lo, b.hi)?.price ?? null : null;
   const prices = [...AUTO_PRICE_FACTORS.map((f) => sug * f), ...(st != null ? [st] : []), p.price];
   const opts = priceOptions(s, p, monthOfYear, prices.map((v) => v / p.price));

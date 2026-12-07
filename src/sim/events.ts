@@ -19,6 +19,7 @@ import { addWeatherShock } from './weather';
 import { addTrendShift } from './blendTable';
 import { HEX_LABEL } from './blendRadar';
 import { caskBookValue, creditClaim, newLedger, settleClaims, type LossLedger } from './insurance';
+import { lossSizeMul, mul } from './mgtKnobs';
 import { isUnlocked, riskMul } from './research';
 import { sellFromLots } from './lots';
 import { lpaOf, scaleLedger } from './ledger';
@@ -393,6 +394,57 @@ export function undefendedDisasters(s: GameState, months = 24): { defId: string;
  */
 function rollChance(def: EventDef, region: ReturnType<typeof regionOf>, site: ReturnType<typeof siteOf>, s: Pick<GameState, 'difficulty'>): number {
   return def.chance * (region.eventWeights[def.category] ?? 1) * (site.eventBoost?.[def.id] ?? 1) * EVENT_RATE * domainEventMul(s, def.domain);
+}
+
+// ───────────── 방재 설비 카드 — 이 입지에서 막는 재해 · 확률 · 한 번 피해 ([결정 #444] ⑤ · P-MGT-74) ─────────────
+
+/** 방재 설비 하나가 막는 재해 하나 — `here`가 거짓이면 이 지역 · 입지에서 일어나지 않는다(예: 김포의 태풍) */
+export interface FacilityRisk { defId: string; title: string; here: boolean; months: number[]; monthChance: number; yearChance: number; damage: string[]; needsFilledCasks: boolean }
+
+/**
+ * 방재 설비가 막는 재해마다 이 판의 발생 확률과 한 번 피해 — 화면 안내용, 상태 · 난수를 바꾸지 않는다.
+ * 달 확률은 `runEvents`와 같은 `rollChance`(지역 가중 × 입지 가중 × 전체 배수 × 난이도 영역 배수), 한 해 확률은 그 달들에 한 번 이상(1 − Π(1 − p)).
+ * 쿨다운(12 ~ 60개월) · 한 달 상한(2건)은 빼고 센다 — 「한 해 약」으로만 적는다. 피해는 `fire`가 쓰는 것과 같이 PROD 손잡이(`tuneEventEffects`) ·
+ * 연구 감면 × 난이도 피해 크기(`riskMul` × `incidents.lossSize`) · 난이도 기간 배수를 거친 값이다(Normal은 정의 그대로)
+ */
+export function facilityRisks(s: GameState, facilityId: string): FacilityRisk[] {
+  const fac = EQUIPMENT[facilityId];
+  if (!fac || fac.kind !== 'facility') return [];
+  const region = regionOf(s);
+  const site = siteOf(s);
+  return fac.defends.map((id) => EVENT[id]).filter((def): def is EventDef => !!def).map((def) => {
+    const atSite = !!def.sites?.includes(site.id);
+    const here = !isLocked(s, `event:${def.id}`) && (atSite || (!def.sitesOnly && (!def.regions || def.regions.includes(s.regionId))));
+    const months = def.months ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    const p = here ? Math.min(1, rollChance(def, region, site, s)) : 0;
+    const dm = mul(riskMul(s, `event:${def.id}`), lossSizeMul(s));
+    const kd = eventDurationMul(s, def.domain);
+    const pct = (x: number) => `${+(Math.min(1, x * dm) * 100).toFixed(1)}`;
+    const span = (a: number, b: number, f: (x: number) => string) => (a === b ? f(a) : `${f(a)} ~ ${f(b)}`);
+    const damage: string[] = [];
+    for (const e of tuneEventEffects(s, def, def.effects ?? [])) {
+      if (e.type === 'cash' && e.amount < 0) damage.push(`현금 −${Math.round((-e.amount * dm) / 10_000).toLocaleString()}만 원`);
+      else if (e.type === 'modifier' && e.key === 'production' && e.factor === 0) damage.push(`생산 ${span(e.months[0], e.months[1], (m) => `${kd === 1 ? m : Math.max(1, Math.round(m * kd))}`)}개월 멈춤`);
+      else if (e.type === 'stillDown') damage.push(`증류기 1대 ${e.months}개월 멈춤`);
+      else if (e.type === 'caskVolumeLoss') damage.push(`통 원액 ${pct(e.share)}% 잃음`);
+      else if (e.type === 'caskLoss') damage.push(`통 ${span(e.share[0], e.share[1], pct)}% 잃음`);
+      else if (e.type === 'contaminate') damage.push(`통 ${span(e.share[0], e.share[1], pct)}% 오염`);
+    }
+    return { defId: def.id, title: def.title, here, months, monthChance: p, yearChance: 1 - months.reduce((q) => q * (1 - p), 1), damage, needsFilledCasks: (def.requires ?? []).includes('filledCasks') };
+  });
+}
+
+/** 설비 카드 한 줄 — 「이 입지: 집중호우 침수 — 7 · 8월 · 한 해 약 8% · 한 번 통 원액 2% 잃음 · … / 태풍 상륙: 이 입지에서 일어나지 않음」. 막는 재해가 없으면 빈 문자열 */
+export function facilityRiskLine(s: GameState, facilityId: string): string {
+  const risks = facilityRisks(s, facilityId);
+  if (!risks.length) return '';
+  const here = risks.filter((r) => r.here);
+  const away = risks.filter((r) => !r.here);
+  const mon = (m: number[]) => (m.length === 12 ? '아무 달' : `${m.join(' · ')}월`);
+  const yr = (x: number) => (x >= 0.995 ? '거의 해마다' : x < 0.005 ? '1% 미만' : `약 ${Math.round(x * 100)}%`);
+  const parts = here.map((r) => `${r.title} — ${mon(r.months)}${r.needsFilledCasks ? '(채운 통이 있을 때)' : ''} · 한 해 ${yr(r.yearChance)} · 한 번 ${r.damage.join(' · ') || '피해 없음'}`);
+  const tail = away.length ? `${away.map((r) => r.title).join(' · ')}: 이 입지에서 일어나지 않음` : '';
+  return here.length ? `이 입지: ${parts.join(' / ')}${tail ? ` / ${tail}` : ''}` : `이 입지에는 막을 재해가 없음(${away.map((r) => r.title).join(' · ')})`;
 }
 
 // ───────────── 매크로 이벤트 조기 경보 (ENG-3, #189) ─────────────
