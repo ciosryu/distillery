@@ -367,7 +367,8 @@ function r1r2(s: GameState, m: number, run: Run): GameState {
   if (R_RACK != null && m >= R_RACK) {
     const free = s.inventory.casks.filter((c) => !c.contents && !c.owner).length;
     const cap = warehouseCapacity(s), used = s.inventory.casks.length;
-    if (cap - used < 20 && free < 20 && spare(cost('warehouse_rack_100')) && buy('warehouse_rack_100')) r1.racks = (r1.racks ?? 0) + 1;
+    const building = s.production.equipment.some((e) => e.catalogId === 'warehouse_rack_100' && e.readyMonth > s.month); // 짓는 중인 랙이 있으면 기다린다(납기 6개월 — 안 세면 매달 또 산다)
+    if (!building && cap - used < 20 && free < 20 && spare(cost('warehouse_rack_100')) && buy('warehouse_rack_100')) r1.racks = (r1.racks ?? 0) + 1;
   }
   return s;
 }
