@@ -4,6 +4,8 @@
 // 공개 정보(단계 · 잠금 · 보유 설비 · 목표 기록 · 달)만 읽는다 — sim · 세이브에 닿지 않는다. "본 적 있음"은 화면 쪽(seenChoices.ts, 세이브 밖)
 import { campaignWon, rulesVersionOf, stagesOf, visibleLateGoals, type GameState } from '../sim';
 import { refillBlocker } from '../sim/actions.prod';
+import { RETAIL_OFFER_MONTHS } from '../sim/deals';
+import { offerExpiryText } from './offerExpiry';
 import { onggiAutoFillOn } from '../sim/autoFill';
 import { ibAgedCaskCount } from '../sim/bulk';
 import { fillOutlookQuality } from '../sim/agedOutlook';
@@ -21,8 +23,8 @@ export const NEW_CHOICE_MONTHS = 12;
 export const NEW_CHOICE_SHOWN = 3;
 /** [결정 #462 S1 · midgame.md M1] 중반 띠의 달 `[튜닝]` — G(12년 후보 통을 무엇으로 채울까) 72. D(대형 유통 받을 제안)는 단계 y7_retail(84)이 연 뒤 제안이 올 때마다. I(증류기 개조 소식)는 넣지 않는다([결정 #462]) */
 export const MID_NEWS = { refill12: 72 } as const;
-/** 대형 유통 제안이 오고 만료되기까지 개월 — deals.ts `expiresMonth: s.month + 3`과 같은 값(newChoices.test가 맞춰 본다) */
-export const RETAIL_OFFER_MONTHS = 3;
+/** 대형 유통 제안이 오고 만료되기까지 개월 — `deals.ts`의 상수 그대로(MKT #1480) */
+export { RETAIL_OFFER_MONTHS };
 
 export interface NewChoice {
   /** 본 적 있음 기록 키(판마다) */
@@ -140,7 +142,7 @@ export function newChoices(s: GameState, opsOn: boolean): NewChoice[] {
     const o = s.commerce.retailOffers[0]!;
     const more = s.commerce.retailOffers.length - 1;
     out.push({ key: `mid:retail:${o.id}`, openedMonth: o.expiresMonth - RETAIL_OFFER_MONTHS, title: '받을 제안 — 대형 유통 납품',
-      text: `${o.partner} · ${CATEGORY[o.category].nameKo} 월 ${o.bottlesPerMonth.toLocaleString()}병 · 출고가 × ${Math.round(o.priceFactor * 100)}% · ${o.termMonths}개월 · 못 채우면 병당 ${o.penaltyPerBottle.toLocaleString()}원 위약금 — ${o.expiresMonth - s.month <= 0 ? '이번 달 만료' : `${o.expiresMonth - s.month}개월 후 만료`}${more ? ` (외 ${more}건)` : ''}. 받기 전에 원액 B2B 탭에서 지금 재고로 몇 개월 채우는지 본다`,
+      text: `${o.partner} · ${CATEGORY[o.category].nameKo} 월 ${o.bottlesPerMonth.toLocaleString()}병 · 출고가 × ${Math.round(o.priceFactor * 100)}% · ${o.termMonths}개월 · 못 채우면 병당 ${o.penaltyPerBottle.toLocaleString()}원 위약금 — ${offerExpiryText(o.expiresMonth, s.month)}${more ? ` (외 ${more}건)` : ''}. 받기 전에 원액 B2B 탭에서 지금 재고로 몇 개월 채우는지 본다`,
       go: { target: { tab: 'b2b' }, label: '원액 B2B 탭' } });
   }
   // 지을 수 있는 시설이 붙은 줄을 맨 앞에(오너: "VIP라운지나 어떤 시설을 지을수있게 되거나") → 운영 모드 → 단계 · 중반 소식 → 후반 목표 → 옹기 · 리필. 같은 무리는 최근 것 먼저
