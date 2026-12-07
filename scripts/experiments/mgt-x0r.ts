@@ -358,7 +358,9 @@ setP8Hooks({
       if (!pool.length || (stock >= HOLD_STOCK && pool[0]!.contents!.oakMonths < 132)) return undefined;
       // 같은 연수 계열끼리 묶어 한 달에 한 계열 — 가장 오래된 통의 계열부터
       const line = HOLD_LINE(pool[0]!.contents!.oakMonths);
-      const picks = pool.filter((c) => HOLD_LINE(c.contents!.oakMonths) === line).slice(0, HOLD_N);
+      // 132개월↑은 한 달에 몇 통이든 다 푼다(HOLD_N으로 자르면 남은 통이 144에 닿는다 — 40시드 시험: 품질 80↑ 판 35 → 25)
+      const urgent = pool.filter((c) => c.contents!.oakMonths >= 132);
+      const picks = urgent.length ? urgent : pool.filter((c) => HOLD_LINE(c.contents!.oakMonths) === line).slice(0, HOLD_N);
       const comps = picks.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
       const beforeBottles = s.commerce.products.filter((x) => isHoldLine(x.name)).reduce((a, x) => a + x.stockBottles, 0);
       const t = api.bottleAs(s, p, comps, { name: line, targetAbv: 0.46, bottleMl: 700, chillFilter: false, packagingId: 'premium' }, 'whisky') as GameState;

@@ -2,7 +2,7 @@
 // 「지루함」이 아니라 **결정할 것이 없는 구간 · 돈이 묶인 구간 · 사람 판이 찾던 이상 징후**를 센다. 보정 근거는 사람 2판(10 · 11차)이라 참고값이다.
 //
 //  ① 새 결정 간격 — 단계 열림 · 목표 달성/기한 · 선택 이벤트 · 제안(납품 · IB 입찰) · 판정 사이의 개월 수. 가장 긴 빈 구간과 연차별 건수
-//  ② 쓸 곳 없는 현금 — 월말 현금 ≥ 최근 12개월 지출 합인 달 수(`idleCash`) · 그 가운데 살 수 있는 한 번짜리 시설이 하나도 없는 달 수(`idleNoSink` — 상태가 있을 때만)
+//  ② 쓸 곳 없는 현금 — 월말 현금 ≥ 최근 12개월 지출 합이고 최근 12개월 영업 현금이 +인 달 수(`idleCash` — 창업 자금이 남아 있는 초반은 세지 않는다) · 그 가운데 살 수 있는 한 번짜리 시설이 하나도 없는 달 수(`idleNoSink` — 상태가 있을 때만)
 //  ③ 예상 플레이 분 — 행동 종류 기록(사람 플레이 기록)에 실측 단가를 곱한다(`minutesOf`). 봇 판은 행동 기록이 없어 상태 변화 수(`changes` — 자동 포함)만 낸다
 //  ④ 병목 — 품절 수요 병 · 소매 역량이 찬 달 · 빈 통 비율(상태가 있을 때만)
 //  ⑤ 이상 징후 — 아는 품질 − 참 품질 > 10인 재고 제품 · 재고가 있는데 석 달 0병 · 같은 메모 되풀이(24개월 안 6번↑) · 답 없이 만료된 제안
@@ -64,6 +64,7 @@ export class Probe {
   private perYear: Record<number, number> = {};
   private byKind: Partial<Record<DecisionKind, number>> = {};
   private spend: number[] = [];
+  private op: number[] = [];
   private idle = 0; private idleFirst: number | null = null;
   private noSink: number | null = null; private noSinkFirst: number | null = null;
   private stockout = 0; private stockoutMonths = 0; private retailFull = 0;
@@ -85,7 +86,9 @@ export class Probe {
     // ②
     this.spend.push(Object.values(r.expenses).reduce((a, b) => a + b, 0));
     const yearSpend = this.spend.slice(-12).reduce((a, b) => a + b, 0) * (12 / Math.min(12, this.spend.length));
-    const idle = r.cashEnd >= yearSpend * (PROBE.idleCashMonths / 12) && this.spend.length >= 12;
+    this.op.push(r.operatingCash ?? 0);
+    // 벌어서 쌓인 현금만 센다 — 창업 자금이 남은 초반(영업 현금 −)은 「쓸 곳 없는 돈」이 아니다(마이크로 40시드: 이 조건이 없으면 11개월부터 잡힌다)
+    const idle = r.cashEnd >= yearSpend * (PROBE.idleCashMonths / 12) && this.spend.length >= 12 && this.op.slice(-12).reduce((a, b) => a + b, 0) > 0;
     if (idle) { this.idle++; this.idleFirst ??= r.month; }
     if (s) { this.noSink ??= 0; if (idle && !hasOneTimeSink(s)) { this.noSink++; this.noSinkFirst ??= r.month; } }
     // ④
