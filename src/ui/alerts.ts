@@ -120,7 +120,7 @@ export function paymentJump(sched: LoanMonth[]): { month: number; from: number; 
 export type TodoTarget = { tab: string } | { anchor: string };
 /** 할 일 줄에서 바로 실행하는 버튼(이동 대신) — 되돌릴 수 있는 설정만(#240 되돌릴 수 없는 버튼 원칙) */
 export interface TodoQuick { label: string; action: Action; done: string }
-export interface Todo { id: string; level: 'danger' | 'warn' | 'info'; text: string; action: string; target: TodoTarget; quick?: TodoQuick; /** [결정 #448] 줄에 「닫기」 — 닫으면 이 판(시드)에서 다시 뜨지 않는다(브라우저 저장 · 상태 밖) */ closable?: true }
+export interface Todo { id: string; level: 'danger' | 'warn' | 'info'; text: string; action: string; target: TodoTarget; quick?: TodoQuick; /** [결정 #448] 줄에 「닫기」 — 닫으면 이 판(시드)에서 다시 뜨지 않는다(브라우저 저장 · 상태 밖) */ closable?: true; /** [결정 #462 S3] 기한이 이번 달 — 목록이 길어 접혀도 늘 보인다 */ pin?: true }
 
 const SOJU = 'soju_distilled';
 const WHISKY_CATS = new Set(['whisky', 'grain_whisky', 'blended_whisky']);
@@ -360,6 +360,45 @@ const todoRank = (id: string) => { if (id.startsWith('stage-')) return -1; const
 // danger 등급은 새 기능 바로 아래로 올린다(같은 danger끼리는 위 순서) — 6차 판: 오래 통입 대기(fill danger)가 할 일 3번째에 묻혔다
 const todoKey = (t: Todo) => (t.level === 'danger' && !t.id.startsWith('stage-') ? -1 + todoRank(t.id) / 100 : todoRank(t.id));
 
+/** [결정 #462 S3] 한 번에 펼쳐 보이는 할 일 줄 수 `[잠정 · 튜닝]` — 40시드 사람형 봇 판에서 6년 차부터 달 평균 8줄을 넘고 10년 차 뒤 11 ~ 12줄이다(`ui-volume.md`) */
+export const TODO_SHOWN = 6;
+/** [결정 #462 S3] 접힌 줄을 「외 n줄 — 종류 이름」으로 알릴 때의 짧은 이름. 새 할 일 종류를 넣으면 여기에도 한 줄(시험이 빠진 것을 잡는다) */
+export const TODO_LABEL: Record<(typeof TODO_ORDER)[number], string> = {
+  'flagship-low': '12년 후보 부족', 'flagship-ready': '12년 병입', 'loan-jump': '대출 납부 오름', 'malt-stopped': '몰트 생산 멈춤', cutback: '줄인 생산', visitor: '비지터 센터',
+  stockout: '품절 · 결품', 'retail-short': '납품 미달', 'batch-short': '생산 미달', overhang: '쌓인 재고', unsold: '안 팔리는 재고', 'contam-cand': '후보 통 오염',
+  'slots-over': '숙성고 넘침', 'casks-low': '빈 통 부족', 'cask-bid': 'IB 입찰', specialist: '전문가 선택', 'aging-check-idle': '숙성 점검 헛돎', 'export-starve': '수출이 재고를 가져감',
+  'restock-starved': '자동 납품 못 채움', 'restock-short': '자동 납품 원액 없음', 'restock-contest': '자동 납품 통 다툼', 'finish-long': '오랜 피니싱', handfill: '핸드필 통 없음', fill: '통입 대기',
+  'soju-supply': '소주 생산 부족', 'soju-glut': '소주 넘침', defense: '방재 설비', whisky: '위스키 병입', aged3: '3년 넘은 통', 'finish-try': '피니싱 해 보기',
+  soju: '소주 병입', 'idle-cash': '쌓인 현금', 'onggi-idle': '빈 옹기', 'reserve-tannin': '예비 통 나무 맛', sample: '샘플',
+};
+export const todoLabel = (id: string): string => (TODO_LABEL as Record<string, string>)[id.split(':')[0]!] ?? '그 밖';
+
+/**
+ * [결정 #462 S3] 긴 할 일 목록을 「보이는 줄」과 「접힌 줄」로 나눈다 — 줄을 지우지 않는다(접힌 줄은 「외 n줄 더 보기」로 한 번에 펼친다).
+ * - 늘 보이는 것: danger · 기한이 이번 달(`pin`). 이것만으로 상한을 넘으면 넘는 대로 다 보인다
+ * - 남는 자리는 warn → info 순서로, 같은 등급 안에서는 원래 순서(`TODO_ORDER`)대로 채운다
+ * - 접힐 줄이 하나뿐이면 접지 않는다(「외 1줄」 한 줄이 그 줄 자리를 그대로 쓴다)
+ * 보이는 줄 · 접힌 줄 모두 받은 순서를 지킨다
+ */
+export function splitTodos(todos: readonly Todo[], cap = TODO_SHOWN): { shown: Todo[]; folded: Todo[] } {
+  if (todos.length <= cap + 1) return { shown: [...todos], folded: [] };
+  const keep = new Set<Todo>(todos.filter((t) => t.level === 'danger' || t.pin));
+  for (const level of ['warn', 'info'] as const) for (const t of todos) if (keep.size < cap && t.level === level) keep.add(t);
+  const folded = todos.filter((t) => !keep.has(t));
+  return folded.length <= 1 ? { shown: [...todos], folded: [] } : { shown: todos.filter((t) => keep.has(t)), folded };
+}
+
+/** 접힌 줄 한 줄 요약 — 「주의 2: 핸드필 통 없음 · 소주 생산 부족 / 안내 3: 통입 대기 · 쌓인 현금 · 샘플」(같은 종류는 「× n」) */
+export function foldedSummary(folded: readonly Todo[]): string {
+  const names = (level: Todo['level']) => {
+    const count = new Map<string, number>();
+    for (const t of folded) if (t.level === level) count.set(todoLabel(t.id), (count.get(todoLabel(t.id)) ?? 0) + 1);
+    return [...count].map(([k, n]) => (n > 1 ? `${k} × ${n}` : k));
+  };
+  const warn = [...names('danger'), ...names('warn')], info = names('info');
+  return [warn.length ? `주의 ${folded.filter((t) => t.level !== 'info').length}: ${warn.join(' · ')}` : '', info.length ? `안내 ${folded.filter((t) => t.level === 'info').length}: ${info.join(' · ')}` : ''].filter(Boolean).join(' / ');
+}
+
 /** [결정 #455] 재고가 있는데 연달아 0병인 달이 이만큼이면 할 일 `[튜닝]` (ARCH 안 3달) */
 export const UNSOLD_TODO_MONTHS = 3;
 /** [결정 #455] 「값이 기준가보다 높다」로 꼽는 배수 `[튜닝]` — 기준가 근처의 손 값은 까닭으로 치지 않는다 */
@@ -548,7 +587,7 @@ export function monthTodos(s: GameState): Todo[] {
     const b = [...s.b2b.caskBids].sort((x, y) => x.expiresMonth - y.expiresMonth)[0]!;
     const c = s.inventory.casks.find((x) => x.id === b.caskId)?.contents;
     const more = s.b2b.caskBids.length > 1 ? ` 외 ${s.b2b.caskBids.length - 1}건` : '';
-    out.push({ id: 'cask-bid', level: 'warn', text: `IB 입찰 제안 — ${b.buyerName}에서 통 ${b.caskId}${c ? `(숙성 ${Math.floor(c.oakMonths / 12)}년 ${c.oakMonths % 12}개월)` : ''}를 ${fmtWon(b.price)}에 사겠다고 한다${more} — ${b.expiresMonth - s.month <= 0 ? '이번 달까지' : '다음 달까지'} 답(안 하면 사라진다). 병입해 팔 때보다 싸다 — 다 못 팔 통이면 팔고, 12년 플래그십 후보면 남긴다`, action: '원액 B2B', target: { tab: 'b2b' } });
+    out.push({ id: 'cask-bid', level: 'warn', text: `IB 입찰 제안 — ${b.buyerName}에서 통 ${b.caskId}${c ? `(숙성 ${Math.floor(c.oakMonths / 12)}년 ${c.oakMonths % 12}개월)` : ''}를 ${fmtWon(b.price)}에 사겠다고 한다${more} — ${b.expiresMonth - s.month <= 0 ? '이번 달까지' : '다음 달까지'} 답(안 하면 사라진다). 병입해 팔 때보다 싸다 — 다 못 팔 통이면 팔고, 12년 플래그십 후보면 남긴다`, action: '원액 B2B', target: { tab: 'b2b' }, ...(b.expiresMonth - s.month <= 0 ? { pin: true as const } : {}) });
   }
   // 수출이 국내 재고를 먼저 가져갔다 (#257, 후반 확인 판 오너: 「더 퍼스트」 국내 품절을 몰랐다)
   if (s.scenario) {

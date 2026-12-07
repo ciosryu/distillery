@@ -6,9 +6,11 @@
 //   UIVOL_TOP=<n> 결산 메모 틀을 위에서 n개까지(기본 40 · 999면 전부 — 어떤 메모가 한 번이라도 떴는지 찾을 때)
 // 한계: 봇은 할 일을 「읽고」 움직이지 않는다 — 사람이 할 일을 따라 치우면 줄 수는 이보다 적다(상한에 가까운 값). 「닫기」([결정 #448])도 세지 않는다(닫지 않은 사람 기준).
 import type { GameState } from '../../src/sim';
-import { monthTodos, TODO_ORDER } from '../../src/ui/alerts';
+import { monthTodos, splitTodos, TODO_ORDER, TODO_SHOWN } from '../../src/ui/alerts';
 
-interface MonthRow { month: number; ids: string[]; hard: number; notes: string[] }
+interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]; /** [결정 #462 S3] 상한 뒤 — 보이는 줄 · 접힌 종류(주의/안내) · 보이는 줄 가운데 STALE_MONTHS달 넘게 떠 있는 줄 */ shown: number; foldedWarn: string[]; foldedInfo: string[]; staleShown: number }
+/** 「그대로 떠 있다」로 치는 달 수 — S3 다음 걸음(오래된 줄을 먼저 접기)의 근거를 재는 값이고 게임 규칙이 아니다 */
+export const STALE_MONTHS = 6;
 
 /** 메모 틀 — 제품 이름 · 숫자를 지워 같은 종류끼리 묶는다(앞 28자) */
 export const noteTemplate = (n: string) => n.replace(/「[^」]*」/g, '「·」').replace(/[\d,.]+/g, 'n').slice(0, 28);
@@ -33,12 +35,20 @@ export const WATCH_NOTES: [string, RegExp][] = [
 export class VolumeTracker {
   rows: MonthRow[] = [];
   private lastReport = -1;
+  private since = new Map<string, number>();
   observe(s: GameState): void {
     const todos = monthTodos(s);
     const r = s.history.reports.at(-1);
     const notes = r && r.month !== this.lastReport ? r.notes : [];
     if (r) this.lastReport = r.month;
-    this.rows.push({ month: s.month, ids: todos.map((t) => t.id.split(':')[0]!), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes] });
+    const now = new Set(todos.map((t) => t.id));
+    for (const id of now) if (!this.since.has(id)) this.since.set(id, s.month);
+    for (const id of [...this.since.keys()]) if (!now.has(id)) this.since.delete(id);
+    const { shown, folded } = splitTodos(todos);
+    const kind = (t: { id: string }) => t.id.split(':')[0]!;
+    this.rows.push({ month: s.month, ids: todos.map(kind), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes],
+      shown: shown.length, foldedWarn: folded.filter((t) => t.level !== 'info').map(kind), foldedInfo: folded.filter((t) => t.level === 'info').map(kind),
+      staleShown: shown.filter((t) => s.month - this.since.get(t.id)! >= STALE_MONTHS).length });
   }
 }
 
@@ -74,6 +84,22 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
     const c = rs.map((r) => r.ids.length), n = rs.map((r) => r.notes.length);
     console.log(`| ${y + 1} | ${avg(c).toFixed(1)} | ${q(c, 0.5)} | ${q(c, 0.9)} | ${Math.max(...c)} | ${avg(rs.map((r) => r.hard)).toFixed(1)} | ${Math.round((c.filter((x) => x > 8).length / c.length) * 100)}% | ${avg(n).toFixed(1)} | ${q(n, 0.9)} | ${Math.max(...n)} |`);
   }
+
+  // [결정 #462 S3] 상한(TODO_SHOWN) 뒤 — 보이는 줄 · 접힌 줄. 봇은 「닫기」 · 「펼치기」를 누르지 않는다
+  console.log(`\n**상한 ${TODO_SHOWN}줄 뒤([결정 #462 S3] \`splitTodos\`)**\n`);
+  console.log(`| 연차 | 전체 줄 평균 | 보이는 줄 평균 | 최대 | 접힌 달 | 주의가 접힌 달 | 상한을 넘겨 보인 달 | 보이는 줄 가운데 ${STALE_MONTHS}달 넘게 떠 있는 줄(평균) |`);
+  console.log('|---|---|---|---|---|---|---|---|');
+  const pct = (xs: boolean[]) => `${Math.round((xs.filter(Boolean).length / Math.max(1, xs.length)) * 100)}%`;
+  for (let y = 0; y * 12 <= maxMonth; y++) {
+    const rs = runs.flatMap((t) => t.rows.filter((r) => Math.floor(r.month / 12) === y));
+    if (!rs.length) continue;
+    console.log(`| ${y + 1} | ${avg(rs.map((r) => r.ids.length)).toFixed(1)} | ${avg(rs.map((r) => r.shown)).toFixed(1)} | ${Math.max(...rs.map((r) => r.shown))} | ${pct(rs.map((r) => r.foldedWarn.length + r.foldedInfo.length > 0))} | ${pct(rs.map((r) => r.foldedWarn.length > 0))} | ${pct(rs.map((r) => r.shown > TODO_SHOWN && r.foldedWarn.length + r.foldedInfo.length > 0))} | ${avg(rs.map((r) => r.staleShown)).toFixed(1)} |`);
+  }
+  const all = runs.flatMap((t) => t.rows);
+  const foldCount = (pick: (r: MonthRow) => string[]) => { const m = new Map<string, number>(); for (const r of all) for (const k of new Set(pick(r))) m.set(k, (m.get(k) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
+  const line = (xs: [string, number][]) => xs.slice(0, 10).map(([k, n]) => `${k} ${Math.round((n / all.length) * 100)}%`).join(' · ') || '없음';
+  console.log(`\n- 주의(warn)인데 접힌 종류(전체 달 가운데): ${line(foldCount((r) => r.foldedWarn))}`);
+  console.log(`- 안내(info)로 접힌 종류: ${line(foldCount((r) => r.foldedInfo))}`);
 
   const table = (title: string, per: Map<string, { first: number; months: number; streak: number }>[], keys: string[], lens: number[]) => {
     console.log(`\n${title}\n`);
