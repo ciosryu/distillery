@@ -38,6 +38,7 @@ import { campaignWon, caskEligibility } from '../../src/sim/ledger';
 import { FLAGSHIP_RESERVE_TAG, reserveCaskIds } from '../../src/sim/tags';
 import { knownReads } from '../../src/sim/blendTable';
 import { tanninOutlook } from '../../src/sim/warehouse';
+import { Probe } from './probe';
 import type { GameState } from '../../src/sim';
 import type { Cask } from '../../src/sim/types';
 
@@ -264,25 +265,53 @@ const runOf = (s: GameState, p: { name: string }, seed: number): Run => {
 const PRICES = process.env.XR_PRICES === '1';
 // XR_RESERVE=1 — [결정 #444] ③ P-ARCH-96 측정(2026-12-04): 자동 「플래그십 예비」 구성(tags.ts reserveCaskIds)을 첫 적격 달과 승리 직전 달에 #G 줄에 더한다 —
 // 통마다 [id, 통 종류, 채움 횟수, 목재 개월, 12년 탄닌 감점(tanninOutlook)]. 꺼 두면 출력은 바이트 동일
+// XR_HOLD=1 — 「쟁였다 풀기」 갈래(PROCESS §2.1 · MGT B-1, 11차 163개월 사람 판 근거 `docs/playtest/11/mgt.md` 163개월 0절 2): 사람은 8 ~ 10년 차에 위스키를 덜 팔고
+//   11년 차부터 5 ~ 9년 통을 값 높은 새 제품으로 풀었다(11 ~ 13년 차 흉내 봇 대비 +19.6억). X0는 「어린 통부터」 다 써서 120개월에 5년 넘은 통이 거의 없다 — 그래서 몫을 정해 쟁인다:
+//   ① XR_HOLD_FROM(기본 60)개월부터, 목재 XR_HOLD_MIN(기본 36)개월↑ 몰트 통 가운데 XR_HOLD_SHARE(기본 0.3 — 통 id · 채운 달로 정해지는 고정 몫)를 일반 병입(3년 계열)에서 빼 둔다
+//   ② XR_HOLD_RELEASE(기본 120)개월부터 쟁인 통 가운데 목재 60개월↑를 달마다 XR_HOLD_N(기본 2)통까지 「싱글 몰트 5년 · 8년 · 10년」 계열(프리미엄 병 · 46%)로 병입한다
+//   (그 계열 재고가 XR_HOLD_STOCK(기본 400)병 밑일 때) ③ 그 계열 가격은 사람 판 손 가격표(XR_HOLD_PRICE=H 기본 — 5년 17만 · 8년 25만 · 10년 35만 원, A|B|D면 3정책 엔진). 게임 예비 · 보호 통과 X0-R 2차 채움 통은 쟁이지도 풀지도 않는다.
+//   꺼 두면 출력은 바이트 동일. #G 줄에 `hold`(풀기 첫 달 쟁여 둔 통 수 · 병입 통 · 병 수)를 더한다
+const HOLD = process.env.XR_HOLD === '1';
+const HOLD_FROM = Number(process.env.XR_HOLD_FROM ?? 60), HOLD_RELEASE = Number(process.env.XR_HOLD_RELEASE ?? 120), HOLD_MIN = Number(process.env.XR_HOLD_MIN ?? 36);
+const HOLD_SHARE = Number(process.env.XR_HOLD_SHARE ?? 0.3), HOLD_N = Number(process.env.XR_HOLD_N ?? 2), HOLD_STOCK = Number(process.env.XR_HOLD_STOCK ?? 400);
+/** 풀기 계열 가격 — 'H'(기본) = 사람 판 손 가격표(10차 「싱글몰트 5년」 17만 · 11차 5 ~ 9년 제품 25만 ~ 35만 원)로 고정 · A | B | D = 3정책 엔진에 맡김 */
+const HOLD_PRICE = (process.env.XR_HOLD_PRICE ?? 'H') as 'H' | 'A' | 'B' | 'D';
+const HOLD_MODE = ({ A: 'turnover', B: 'profit', D: 'drain' } as const);
+const HOLD_HAND: Record<string, number> = { '5': 170_000, '8': 250_000, '10': 350_000 };
+const HOLD_LINE = (oak: number) => `싱글 몰트 ${oak >= 120 ? 10 : oak >= 96 ? 8 : 5}년`;
+const isHoldLine = (name: string) => /^싱글 몰트 (5|8|10)년/.test(name);
+/** 통 id · 채운 달로 정해지는 0 ~ 1 값 — 난수를 쓰지 않는다(판 난수 흐름 불변) */
+const holdRank = (c: Cask) => { let h = 2166136261; for (const ch of `${c.id}:${c.contents?.id ?? ''}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
+const inHoldSet = (c: Cask) => c.contents?.kind === 'malt' && holdRank(c) < HOLD_SHARE;
+/** 쟁이는 통인가 — 일반 병입에서 뺀다(풀기는 beforeWhiskyBottle이 따로 한다) */
+const heldCask = (s: GameState, c: Cask) => HOLD && s.month >= HOLD_FROM && inHoldSet(c) && (c.contents?.oakMonths ?? 0) >= HOLD_MIN;
+// XR_YEARS=1 — 연차별 연말 순자산 · 제품 매출 · 병당 20만 원↑ 매출 · 관광을 #G 줄의 `years`에 더한다(쟁였다 풀기 대조용). 꺼 두면 출력은 바이트 동일
+const YEARS = process.env.XR_YEARS === '1';
+// XR_PROBE=1 — 사람 판을 대신하는 봇 지표(probe.ts — PROCESS §2.1 ③ · [결정 #458]): 새 결정 간격 · 쓸 곳 없는 현금 달 수 · 병목 · 이상 징후를 판마다 #G 줄의 `probe`에 더한다. 꺼 두면 출력은 바이트 동일
+const PROBE_ON = process.env.XR_PROBE === '1';
+const probes = new Map<object, Probe>(); // 판(Run)마다 하나
 const RESERVE = process.env.XR_RESERVE === '1';
 const reserveOf = (s: GameState) => [...reserveCaskIds(s)].map((id) => { const c = s.inventory.casks.find((x) => x.id === id)!; return [id, c.typeId, c.fills ?? 0, c.contents?.oakMonths ?? 0, tanninOutlook(s, c)?.penalty ?? null]; });
 if (process.env.DRAIN_MAX && 'drainMax' in PRICE_POLICY) (PRICE_POLICY as unknown as Record<string, number>).drainMax = Number(process.env.DRAIN_MAX); // D 상한(MKT 물음 2026-11-28)
 if (process.env.NEAR && 'profitNearShare' in PRICE_POLICY) (PRICE_POLICY as unknown as Record<string, number>).profitNearShare = Number(process.env.NEAR);
 /** 판(시드)마다 제품별 지난 출고가 · 지난 방향 */
 const lastPrice = new Map<number, Map<string, { price: number; dir: number }>>();
-setP8Hooks({
-  ...((XR && MODE === 'buy') || (XR && XR_CASK === 'oloroso_butt') || STILL_PRESET || SHERRY_N > 0 ? {
-    afterCreate: (s: GameState, p: { name: string }, seed: number) => onCreate(s, runOf(s, p, seed)),
-    fillLot: (s: GameState, p: { name: string }, lot: { id: string }) => (buttFill.has(s.seed) ? fillButt(s, lot) : undefined) ?? (sherry.has(s.seed) ? fillSherry(s, lot, runOf(s, p, s.seed)) : undefined),
-    beforeBottle: (s: GameState, p: { name: string }, _m: number, api: any) => {
-      let t = s;
-      if (buyArrive.has(t.seed)) t = fillBought(t, runOf(t, p, t.seed));
-      if (sherry.has(t.seed)) t = launchSherry(t, p, runOf(t, p, t.seed), api);
-      if (REBOTTLE && campaignWon(t) && !rebottled.has(t.seed)) t = rebottle(t, p, runOf(t, p, t.seed), api);
-      return t === s ? undefined : t;
-    },
-  } : {}),
-  afterFill: (s: GameState, p: { name: string }, m: number) => {
+/** 풀기 계열 값 매기기 — P8이 위스키를 병입할 때마다 범주 전체에 자동 가격을 다시 걸므로(policyAfterBottle) 달마다 병입 · 통입 뒤(afterFill)에 다시 맞춘다 */
+function holdPrices(s: GameState): GameState {
+  for (const x of s.commerce.products.filter((y) => isHoldLine(y.name) && !y.dutyFreeOnly)) {
+    if (HOLD_PRICE === 'H') { // 손 가격: 자동 가격을 끄고 표 값으로
+      const want = HOLD_HAND[/(\d+)년/.exec(x.name)?.[1] ?? '5']!;
+      if (x.autoPrice) { const a = applyAction(s, { type: 'setPricePolicy', productId: x.id, mode: null }); if (!a.error) s = a.state; }
+      if ((s.commerce.products.find((q) => q.id === x.id)?.price ?? want) !== want) { const a = applyAction(s, { type: 'setPrice', productId: x.id, price: want }); if (!a.error) s = a.state; }
+    } else if (!x.autoPrice || (x.pricePolicy?.mode ?? 'turnover') !== HOLD_MODE[HOLD_PRICE]) {
+      const a = applyAction(s, { type: 'setPricePolicy', productId: x.id, mode: HOLD_MODE[HOLD_PRICE] });
+      if (!a.error) s = a.state;
+    }
+  }
+  return s;
+}
+/** afterFill 본체(XR · XR_STAFF) — 쟁였다 풀기 값 매기기(holdPrices)와 나눠 둔다 */
+const afterFillCore = (s: GameState, p: { name: string }, m: number): GameState | undefined => {
     if (STAFF_TASK && m === 13) { const d = s.hr.staff.find((x) => x.role === 'distiller'); const a = d ? applyAction(s, { type: 'assignStaffTask', staffId: d.id, task: STAFF_TASK }) : undefined; if (a && !a.error) s = a.state; }
     if (!XR) return STAFF_TASK && m === 13 ? s : undefined;
     if (m === AT && MODE === 'refill') return prepareRefill(s, runOf(s, p, s.seed));
@@ -295,10 +324,53 @@ setP8Hooks({
     const run = runOf(s, p, s.seed);
     if (run.xr) run.xr.untagged = [...(run.xr.untagged ?? []), ...bad];
     return r.error ? undefined : r.state;
-  },
+};
+setP8Hooks({
+  ...((XR && MODE === 'buy') || (XR && XR_CASK === 'oloroso_butt') || STILL_PRESET || SHERRY_N > 0 ? {
+    afterCreate: (s: GameState, p: { name: string }, seed: number) => onCreate(s, runOf(s, p, seed)),
+    fillLot: (s: GameState, p: { name: string }, lot: { id: string }) => (buttFill.has(s.seed) ? fillButt(s, lot) : undefined) ?? (sherry.has(s.seed) ? fillSherry(s, lot, runOf(s, p, s.seed)) : undefined),
+    beforeBottle: (s: GameState, p: { name: string }, _m: number, api: any) => {
+      let t = s;
+      if (buyArrive.has(t.seed)) t = fillBought(t, runOf(t, p, t.seed));
+      if (sherry.has(t.seed)) t = launchSherry(t, p, runOf(t, p, t.seed), api);
+      if (REBOTTLE && campaignWon(t) && !rebottled.has(t.seed)) t = rebottle(t, p, runOf(t, p, t.seed), api);
+      return t === s ? undefined : t;
+    },
+  } : {}),
+  afterFill: (s0: GameState, p: { name: string }, m: number) => { const h = HOLD ? holdPrices(s0) : s0; const u = afterFillCore(h, p, m); return u ?? (h !== s0 ? h : undefined); },
   // 곧바로 출시 = 첫 적격 달(결산에 적힘)의 다음 달 → DELAY개월 미룸 = 그 달 + DELAY부터(판정 달 − 첫 적격 달 − 2 = DELAY — progress.ts sDelayMonths)
   ...(DELAY > 0 || (XR && LAUNCH === 'best') ? { launchGate: (s: GameState) => launchOk(s) } : {}),
-  bottleSkip: (s: GameState, _p: unknown, c: Cask) => (XR && (!campaignWon(s) || (REBOTTLE_OAK > 0 && !rebottled.has(s.seed))) && !!refill.get(s.seed)?.has(c.id)) || (sherry.get(s.seed)?.set.has(c.id) === true && sherry.get(s.seed)!.launched == null),
+  ...(HOLD ? {
+    beforeWhiskyBottle: (s0: GameState, p: { name: string }, api: any) => {
+      let s = s0;
+      const run = runOf(s, p, s.seed) as Run & { hold?: { heldAtRelease?: number; casks: number; bottles: number } };
+      run.hold ??= { casks: 0, bottles: 0 };
+      if (s.month < HOLD_RELEASE) return undefined;
+      const kept: Set<string> = api.keptCasks(s, p);
+      const reserve = reserveCaskIds(s);
+      const xr = refill.get(s.seed);
+      const pool = s.inventory.casks.filter((c) => c.contents && !c.owner && !c.contaminationKnown && inHoldSet(c) && c.contents.oakMonths >= 60
+        && !kept.has(c.id) && !reserve.has(c.id) && !xr?.has(c.id))
+        .sort((a, b) => b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id));
+      if (run.hold.heldAtRelease == null) run.hold.heldAtRelease = pool.length;
+      const stock = s.commerce.products.filter((x) => isHoldLine(x.name)).reduce((a, x) => a + x.stockBottles, 0);
+      // 쟁인 통이 12년(144)에 닿으면 「첫 적격 통」이 되어 승리 출시가 그 통으로 나간다(4시드 시험: 품질 49로 A) — 132개월↑은 재고와 상관없이 먼저 푼다
+      if (!pool.length || (stock >= HOLD_STOCK && pool[0]!.contents!.oakMonths < 132)) return undefined;
+      // 같은 연수 계열끼리 묶어 한 달에 한 계열 — 가장 오래된 통의 계열부터
+      const line = HOLD_LINE(pool[0]!.contents!.oakMonths);
+      const picks = pool.filter((c) => HOLD_LINE(c.contents!.oakMonths) === line).slice(0, HOLD_N);
+      const comps = picks.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
+      const beforeBottles = s.commerce.products.filter((x) => isHoldLine(x.name)).reduce((a, x) => a + x.stockBottles, 0);
+      const t = api.bottleAs(s, p, comps, { name: line, targetAbv: 0.46, bottleMl: 700, chillFilter: false, packagingId: 'premium' }, 'whisky') as GameState;
+      if (t === s) return undefined;
+      s = t;
+      run.hold.casks += picks.length;
+      run.hold.bottles += s.commerce.products.filter((x) => isHoldLine(x.name)).reduce((a, x) => a + x.stockBottles, 0) - beforeBottles;
+      s = holdPrices(s);
+      return s;
+    },
+  } : {}),
+  bottleSkip: (s: GameState, _p: unknown, c: Cask) => heldCask(s, c) || (XR && (!campaignWon(s) || (REBOTTLE_OAK > 0 && !rebottled.has(s.seed))) && !!refill.get(s.seed)?.has(c.id)) || (sherry.get(s.seed)?.set.has(c.id) === true && sherry.get(s.seed)!.launched == null),
   afterMonth: (s: GameState, p: { name: string }, m: number, seed: number) => {
     const r = runOf(s, p, seed);
     r.retail += s.history.reports.at(-1)?.retailDealRevenue ?? 0;
@@ -319,6 +391,21 @@ setP8Hooks({
     const mp = s.progress.masterpiece; // [결정 #433] 「명작」 칭호(등급과 따로)
     if (mp && !(r as Run & { masterpiece?: unknown }).masterpiece) (r as Run & { masterpiece?: unknown }).masterpiece = { month: mp.month, q: mp.quality, age: mp.ageYears, aw: +mp.awareness.toFixed(3), nw: netWorth(s, s.month) };
     if (s.status !== 'running' && r.status == null) { r.status = s.status; r.endMonth = m + 1; }
+    if (YEARS) { // XR_YEARS — 연차별(결산 달 기준) 연말 순자산 · 제품 매출 · 20만 원↑ 매출 · 관광
+      const rep = s.history.reports.at(-1);
+      if (rep) {
+        const ry = r as Run & { years?: Record<number, { nw: number; rev: number; hi: number; tour: number; wBottles: number }> };
+        const y = Math.floor(rep.month / 12) + 1;
+        const t = ((ry.years ??= {})[y] ??= { nw: 0, rev: 0, hi: 0, tour: 0, wBottles: 0 });
+        t.nw = netWorth(s); t.rev += rep.revenue; t.tour += rep.tourismRevenue ?? 0;
+        for (const x of rep.sales) { if (x.bottles && x.revenue / x.bottles >= 200_000) t.hi += x.revenue; const c = s.commerce.products.find((q) => q.id === x.productId)?.category; if (c === 'whisky' || c === 'blended_whisky' || c === 'grain_whisky') t.wBottles += x.bottles; }
+      }
+    }
+    if (PROBE_ON) { // XR_PROBE — 그달 결산 + 그 뒤 상태
+      const pr = probes.get(r) ?? new Probe(); probes.set(r, pr);
+      const rep = s.history.reports.at(-1);
+      if (rep) pr.add(rep, s);
+    }
     if (RESERVE) { // XR_RESERVE — 승리 전까지 달마다 덮어써 마지막(승리 직전) 구성을 남긴다 · 첫 적격 달 구성은 한 번만
       const rr = r as Run & { reserveFe?: unknown; reserveLast?: unknown };
       if (!campaignWon(s)) { rr.reserveLast = reserveOf(s); if (s.progress.firstEligibleMonth != null && rr.reserveFe == null) rr.reserveFe = rr.reserveLast; }
@@ -341,6 +428,7 @@ setP8Hooks({
     r.months = m + 1;
   },
   atEnd: () => {
+    if (PROBE_ON) for (const r of runs.values()) { const pr = probes.get(r); if (pr) (r as Run & { probe?: unknown }).probe = pr.result(); }
     for (const r of runs.values()) console.log('#G ' + JSON.stringify({ mode: XR ? 'x0r' : 'base', tier: process.env.TIER, xrAt: AT, xrN: N, ...(DELAY ? { delay: DELAY } : {}), ...(XR ? { xrMode: MODE, launch: LAUNCH } : {}), ...(STAFF_TASK ? { staffTask: STAFF_TASK } : {}), ...(STILL_PRESET ? { still: STILL_PRESET.id } : {}), ...(process.env.XR_SHAPE ? { shape: SHAPE_OVERRIDE } : {}), ...(SHERRY_N ? { sherryN: SHERRY_N } : {}), ...(XR_CASK !== 'ex_bourbon_barrel' ? { xrCask: XR_CASK, buttN: BUTT_N } : {}), ...r }));
   },
 });
