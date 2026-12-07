@@ -26,18 +26,31 @@ describe('#416 newChoices', () => {
     expect(newChoices({ ...v16, scenario: undefined } as never, false)).toEqual([]);
   });
 
-  it('9차 판을 120개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 핵심 전문가 단계 → 라운지 목표(운영 모드는 72개월에 열려 이미 「새로」가 아니다 — [통합 목록 S4 · 잠정])', () => {
-    const s = { ...s133(), month: 120 };
+  // [결정 #462 R2] VIP 라운지는 새 단계 y7_vip(84개월)가 연다. 9차 세이브(133개월)는 그 단계가 생기기 전 판이라 `stagesDone`에 없다 — 다음 달 틱이 찍는 것을 여기서 흉내 낸다
+  const withVip = (s: GameState): GameState => ({ ...s, scenario: { ...s.scenario!, stagesDone: [...(s.scenario!.stagesDone ?? []), 'y7_vip'] } });
+
+  it('9차 판을 90개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 대형 유통 단계 → 라운지 목표(84개월부터)', () => {
+    const s = withVip({ ...s133(), month: 90 });
     const list = newChoices(s, false);
-    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['late:lounge_3']));
-    expect(list.map((c) => c.key)).not.toContain('ops');
+    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['stage:y7_vip', 'stage:y7_retail', 'late:lounge_3']));
     const vip = list.find((c) => c.facilities?.some((f) => f.id === 'visitor_vip'));
-    expect(vip?.openedMonth).toBe(108);
-    expect(vip?.go?.target).toEqual({ tab: 'b2b' }); // 같은 단계의 IB 입찰은 원액 B2B 탭
-    // 72개월에 열린 띠 목표는 12개월이 지나 "새로"가 아니다
-    expect(list.some((c) => c.key === 'late:ladder_mid')).toBe(false);
+    expect(vip?.key).toBe('stage:y7_vip');
+    expect(vip?.openedMonth).toBe(84);
     expect(list[0]).toBe(vip); // 맨 위 3줄 안에 시설이 든다(9차: VIP 라운지 "못봤다")
     expect(list.at(-1)!.key).toBe('late:lounge_3');
+    expect(list.some((c) => c.key === 'ops')).toBe(false); // 운영 모드는 72개월에 열려([통합 목록 S4 · 잠정]) 90개월이면 「새로」가 아니다
+  });
+
+  it('9차 판을 120개월로 돌려 보면: 핵심 전문가 · IB 입찰 단계. VIP 단계(84) · 라운지 목표 · 운영 모드(72 — [통합 목록 S4 · 잠정])는 12개월이 지나 "새로"가 아니다', () => {
+    const s = withVip({ ...s133(), month: 120 });
+    const list = newChoices(s, false);
+    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['stage:y11_specialist', 'stage:y9_casks']));
+    expect(list.map((c) => c.key)).not.toContain('ops');
+    expect(list.some((c) => c.key === 'stage:y7_vip' || c.key === 'late:lounge_3')).toBe(false);
+    expect(list.find((c) => c.key === 'stage:y9_casks')?.go?.target).toEqual({ tab: 'b2b' }); // IB 입찰은 원액 B2B 탭
+    expect(list.find((c) => c.key === 'stage:y9_casks')?.facilities).toBeUndefined(); // VIP는 이제 y7_vip 몫
+    // 72개월에 열린 띠 목표는 12개월이 지나 "새로"가 아니다
+    expect(list.some((c) => c.key === 'late:ladder_mid')).toBe(false);
   });
 
   it('[통합 목록 S4 · 잠정] 운영 모드는 72개월에 열린다 — 72 ~ 84개월에 띠가 뜨고 시설 다음 · 단계/중반 소식 앞에 선다 · 켜면 빠진다', () => {
@@ -56,13 +69,13 @@ describe('#416 newChoices', () => {
   });
 
   it('한 것은 빠진다 — 운영 모드를 켬 · 라운지를 삼(단계 줄은 남고 시설만 빠짐) · 목표 결과', () => {
-    const s = { ...s133(), month: 120 };
-    expect(keys(s, true)).not.toContain('ops');
-    const bought = { ...s, production: { ...s.production, equipment: [...s.production.equipment, { id: 'E-t', catalogId: 'visitor_vip', readyMonth: 120 } as never] } };
+    expect(keys(withVip({ ...s133(), month: 120 }), true)).not.toContain('ops');
+    const s = withVip({ ...s133(), month: 90 });
+    const bought = { ...s, production: { ...s.production, equipment: [...s.production.equipment, { id: 'E-t', catalogId: 'visitor_vip', readyMonth: 90 } as never] } };
     const st = newChoices(bought, false).find((c) => c.title.includes('VIP'));
     expect(st).toBeDefined();
     expect(st!.facilities).toBeUndefined();
-    const won = { ...s, progress: { ...s.progress, lateGoals: [...(s.progress.lateGoals ?? []), { id: 'lounge_3' as const, month: 119, result: 'done' as const }] } };
+    const won = { ...s, progress: { ...s.progress, lateGoals: [...(s.progress.lateGoals ?? []), { id: 'lounge_3' as const, month: 89, result: 'done' as const }] } };
     expect(keys(won)).not.toContain('late:lounge_3');
   });
 
