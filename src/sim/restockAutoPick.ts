@@ -86,6 +86,44 @@ function baseCasks(s: GameState, p: Product, cond: Pick<RestockPickCond, 'minMon
 }
 
 const lpaOf = (c: Filled) => c.contents.volumeL * c.contents.abv;
+
+/** 이만큼(알코올 L)도 안 남으면 다 채운 것으로 본다 */
+const STRETCH_EPS_LPA = 0.05;
+
+/**
+ * 블렌더 계획을 부탁한 양까지 늘린다 — `delegatePlan`은 비율을 지키려고 가장 먼저 바닥나는 통에 맞춰 **전체를 줄인다**(병 수가 모자란다).
+ * 후보는 어린 통부터라 쓰다 남은 작은 통이 맨 앞에 오기 쉽고, 블렌더가 그 통에 큰 몫을 주면 계획 전체가 몇 병으로 줄었다
+ * (10 · 11차 세이브 재생: 블렌더 계획 230번 가운데 119번이 부탁한 병 수의 98% 미만 · 69번이 절반 미만).
+ * 바닥나는 통은 다 쓰고, 남은 몫은 나머지 통에 **계획의 비율대로** 다시 나눈다. 그래도 모자란 알코올 양을 `shortLPA`로 돌려준다. 순수 함수
+ */
+export function stretchPlan(pool: readonly Filled[], plan: readonly { caskId: string; liters: number }[], needLPA: number): { components: { caskId: string; liters: number }[]; shortLPA: number } {
+  const byId = new Map(pool.map((c) => [c.id, c]));
+  const share = new Map<string, number>();
+  for (const x of plan) { const c = byId.get(x.caskId); if (c) share.set(c.id, x.liters * c.contents.abv); }
+  const got = new Map<string, number>();
+  let open = [...share.keys()];
+  let left = needLPA;
+  while (open.length && left > 1e-6) {
+    const sum = open.reduce((t, id) => t + share.get(id)!, 0);
+    if (sum <= 0) break;
+    const over = open.filter((id) => (left * share.get(id)!) / sum >= lpaOf(byId.get(id)!) - 1e-9);
+    if (!over.length) { for (const id of open) got.set(id, (left * share.get(id)!) / sum); left = 0; break; }
+    for (const id of over) { got.set(id, lpaOf(byId.get(id)!)); left -= lpaOf(byId.get(id)!); }
+    open = open.filter((id) => !over.includes(id));
+  }
+  const components: { caskId: string; liters: number }[] = [];
+  let filled = 0;
+  for (const x of plan) {
+    const c = byId.get(x.caskId);
+    const lpa = got.get(x.caskId);
+    if (!c || !lpa) continue;
+    const l = Math.floor(Math.min(c.contents.volumeL, lpa / c.contents.abv) * 10) / 10;
+    if (l < 0.5) continue;
+    components.push({ caskId: c.id, liters: l });
+    filled += l * c.contents.abv;
+  }
+  return { components, shortLPA: Math.max(0, needLPA - filled) };
+}
 const floor1 = (x: number) => Math.floor(x * 10) / 10;
 
 /** 어린 통부터 needLPA만큼 */
@@ -170,7 +208,11 @@ export function restockAutoPick(s: GameState, p: Product, cond: RestockPickCond)
     if (!pool.length) return done([], 'flavor', '샘플 기록이 있는 통이 없다 — 블렌더는 맛본 통만 섞는다. 먼저 샘플을 뜨세요');
     const plan = delegatePlan(s, { hex }, pool.map((c) => c.id), cond.bottles, restockBottleOptions(p));
     if ('error' in plan) return done([], 'flavor', plan.error);
-    return done(plan.components.map((x) => ({ caskId: x.id, liters: x.liters })), 'flavor');
+    // 계획이 작은 통 하나에 묶여 줄었으면 부탁한 양까지 늘리고, 블렌더 후보를 다 써도 모자라면 남은 통(기록 없는 통 포함)에서 어린 통부터 보탠다
+    const { components, shortLPA } = stretchPlan(pool, plan.components.map((x) => ({ caskId: x.id, liters: x.liters })), needLPA);
+    const used = new Set(components.map((x) => x.caskId));
+    const extra = shortLPA > STRETCH_EPS_LPA ? fillYoungest(allowed.filter((c) => !used.has(c.id)), shortLPA) : [];
+    return done([...components, ...extra], 'flavor');
   }
 
   // 추정 향미가 없는 제품 — 지금 맛 유지면 통 구성 기록의 계열 비율로, 아니면 어린 통부터
