@@ -4,7 +4,7 @@ import { parsePlayFile } from '../store/playlog';
 import { newScenarioGame, type GameState } from '../sim';
 import { makeRetailOffer } from '../sim/deals';
 import { rngFor } from '../sim/rng';
-import { MID_NEWS, NEW_CHOICE_MONTHS, newChoices, opsOpenedMonth, refill12Outlook, RETAIL_OFFER_MONTHS } from './newChoices';
+import { MID_NEWS, NEW_CHOICE_MONTHS, newChoices, OPS_MODE_FROM, opsOpenedMonth, refill12Outlook, RETAIL_OFFER_MONTHS } from './newChoices';
 import { stageTarget } from './alerts';
 
 // [결정 #416] 새 시설 · 새 선택 — 첫 화면 맨 위. 9차 판 세이브 두 개(133 · 159개월)와 새 판으로 본다
@@ -26,18 +26,33 @@ describe('#416 newChoices', () => {
     expect(newChoices({ ...v16, scenario: undefined } as never, false)).toEqual([]);
   });
 
-  it('9차 판을 120개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 운영 모드 → 핵심 전문가 단계 → 라운지 목표', () => {
+  it('9차 판을 120개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 핵심 전문가 단계 → 라운지 목표(운영 모드는 72개월에 열려 이미 「새로」가 아니다 — [결정 #462 S4])', () => {
     const s = { ...s133(), month: 120 };
     const list = newChoices(s, false);
-    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['ops', 'late:lounge_3']));
+    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['late:lounge_3']));
+    expect(list.map((c) => c.key)).not.toContain('ops');
     const vip = list.find((c) => c.facilities?.some((f) => f.id === 'visitor_vip'));
     expect(vip?.openedMonth).toBe(108);
     expect(vip?.go?.target).toEqual({ tab: 'b2b' }); // 같은 단계의 IB 입찰은 원액 B2B 탭
     // 72개월에 열린 띠 목표는 12개월이 지나 "새로"가 아니다
     expect(list.some((c) => c.key === 'late:ladder_mid')).toBe(false);
     expect(list[0]).toBe(vip); // 맨 위 3줄 안에 시설이 든다(9차: VIP 라운지 "못봤다")
-    expect(list[1]!.key).toBe('ops');
     expect(list.at(-1)!.key).toBe('late:lounge_3');
+  });
+
+  it('[결정 #462 S4] 운영 모드는 72개월에 열린다 — 72 ~ 84개월에 띠가 뜨고 시설 다음 · 단계/중반 소식 앞에 선다 · 켜면 빠진다', () => {
+    const s = { ...s133(), month: 75 };
+    expect(opsOpenedMonth({ ...s, month: 71 })).toBeNull();
+    expect(opsOpenedMonth(s)).toBe(72);
+    const list = newChoices(s, false);
+    const ops = list.find((c) => c.key === 'ops')!;
+    expect(ops.openedMonth).toBe(72);
+    expect(ops.text).toContain('팔 제품이 하나도 안 남은 달');
+    const at = (k: string) => list.findIndex((c) => c.key === k);
+    if (at('mid:refill12') >= 0) expect(at('ops')).toBeLessThan(at('mid:refill12'));
+    expect(list.filter((c) => c.key.startsWith('late:')).every((c) => list.indexOf(c) > at('ops'))).toBe(true);
+    expect(newChoices(s, true).map((c) => c.key)).not.toContain('ops');
+    expect(newChoices({ ...s, month: 72 + NEW_CHOICE_MONTHS + 1 }, false).map((c) => c.key)).not.toContain('ops');
   });
 
   it('한 것은 빠진다 — 운영 모드를 켬 · 라운지를 삼(단계 줄은 남고 시설만 빠짐) · 목표 결과', () => {
@@ -53,7 +68,7 @@ describe('#416 newChoices', () => {
 
   it('9차 판 끝(159개월)을 불러와도 맨 위가 붐비지 않는다 — 승리(150)로 열린 15년 목표 하나', () => {
     const s = s159();
-    expect(opsOpenedMonth(s)).toBe(120);
+    expect(opsOpenedMonth(s)).toBe(OPS_MODE_FROM);
     expect(keys(s)).toEqual(['late:aged15_sold']);
     expect(keys(s133())).toEqual([]); // 133개월: 120 · 108에 열린 것은 12개월이 지났다
   });

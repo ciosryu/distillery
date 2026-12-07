@@ -4,6 +4,8 @@
 // 공개 정보(단계 · 잠금 · 보유 설비 · 목표 기록 · 달)만 읽는다 — sim · 세이브에 닿지 않는다. "본 적 있음"은 화면 쪽(seenChoices.ts, 세이브 밖)
 import { campaignWon, rulesVersionOf, stagesOf, visibleLateGoals, type GameState } from '../sim';
 import { refillBlocker } from '../sim/actions.prod';
+import { RETAIL_OFFER_MONTHS } from '../sim/deals';
+import { offerExpiryText } from './offerExpiry';
 import { onggiAutoFillOn } from '../sim/autoFill';
 import { ibAgedCaskCount } from '../sim/bulk';
 import { fillOutlookQuality } from '../sim/agedOutlook';
@@ -13,16 +15,16 @@ import { isLocked } from '../sim/scenario';
 import type { Cask, SpiritLot } from '../sim/types';
 import { newFacilities, stageTarget, type TodoTarget } from './alerts';
 
-/** 운영 모드를 켤 수 있는 달(#388 ① A1) — 머리글 체크박스와 같은 값. 승리하면 그 전에도 열린다 */
-export const OPS_MODE_FROM = 120;
+/** 운영 모드를 켤 수 있는 달(#388 ① A1) — 머리글 체크박스와 같은 값. 승리하면 그 전에도 열린다. [결정 #462 S4] 120 → 72 `[잠정]` — 중반(6 ~ 9년 차)에 넘기기만 하는 달을 줄인다 */
+export const OPS_MODE_FROM = 72;
 /** 열린 뒤 이만큼 지나면 "새로" 아니다 — 옛 세이브를 불러와도 지난 단계가 맨 위를 채우지 않게 `[튜닝]` */
 export const NEW_CHOICE_MONTHS = 12;
 /** 맨 위에 한 번에 펼쳐 보이는 수 — 나머지는 「외 n개」로 접는다 */
 export const NEW_CHOICE_SHOWN = 3;
 /** [결정 #462 S1 · midgame.md M1] 중반 띠의 달 `[튜닝]` — G(12년 후보 통을 무엇으로 채울까) 72. D(대형 유통 받을 제안)는 단계 y7_retail(84)이 연 뒤 제안이 올 때마다. I(증류기 개조 소식)는 넣지 않는다([결정 #462]) */
 export const MID_NEWS = { refill12: 72 } as const;
-/** 대형 유통 제안이 오고 만료되기까지 개월 — deals.ts `expiresMonth: s.month + 3`과 같은 값(newChoices.test가 맞춰 본다) */
-export const RETAIL_OFFER_MONTHS = 3;
+/** 대형 유통 제안이 오고 만료되기까지 개월 — `deals.ts`의 상수 그대로(MKT #1480) */
+export { RETAIL_OFFER_MONTHS };
 
 export interface NewChoice {
   /** 본 적 있음 기록 키(판마다) */
@@ -38,7 +40,7 @@ export interface NewChoice {
   ops?: true;
 }
 
-/** 운영 모드가 열린 달 — 시나리오 판에서 120개월 또는 승리한 달 중 이른 쪽. 안 열렸으면 null */
+/** 운영 모드가 열린 달 — 시나리오 판에서 `OPS_MODE_FROM`(72개월) 또는 승리한 달 중 이른 쪽. 안 열렸으면 null */
 export function opsOpenedMonth(s: GameState): number | null {
   if (!s.scenario) return null;
   const win = campaignWon(s) ? (s.progress.win?.month ?? s.month) : null;
@@ -108,7 +110,7 @@ export function newChoices(s: GameState, opsOn: boolean): NewChoice[] {
   // ② 운영 모드 — 켜면 빠진다
   const opsAt = opsOpenedMonth(s);
   if (opsAt != null && !opsOn && recent(opsAt)) {
-    out.push({ key: 'ops', openedMonth: opsAt, title: '운영 모드', text: '켜면 기본 버튼이 「분기 진행」이 되고, 분기 · 1년 진행이 현금 경고 · 12년 적격에 더해 선택 이벤트 · 블렌딩 의뢰 · IB 입찰 제안 · 목표 달성에서도 멈춘다. 머리글 「운영 모드」 칸으로 끄고 켠다', ops: true });
+    out.push({ key: 'ops', openedMonth: opsAt, title: '운영 모드', text: '켜면 기본 버튼이 「분기 진행」이 되고, 분기 · 1년 진행이 현금 경고 · 12년 적격에 더해 선택 이벤트 · 블렌딩 의뢰 · IB 입찰 · 대형 유통 제안 · 목표 달성 · 팔 제품이 하나도 안 남은 달 · 자동 납품이 처음 못 채운 달에서도 멈춘다. 머리글 「운영 모드」 칸으로 끄고 켠다', ops: true });
   }
   // ③ 후반 목표 — 결과가 나면 빠진다
   for (const g of visibleLateGoals(s)) {
@@ -140,7 +142,7 @@ export function newChoices(s: GameState, opsOn: boolean): NewChoice[] {
     const o = s.commerce.retailOffers[0]!;
     const more = s.commerce.retailOffers.length - 1;
     out.push({ key: `mid:retail:${o.id}`, openedMonth: o.expiresMonth - RETAIL_OFFER_MONTHS, title: '받을 제안 — 대형 유통 납품',
-      text: `${o.partner} · ${CATEGORY[o.category].nameKo} 월 ${o.bottlesPerMonth.toLocaleString()}병 · 출고가 × ${Math.round(o.priceFactor * 100)}% · ${o.termMonths}개월 · 못 채우면 병당 ${o.penaltyPerBottle.toLocaleString()}원 위약금 — ${o.expiresMonth - s.month <= 0 ? '이번 달 만료' : `${o.expiresMonth - s.month}개월 후 만료`}${more ? ` (외 ${more}건)` : ''}. 받기 전에 원액 B2B 탭에서 지금 재고로 몇 개월 채우는지 본다`,
+      text: `${o.partner} · ${CATEGORY[o.category].nameKo} 월 ${o.bottlesPerMonth.toLocaleString()}병 · 출고가 × ${Math.round(o.priceFactor * 100)}% · ${o.termMonths}개월 · 못 채우면 병당 ${o.penaltyPerBottle.toLocaleString()}원 위약금 — ${offerExpiryText(o.expiresMonth, s.month)}${more ? ` (외 ${more}건)` : ''}. 받기 전에 원액 B2B 탭에서 지금 재고로 몇 개월 채우는지 본다`,
       go: { target: { tab: 'b2b' }, label: '원액 B2B 탭' } });
   }
   // 지을 수 있는 시설이 붙은 줄을 맨 앞에(오너: "VIP라운지나 어떤 시설을 지을수있게 되거나") → 운영 모드 → 단계 · 중반 소식 → 후반 목표 → 옹기 · 리필. 같은 무리는 최근 것 먼저
