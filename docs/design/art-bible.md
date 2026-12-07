@@ -1,4 +1,4 @@
-# 아트 바이블 — 초안 v0.6 `[제안]`
+# 아트 바이블 — 초안 v0.7 `[제안]`
 
 > **이 문서는 제안이고 초안이다. 그대로 쓰지 않는다**(오너 2026-12-07 — 「개선점이 있기에 그대로 사용하지는 않는다」). 화풍은 §11의 1~3-2번 시험을 통과한 뒤 오너가 정한다. 그때까지 [결정 #31](../DECISIONS.md)(귀여운 도트 그래픽)은 그대로다.
 
@@ -385,6 +385,68 @@ Do not add any objects, people or text.
 - 세 가지 모두 「바꿀 것 하나」만 요청한다. 결과가 흔들리면 §8.3의 1-나 · 3번처럼 새로 뽑는다
 - B의 본체 3개가 1차 본체와 크기가 다르게 나오면, 코드에서 받침돌 폭을 기준으로 배율을 맞춘다
 
+### 8.5 남은 보완 프롬프트 (§11의 3-2 · 3-4)
+
+**D. 숏 본체(보일 볼 없음) 다시.** 2차 부품 그림(굽은 라인 암 3 + 보일 볼 본체 3)을 첨부한다. 지금 숏 본체는 목 끝이 넓어(139px) 라인 암과 맞지 않는다.
+```
+Using the attached parts sheet as the exact style, scale and color reference, draw ONE more part
+for the same modular pot still: the short, fat still body WITHOUT a boil ball.
+It is the same short body as in the attached sheet - same wide low pot, same round brass manhole door,
+same low stone plinth, same size - but with no ball: the shoulder of the pot narrows directly into
+a short neck. The neck must end in a collar of exactly the SAME size as the collars on top of the
+three bodies in the attached sheet, so the same lyne arm pieces fit on it.
+Single object, flat side view, same scale as the attached sheet, transparent background, no shadow.
+[공통 꼬리말]
+```
+
+**E-가. 증류실 램프를 높게(권장).** 두 층 높이 증류실 그림을 첨부해 고친다. 낮게 매달린 램프 2개가 증류기 자리와 겹친다.
+```
+Edit the attached image. Keep everything exactly as it is: building, roof, walls, windows, posts,
+gallery, floor, sky, camera and painterly style. Change only this: the two lamps that hang low on long
+cords in the double-height hall must hang high instead - shorten their cords so both lamps sit just
+under the roof beam, at the same height as the other high lamps. Repaint the plaster wall where the long
+cords and the low lamps were, with soft warm light. The lamp under the gallery on the right stays as it is.
+Do not add or remove anything else.
+```
+
+**E-나. 램프를 건물에서 떼어 따로 둔다(대안).** 설비 자리가 늘어 E-가로도 겹칠 때 쓴다. 두 장을 뽑는다 — 램프가 없는 건물, 램프 한 개.
+```
+Edit the attached image. Keep everything exactly as it is. Change only this: remove all hanging lamps
+and their cords, and repaint the wall and beams behind them. Keep the warm light on the walls and floor.
+Do not add anything.
+```
+```
+Using the attached image as the exact style reference, draw ONE hanging lamp as a game object:
+the same dark metal shade with a warm glowing bulb as in the reference, with a short cord at the top.
+Flat front view, transparent background, no wall, no cast shadow, no glow painted around it
+(the glow is added by the game). [공통 꼬리말]
+```
+
+**F. 여성 한 벌.** 처음 뽑은 직원 부품 그림과, 이미 통과한 동아시아계 여성 머리를 함께 첨부한다.
+```
+Recreate the first attached image (the character part sheet) as a WOMAN's version, with the SAME layout:
+the same 10 parts in the same order and positions (top row: head, torso, upper arm, forearm with hand,
+upper arm; bottom row: forearm with hand, thigh, lower leg with boot, thigh, lower leg with boot),
+the same side view facing right, and the same clothing: cream shirt with rolled sleeves,
+dark green apron tied at the waist, brown trousers, dark leather boots.
+Each part must keep the SAME height and the same joint positions as the matching part in the first image,
+so the parts are interchangeable; only the shapes change to a woman's build: narrower shoulders,
+a slimmer waist and torso, slimmer arms and legs, slightly smaller hands and boots.
+For the head, use the woman in the second attached image: the same face, the same black hair in a low bun,
+the same collar. Skin tone of the hands and forearms must match her face.
+Natural, realistic proportions, no exaggeration. Parts must not overlap or touch.
+Transparent background, no shadows. [공통 꼬리말]
+```
+
+| 뽑은 뒤 볼 것 | 기준 |
+|---|---|
+| 숏 본체 | 목 끝 이음이 다른 본체와 같은 크기인가(시험판에서 라인 암을 얹어 본다) · 받침돌 · 문이 같은가 |
+| 램프 | 건물의 다른 곳이 바뀌지 않았는가 · 줄과 램프가 있던 자리에 얼룩이 없는가 |
+| 여성 한 벌 | 부품 10개가 같은 자리 · 같은 높이인가 · 남성 한 벌과 나란히 걸려도 같은 그림체인가 · 머리가 첨부한 머리와 같은 사람인가 |
+
+- F에서 머리가 달라지면 머리는 버리고 이미 통과한 머리를 쓴다. 필요한 것은 몸 9부품이다
+- F의 부품 높이가 달라지면 §6.2의 배율 · 관절 값을 여성 한 벌용으로 한 번 더 맞춘다
+
 ## 9. 합격 기준
 
 그림을 한 장 뽑을 때마다 본다. 하나라도 「아니오」면 쓰지 않고 다시 뽑는다.
@@ -450,9 +512,9 @@ Do not add any objects, people or text.
 | 1 | ~~증류동 빈 방 + 증류기(한 대 · 부품 9개)~~ | 1 + 10 | **통과**(§10.2) — 설비를 따로 뽑아 얹어도 어울린다. 보완: §8.4 A · B |
 | 2 | ~~숙성고 건물(별도) 빈 방 + 통 1종~~ | 1 + 1 | **화풍 통과 · 치수 미달**(§10.2) — 높이를 키워 다시 뽑는다: §8.4 C |
 | 3 | ~~두 번째 캐릭터 — 동아시아계 머리(§8.2)~~ | 머리 1 | **통과**(2026-12-07, §10) |
-| 3-2 | 여성 한 벌(§8.2 (나)) + 묶음마다 머리 채우기 | 몸 1벌 + 머리 5 | 성별 · 나이가 달라도 같은 그림체인가. 여성 머리 1개는 통과(§10.2) |
+| 3-2 | 여성 한 벌(§8.5 F) + 묶음마다 머리 채우기 | 몸 1벌 + 머리 5 | 성별 · 나이가 달라도 같은 그림체인가. 여성 머리 1개는 통과(§10.2) |
 | 3-3 | ~~2차 보완 3건(§8.4 A · B · C)~~ | 3 | **통과**(§10.3) |
-| 3-4 | 숏 본체(보일 볼 없음) 다시 · 증류실 램프를 높게 또는 따로 | 2 | 목 끝 크기 · 램프가 설비와 겹치지 않는가 |
+| 3-4 | 숏 본체(보일 볼 없음) 다시 · 증류실 램프를 높게 또는 따로 — 프롬프트 §8.5 D · E | 2 | 목 끝 크기 · 램프가 설비와 겹치지 않는가 |
 | 4 | 비지터 센터 · 병입실 | 2 | 장면 4장이 한 게임처럼 보이는가 |
 | 5 | 병 3 · 마개 · 라벨 3 · 상자(판화풍) | 약 10 | 라벨 색 6종은 코드로 칠한다 |
 | 6 | 통 9종, 증류기 나머지 부품, 고비 장면 4장 | — | 화풍 확정 뒤 |
