@@ -186,7 +186,7 @@ export const MVP_KR: ScenarioDef = {
     { id: 'y7_retail', month: 84, title: '8년 차 — 대형 유통이 납품을 제안한다',
       unlock: ['system:siteDeals', 'action:acceptRetail', 'action:cancelRetail'],
       text: '원액 B2B 탭에서 대형 유통의 납품 제안을 받을 수 있다. 출고가의 80%에 매달 정해진 병 수를 보내고 대금은 2개월 뒤에 받는다. 매대 노출로 인지도는 빨리 오르지만 계약 중에는 숙성 위스키의 프리미엄 매력이 깎이고, 못 채우면 병당 위약금을 문다 — 보상이 아니라 맞바꿈이다' },
-    // [제안 midgame.md M2 — 오너 2026-12-02 (나)] VIP 라운지 해금 108 → 84(옛 y9_casks에서 뗌). **새 id**인 까닭은 y5_finish와 같다 — 84 ~ 108개월 세이브도 다음 달 틱에 열린다.
+    // [결정 #462 R2 `[잠정]` — midgame.md M2 · 측정 docs/design/mgt-r1r2.md] VIP 라운지 해금 108 → 84(옛 y9_casks에서 뗌). **새 id**인 까닭은 y5_finish와 같다 — 84 ~ 108개월 세이브도 다음 달 틱에 열린다.
     // 108개월이 지난 세이브는 이미 열려 있어 잠금은 그대로이고, 다음 틱에 「새 기능 열림」 메모 한 줄만 붙는다. 값 · 효과는 market.ts visitor_vip 그대로 [튜닝]
     { id: 'y7_vip', month: 84, title: '8년 차 — VIP 라운지를 지을 수 있다',
       unlock: ['facility:visitor_vip'],

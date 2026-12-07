@@ -85,7 +85,7 @@ describe('시작 자금 조달 — 기존 대출 상품을 미리 당겨 받는�
     expect(allocateFunding(tier, 0)).toEqual([]);
   });
 
-  it('시작 대출은 실제 대출이고, 같은 상품을 게임 중에 다시 받을 수 없다 (한도가 겹치지 않는다)', () => {
+  it('시작 대출은 실제 대출이고, 이용 중인 같은 상품은 게임 중에 더 받을 수 없다 (한도가 겹치지 않는다 · 다 갚으면 다시 받는다 — [결정 #475])', () => {
     const s = micro(400_000_000);
     expect(s.finance.cash).toBe(tier.equity + 400_000_000);
     expect(s.finance.loans.map((l) => l.offerId)).toEqual(['kr_regional', 'kr_startup']);

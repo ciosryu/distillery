@@ -38,7 +38,7 @@ describe('F5a — 단계·중반 목표는 규칙 묶음별 (콘텐츠를 매달
     let s = v16();
     s = jump(s, 84);
     expect(s.scenario!.stagesDone).toEqual(['y1_staff', 'y5_market', 'y5_finish', 'y7_retail', 'y7_vip']);
-    expect(isLocked(s, 'facility:visitor_vip')).toBe(false); // [제안 midgame.md M2] VIP 라운지 108 → 84
+    expect(isLocked(s, 'facility:visitor_vip')).toBe(false); // [결정 #462 R2] VIP 라운지 108 → 84
     expect(isLocked(s, 'system:caskBids')).toBe(true); // IB 입찰은 108 그대로
     expect(isLocked(s, 'system:siteDeals')).toBe(false);
     expect(isLocked(s, 'action:acceptRetail')).toBe(false);

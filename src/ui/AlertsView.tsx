@@ -10,7 +10,7 @@ import { won } from './format';
 import { useGame } from '../store/game';
 import { useUi } from '../store/ui';
 import { sGradeNow, sGradeRowText } from './sGrade';
-import { cashAlert, contamNote, winDelayNote, fmtWon, foldedSummary, lastMonthFlow, loanSchedule, monthTodos, paymentJump, reserveCandidateCasks, splitTodos, spotSaleStake, type TodoTarget } from './alerts';
+import { cashAlert, contamNote, winDelayNote, fmtWon, foldedSummary, lastMonthFlow, loanSchedule, monthTodos, paymentJump, reserveCandidateCasks, splitTodos, spotSaleStake, todoAges, type TodoTarget } from './alerts';
 import { Button } from './kit';
 import { masterpieceLine } from './Verdict'; // [결정 #433] 「명작」 한 줄(결과 화면과 같은 문구)
 import { PolicySwitchHint } from './PricePolicyPicker'; // 자동 가격 정책 정보 한 줄 (#291 ⑥, MKT)
@@ -152,15 +152,25 @@ export function MonthTodo() {
   const go = useGo();
   const [closed, setClosed] = useState<string[]>(() => readClosedTodos(s.seed));
   const [more, setMore] = useState(false);
+  const [seen, setSeen] = useState<string[]>(() => readMark('todoSeen', s.seed)); // [통합 목록 S3 3차] 본 줄 기록 — 오래 떠 있던 줄을 먼저 접는다
   useEffect(() => {
     setClosed(readClosedTodos(s.seed));
-    const on = () => setClosed(readClosedTodos(s.seed)); // 파일을 불러오면 그 파일의 닫기 표시로 바뀐다(같은 시드여도)
+    setSeen(readMark('todoSeen', s.seed));
+    const on = () => { setClosed(readClosedTodos(s.seed)); setSeen(readMark('todoSeen', s.seed)); }; // 파일을 불러오면 그 파일의 닫기 표시로 바뀐다(같은 시드여도)
     window.addEventListener(UI_MARKS_EVENT, on);
     return () => window.removeEventListener(UI_MARKS_EVENT, on);
   }, [s.seed]);
+  const todos = s.status === 'running' ? monthTodos(s).filter((t) => !(t.closable && closed.includes(t.id))) : [];
+  const aged = todoAges(todos, seen, s.month);
+  const seenNext = aged.next.join('\n');
+  useEffect(() => { // 이번 달 본 줄을 적는다 — 같은 달에 다시 그려도 기록은 같다(나이가 바뀌지 않는다)
+    if (s.status !== 'running' || seenNext === seen.join('\n')) return;
+    const list = seenNext.split('\n');
+    writeMark('todoSeen', s.seed, list);
+    setSeen(list);
+  }, [s.seed, s.status, seenNext]); // eslint-disable-line react-hooks/exhaustive-deps
   if (s.status !== 'running') return null;
-  const todos = monthTodos(s).filter((t) => !(t.closable && closed.includes(t.id)));
-  const { shown, folded } = splitTodos(todos); // [결정 #462 S3] 길면 6줄만 펼치고 나머지는 「외 n줄」 — danger · 기한 이번 달은 늘 보인다
+  const { shown, folded } = splitTodos(todos, undefined, aged.ages); // [결정 #462 S3] 길면 6줄만 펼치고 나머지는 「외 n줄」 — danger · 기한 이번 달은 늘 보인다 · [S3 3차] 같은 등급 안에서 새 줄 먼저
   const close = (id: string) => { const ids = [...closed, id]; setClosed(ids); writeClosedTodos(s.seed, ids); };
   const tone = { danger: 'text-rose-700 dark:text-rose-400', warn: 'text-amber-800 dark:text-amber-300', info: 'text-stone-700 dark:text-stone-300' } as const;
   // [결정 #373] warn · danger 줄은 크게 · 옅은 배경 · 왼쪽 굵은 테두리, 요약(첫 「 — 」 앞)은 굵게 · 설명은 아랫줄 작은 글자 — 9차 판 오너가 할 일 첫 줄 warn을 "못 봤다"(모든 줄이 12px · 색만 달랐다)

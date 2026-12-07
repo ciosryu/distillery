@@ -27,11 +27,12 @@
 // NEAR=0.98 — 같은 측정: `PRICE_POLICY.profitNearShare`(#1302 ②-1 「최대 이익의 이 몫 안에서 지금 값에 가장 가까운 값」)를 바꾼다. 그 손잡이가 없는 빌드(옛 B)에서는 아무 일도 없다
 // 판마다 `#G {…}` 한 줄(grade-dist와 같은 칸 + 판정 달 설비 목록 `equip`([catalogId, 원가, 산 달 `boughtMonthOf`]) · 판 끝 상태 · X0-R 기록 `xr`)
 import { setP8Hooks } from './p8Hooks';
-import { PRICE_POLICY } from '../../src/sim/pricePolicy';
+import { drainTarget, PRICE_POLICY } from '../../src/sim/pricePolicy';
 import { applyAction } from '../../src/sim/actions';
 import { EQUIPMENT } from '../../src/sim/content/catalog';
 import { STILL_SHAPE_PRESETS } from '../../src/sim/stillShape';
 import { boughtMonthOf } from '../../src/sim/valuation';
+import { orderPlan } from '../../src/sim/production';
 import { netWorth, sNetWorthTarget } from '../../src/sim/progress';
 import { awarenessOf } from '../../src/sim/brands';
 import { campaignWon, caskEligibility } from '../../src/sim/ledger';
@@ -39,6 +40,8 @@ import { FLAGSHIP_RESERVE_TAG, reserveCaskIds } from '../../src/sim/tags';
 import { knownReads } from '../../src/sim/blendTable';
 import { tanninOutlook } from '../../src/sim/warehouse';
 import { Probe } from './probe';
+import { monthlyFixedCost } from '../../src/sim/loans';
+import { calendar, warehouseCapacity } from '../../src/sim/util';
 import type { GameState } from '../../src/sim';
 import type { Cask } from '../../src/sim/types';
 
@@ -263,6 +266,17 @@ const runOf = (s: GameState, p: { name: string }, seed: number): Run => {
 };
 
 const PRICES = process.env.XR_PRICES === '1';
+// XR_GUIDE=1 — 정책 D 측정(R7 뒤 · PM 2026-12-07): 「길잡이(D 목표 값 `drainTarget`)가 지금 값의 절반 이하로 떨어진 달」부터 D가 실제 값을 얼마나 내렸나.
+//   D는 한 달에 기준가 배수 ±0.1씩만 움직인다(`POLICY_GUARD.drain`) — 길잡이가 되돌아오기 전에 실제 값이 닿은 바닥을 잰다(MKT 11차 72 「더 퍼스트」 길잡이 20,100원 · 실제 최저 31,700원 = −21%의 40시드 꼴).
+//   구간 = 길잡이 ≤ 지금 값 × 0.5인 달에 열고, 길잡이 ≥ 지금 값 × 0.9가 되거나 재고가 0이 되거나 24달이 지나면 닫는다. #G `guide` = { pm: D 제품-달 수, ep: [[실제 최저/시작 값 − 1, 길잡이 최저/시작 값 − 1, 달 수], …] }
+const GUIDE = process.env.XR_GUIDE === '1';
+// XR_BREAKDOWN=off|rush|log — [결정 #477] 증류기 고장 피해 크기(단계 T 측정 항목 · mgt-stage-t.md 「단계 T 준비」 5절). 게임 규칙은 그대로 · 측정 갈래만:
+//   off  = 판 시작에 `event:still_breakdown`을 잠근다(시나리오 이벤트 잠금 키 — 고장만 없는 짝 갈래). 폭설 · 지진의 1개월 멈춤은 그대로
+//   rush = 고장이 나면 다음 달 결산 전에 「긴급 수리」(3,000만 · 멈춤 없음)를 고른다(사람이 할 수 있는 행동 `resolveEvent` — 봇 기본은 일반 수리 500만 + 2개월 멈춤)
+//   log  = 아무것도 바꾸지 않고 기록만
+//   #G `bd` = { n: 고장 횟수, rush: 긴급 수리 고른 횟수, down: 「증류기가 준비되지 않아 생산 중단」 메모가 있던 달 수 }
+const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
+const guideBook = new Map<number, Map<string, { ref: number; minA: number; minG: number; months: number }>>();
 // XR_RESERVE=1 — [결정 #444] ③ P-ARCH-96 측정(2026-12-04): 자동 「플래그십 예비」 구성(tags.ts reserveCaskIds)을 첫 적격 달과 승리 직전 달에 #G 줄에 더한다 —
 // 통마다 [id, 통 종류, 채움 횟수, 목재 개월, 12년 탄닌 감점(tanninOutlook)]. 꺼 두면 출력은 바이트 동일
 // XR_HOLD=1 — 「쟁였다 풀기」 갈래(PROCESS §2.1 · MGT B-1, 11차 163개월 사람 판 근거 `docs/playtest/11/mgt.md` 163개월 0절 2): 사람은 8 ~ 10년 차에 위스키를 덜 팔고
@@ -285,6 +299,24 @@ const holdRank = (c: Cask) => { let h = 2166136261; for (const ch of `${c.id}:${
 const inHoldSet = (c: Cask) => c.contents?.kind === 'malt' && holdRank(c) < HOLD_SHARE;
 /** 쟁이는 통인가 — 일반 병입에서 뺀다(풀기는 beforeWhiskyBottle이 따로 한다) */
 const heldCask = (s: GameState, c: Cask) => HOLD && s.month >= HOLD_FROM && inHoldSet(c) && (c.contents?.oakMonths ?? 0) >= HOLD_MIN;
+// ── [결정 #463] R1 · R2 측정(stage1-backlog.md 2절 · 2026-12-07) — 규칙을 넣기 전에 봇 판에서 「열렸다면」을 흉내 낸다(게임 코드 불변 · 꺼 두면 출력 바이트 동일) ──
+// XR_VIP=<달>      그 달에 VIP 라운지 잠금(`facility:visitor_vip` — 지금 단계 y10 = 108개월)을 풀고, 현금이 값 + 고정비 6개월치를 넘는 첫 달에 산다(X0는 원래 VIP를 사지 않는다)
+// XR_STILL2=<달>   그 달에 단식 증류기 잠금(`facility:pot_onion_1000` — MVP 내내 잠김)을 풀고, 같은 현금 조건(증류기 + 발효조 2기 값)으로 증류기 1기를 산다.
+//                  레시피는 증류기에 묶여 있다(`Recipe.stillId`) — 새 증류기가 가동되는 달에 켜진 레시피를 새 증류기 것으로 하나씩 베껴(`saveRecipe` — 사람이 레시피 화면에서 하는 일) 지시를 두 대에 나눈다
+//                  XR_STILL2=win이면 달 대신 12년 승리 뒤에 연다(대안 (다) — 등급이 정해진 뒤라 S를 건드리지 않는다)
+// XR_ORDERS=<달>:<몰트 배치>:<소주 배치>   그 달부터 생산 지시 합계를 바꾼다(X0 기본 = 몰트 4 · 소주 1 = 월 9회 가동 — 증류기 1대 한도 20회 · 디스틸러 1명 한도 20 + 공정/5회).
+//                  증류기를 샀으면 가동되는 달부터. 지시를 바꾼 달 발효조가 모자라면(`orderPlan` 「발효조 부족」) 스테인리스 2,000L를 모자라지 않을 때까지 산다(최대 12기)
+// XR_ORDERS0=<달>:<몰트>:<소주>  XR_STILL2와 함께 — 새 증류기가 오기 전, 있는 1대의 지시부터 올린다(「1대를 먼저 채우고 2기를 산다」)
+// XR_RACK=<달>     그 달부터 숙성고 칸이 모자라면(빈 칸 < 20) 랙 숙성고(+100통)를 산다 — 증산 갈래가 통을 못 채워 막히지 않게
+// #G `r1` = { vip · still · orders(달) · racks · ferms(산 수) · plan: [지시 가동 수, 되는 가동 수, 막힌 까닭…](지시를 바꾼 달 · 설비가 다 들어온 것으로 본 값) · planEnd(판 끝 달 실제) }
+const R_VIP = process.env.XR_VIP ? Number(process.env.XR_VIP) : null;
+/** XR_STILL2=win — 「12년 승리 뒤에만 연다」(mgt-r1r2.md 5절 대안 (다)): 달 대신 승리(`campaignWon`)한 다음 달부터 */
+const R_STILL2_WIN = process.env.XR_STILL2 === 'win';
+const R_STILL2 = process.env.XR_STILL2 ? (R_STILL2_WIN ? 0 : Number(process.env.XR_STILL2)) : null;
+const R_ORDERS = process.env.XR_ORDERS ? process.env.XR_ORDERS.split(':').map(Number) as [number, number, number] : null;
+const R_ORDERS0 = process.env.XR_ORDERS0 ? process.env.XR_ORDERS0.split(':').map(Number) as [number, number, number] : null;
+const R_RACK = process.env.XR_RACK ? Number(process.env.XR_RACK) : null;
+const R_ON = R_VIP != null || R_STILL2 != null || R_ORDERS != null || R_ORDERS0 != null || R_RACK != null;
 // XR_YEARS=1 — 연차별 연말 순자산 · 제품 매출 · 병당 20만 원↑ 매출 · 관광을 #G 줄의 `years`에 더한다(쟁였다 풀기 대조용). 꺼 두면 출력은 바이트 동일
 const YEARS = process.env.XR_YEARS === '1';
 // XR_PROBE=1 — 사람 판을 대신하는 봇 지표(probe.ts — PROCESS §2.1 ③ · [결정 #458]): 새 결정 간격 · 쓸 곳 없는 현금 달 수 · 병목 · 이상 징후를 판마다 #G 줄의 `probe`에 더한다. 꺼 두면 출력은 바이트 동일
@@ -296,6 +328,64 @@ if (process.env.DRAIN_MAX && 'drainMax' in PRICE_POLICY) (PRICE_POLICY as unknow
 if (process.env.NEAR && 'profitNearShare' in PRICE_POLICY) (PRICE_POLICY as unknown as Record<string, number>).profitNearShare = Number(process.env.NEAR);
 /** 판(시드)마다 제품별 지난 출고가 · 지난 방향 */
 const lastPrice = new Map<number, Map<string, { price: number; dir: number }>>();
+type R1 = { vip?: number; still?: number; stillId?: string; orders0?: number; orders?: number; racks?: number; ferms?: number; plan?: (number | string)[]; planEnd?: (number | string)[]; err?: string };
+/** 생산 지시가 실제로 도는 가동 수 — [지시, 되는 것, 막힌 까닭…]. allReady면 주문해 둔 설비가 다 들어온 것으로 본다 */
+function runPlan(s: GameState, allReady: boolean): (number | string)[] {
+  const v = allReady ? { ...s, production: { ...s.production, equipment: s.production.equipment.map((e) => ({ ...e, readyMonth: Math.min(e.readyMonth, s.month) })) } } : s;
+  const rows = orderPlan(v, { steady: true });
+  const runs = (id: string) => s.production.recipes.find((r) => r.id === id)?.runs ?? 0;
+  return [rows.reduce((a, x) => a + x.ordered * runs(x.recipeId), 0), rows.reduce((a, x) => a + x.feasible * runs(x.recipeId), 0), ...new Set(rows.flatMap((x) => (x.blocker ? [x.blocker] : [])))];
+}
+/** R1 · R2 흉내 — 잠금 풀기 · 사기 · 생산 지시(달마다 afterFill에서). 못 산 달은 다음 달에 다시 본다 */
+function r1r2(s: GameState, m: number, run: Run): GameState {
+  const rr = run as Run & { r1?: R1 };
+  const r1 = (rr.r1 ??= {});
+  const unlock = (key: string) => { if (s.scenario?.locked.includes(key)) s = { ...s, scenario: { ...s.scenario!, locked: s.scenario!.locked.filter((k) => k !== key) } }; };
+  const buy = (id: string) => { const a = applyAction(s, { type: 'buyEquipment', catalogId: id }); if (a.error) return false; s = a.state; return true; };
+  const spare = (cost: number) => s.finance.cash >= cost + 6 * monthlyFixedCost(s);
+  const cost = (id: string) => (EQUIPMENT as Record<string, { cost?: number }>)[id]?.cost ?? 0;
+  if (R_VIP != null && m >= R_VIP && r1.vip == null) { unlock('facility:visitor_vip'); if (spare(cost('visitor_vip')) && buy('visitor_vip')) r1.vip = m; }
+  if (R_STILL2 != null && m >= R_STILL2 && (!R_STILL2_WIN || campaignWon(s)) && r1.still == null) {
+    unlock('facility:pot_onion_1000');
+    const before = new Set(s.production.equipment.map((e) => e.id));
+    if (spare(cost('pot_onion_1000') + 2 * cost('ferm_steel_2000')) && buy('pot_onion_1000')) { r1.still = m; r1.stillId = s.production.equipment.find((e) => !before.has(e.id))?.id; }
+  }
+  const setOrder = (recipeId: string, n: number) => { const a = applyAction(s, { type: 'setOrder', recipeId, batchesPerMonth: n }); if (a.error) r1.err = a.error; else s = a.state; };
+  const activeRecipes = () => s.production.orders.flatMap((o) => { const r = s.production.recipes.find((x) => x.id === o.recipeId); return r && o.batchesPerMonth > 0 ? [r] : []; });
+  const buyFermenters = () => { for (let k = 0; k < 12 && runPlan(s, true).includes('발효조 부족'); k++) { if (!buy('ferm_steel_2000')) break; r1.ferms = (r1.ferms ?? 0) + 1; } };
+  if (R_ORDERS0 && m >= R_ORDERS0[0] && r1.orders0 == null && r1.orders == null) {
+    for (const [kind, total] of [['malt', R_ORDERS0[1]], ['soju', R_ORDERS0[2]]] as const) { const r = activeRecipes().find((x) => x.kind === kind); if (r) setOrder(r.id, total); }
+    buyFermenters(); r1.orders0 = m;
+  }
+  if (R_ORDERS && m >= R_ORDERS[0] && r1.orders == null) {
+    const still2 = r1.stillId ? s.production.equipment.find((e) => e.id === r1.stillId) : undefined;
+    if (R_STILL2 == null || (still2 && still2.readyMonth <= s.month)) {
+      const active = activeRecipes();
+      for (const [kind, total] of [['malt', R_ORDERS[1]], ['soju', R_ORDERS[2]]] as const) {
+        const r = active.find((x) => x.kind === kind);
+        if (!r) continue;
+        if (!still2) { setOrder(r.id, total); continue; }
+        const have = new Set(s.production.recipes.map((x) => x.id));
+        const { id: _id, ...copy } = structuredClone(r);
+        const a = applyAction(s, { type: 'saveRecipe', recipe: { ...copy, name: `${r.name} 2호`, stillId: still2.id } });
+        if (a.error) { r1.err = a.error; setOrder(r.id, total); continue; }
+        s = a.state;
+        const twin = s.production.recipes.find((x) => !have.has(x.id))!;
+        setOrder(r.id, Math.ceil(total / 2)); setOrder(twin.id, Math.floor(total / 2));
+      }
+      buyFermenters();
+      r1.orders = m; r1.plan = runPlan(s, true);
+    }
+  }
+  if (r1.orders != null || r1.orders0 != null) r1.planEnd = runPlan(s, false);
+  if (R_RACK != null && m >= R_RACK) {
+    const free = s.inventory.casks.filter((c) => !c.contents && !c.owner).length;
+    const cap = warehouseCapacity(s), used = s.inventory.casks.length;
+    const building = s.production.equipment.some((e) => e.catalogId === 'warehouse_rack_100' && e.readyMonth > s.month); // 짓는 중인 랙이 있으면 기다린다(납기 6개월 — 안 세면 매달 또 산다)
+    if (!building && cap - used < 20 && free < 20 && spare(cost('warehouse_rack_100')) && buy('warehouse_rack_100')) r1.racks = (r1.racks ?? 0) + 1;
+  }
+  return s;
+}
 /** 풀기 계열 값 매기기 — P8이 위스키를 병입할 때마다 범주 전체에 자동 가격을 다시 걸므로(policyAfterBottle) 달마다 병입 · 통입 뒤(afterFill)에 다시 맞춘다 */
 function holdPrices(s: GameState): GameState {
   for (const x of s.commerce.products.filter((y) => isHoldLine(y.name) && !y.dutyFreeOnly)) {
@@ -337,7 +427,9 @@ setP8Hooks({
       return t === s ? undefined : t;
     },
   } : {}),
-  afterFill: (s0: GameState, p: { name: string }, m: number) => { const h = HOLD ? holdPrices(s0) : s0; const u = afterFillCore(h, p, m); return u ?? (h !== s0 ? h : undefined); },
+  afterFill: (s0: GameState, p: { name: string }, m: number) => { let h = HOLD ? holdPrices(s0) : s0;
+    if (BREAKDOWN === 'off' && h.scenario && !h.scenario.locked.includes('event:still_breakdown')) h = { ...h, scenario: { ...h.scenario, locked: [...h.scenario.locked, 'event:still_breakdown'] } };
+    if (BREAKDOWN === 'rush') { const ev = h.events.pending.find((e) => e.defId === 'still_breakdown'); if (ev) { const a = applyAction(h, { type: 'resolveEvent', eventId: ev.id, choice: 0 }); if (!a.error) { h = a.state; const rb = runOf(h, p, h.seed) as Run & { bd?: { n: number; rush: number; down: number } }; rb.bd ??= { n: 0, rush: 0, down: 0 }; rb.bd.rush += 1; } } } if (R_ON) h = r1r2(h, m, runOf(h, p, h.seed)); const u = afterFillCore(h, p, m); return u ?? (h !== s0 ? h : undefined); },
   // 곧바로 출시 = 첫 적격 달(결산에 적힘)의 다음 달 → DELAY개월 미룸 = 그 달 + DELAY부터(판정 달 − 첫 적격 달 − 2 = DELAY — progress.ts sDelayMonths)
   ...(DELAY > 0 || (XR && LAUNCH === 'best') ? { launchGate: (s: GameState) => launchOk(s) } : {}),
   ...(HOLD ? {
@@ -376,6 +468,13 @@ setP8Hooks({
   afterMonth: (s: GameState, p: { name: string }, m: number, seed: number) => {
     const r = runOf(s, p, seed);
     r.retail += s.history.reports.at(-1)?.retailDealRevenue ?? 0;
+    if (BREAKDOWN) {
+      const rep = s.history.reports.at(-1);
+      const rb = r as Run & { bd?: { n: number; rush: number; down: number } };
+      rb.bd ??= { n: 0, rush: 0, down: 0 };
+      if (rep?.events.some((e) => e.startsWith('증류기 고장') && !e.includes(' → '))) rb.bd.n += 1; // 선택 이벤트는 고른 달에 「제목 → 고른 것」이 한 번 더 적힌다 — 발생만 센다
+      if (rep?.notes.some((n) => n.includes('증류기가 준비되지 않아 생산 중단'))) rb.bd.down += 1;
+    }
     { const rep = s.history.reports.at(-1); (r as Run & { bulkRev?: number; bulkRevAtWin?: number }).bulkRev = ((r as Run & { bulkRev?: number }).bulkRev ?? 0) + (rep?.bulkRevenue ?? 0); } // 원액 B2B · 스팟 매출 누계(PROD 물음 — 형태별 뉴메이크 값)
     const v = s.progress.verdict;
     if (v && !r.v && v.result === 'heritage') {
@@ -396,9 +495,10 @@ setP8Hooks({
     if (YEARS) { // XR_YEARS — 연차별(결산 달 기준) 연말 순자산 · 제품 매출 · 20만 원↑ 매출 · 관광
       const rep = s.history.reports.at(-1);
       if (rep) {
-        const ry = r as Run & { years?: Record<number, { nw: number; rev: number; hi: number; tour: number; wBottles: number }> };
+        const ry = r as Run & { years?: Record<number, { nw: number; rev: number; hi: number; tour: number; wBottles: number; lpa: number; filled: number; cash: number }> };
         const y = Math.floor(rep.month / 12) + 1;
-        const t = ((ry.years ??= {})[y] ??= { nw: 0, rev: 0, hi: 0, tour: 0, wBottles: 0 });
+        const t = ((ry.years ??= {})[y] ??= { nw: 0, rev: 0, hi: 0, tour: 0, wBottles: 0, lpa: 0, filled: 0, cash: 0 });
+        t.lpa += rep.production.reduce((a, x) => a + x.lpa, 0); t.filled = s.inventory.casks.filter((c) => c.contents && !c.owner).length; t.cash = s.finance.cash;
         t.nw = netWorth(s); t.rev += rep.revenue; t.tour += rep.tourismRevenue ?? 0;
         for (const x of rep.sales) { if (x.bottles && x.revenue / x.bottles >= 200_000) t.hi += x.revenue; const c = s.commerce.products.find((q) => q.id === x.productId)?.category; if (c === 'whisky' || c === 'blended_whisky' || c === 'grain_whisky') t.wBottles += x.bottles; }
       }
@@ -411,6 +511,24 @@ setP8Hooks({
     if (RESERVE) { // XR_RESERVE — 승리 전까지 달마다 덮어써 마지막(승리 직전) 구성을 남긴다 · 첫 적격 달 구성은 한 번만
       const rr = r as Run & { reserveFe?: unknown; reserveLast?: unknown };
       if (!campaignWon(s)) { rr.reserveLast = reserveOf(s); if (s.progress.firstEligibleMonth != null && rr.reserveFe == null) rr.reserveFe = rr.reserveLast; }
+    }
+    if (GUIDE) {
+      const book = guideBook.get(seed) ?? new Map<string, { ref: number; minA: number; minG: number; months: number }>(); guideBook.set(seed, book);
+      const rg = r as Run & { guide?: { pm: number; ep: number[][] } };
+      rg.guide ??= { pm: 0, ep: [] };
+      const close = (id: string) => { const e = book.get(id); if (!e) return; rg.guide!.ep.push([+(e.minA / e.ref - 1).toFixed(3), +(e.minG / e.ref - 1).toFixed(3), e.months]); book.delete(id); };
+      const moy = calendar(s).monthOfYear;
+      for (const x of s.commerce.products) {
+        if (x.dutyFreeOnly || !x.autoPrice || x.pricePolicy?.mode !== 'drain') { close(x.id); continue; }
+        const g = x.stockBottles > 0 && x.price > 0 ? drainTarget(s, x, moy)?.price ?? null : null;
+        if (g != null) rg.guide.pm += 1;
+        const e = book.get(x.id);
+        if (e) {
+          e.months += 1; e.minA = Math.min(e.minA, x.price); if (g != null) e.minG = Math.min(e.minG, g);
+          if (g == null || g >= x.price * 0.9 || e.months >= 24) close(x.id);
+        } else if (g != null && g <= x.price * 0.5) book.set(x.id, { ref: x.price, minA: x.price, minG: g, months: 0 });
+      }
+      if (m >= Number(process.argv[3] ?? 180) - 1) for (const id of [...book.keys()]) close(id);
     }
     if (PRICES) { // XR_PRICES — 국내 제품(면세 전용 제외) 출고가의 바뀜 · 방향 뒤집힘
       const book = lastPrice.get(seed) ?? new Map<string, { price: number; dir: number }>(); lastPrice.set(seed, book);

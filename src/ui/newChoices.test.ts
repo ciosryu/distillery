@@ -4,7 +4,7 @@ import { parsePlayFile } from '../store/playlog';
 import { newScenarioGame, type GameState } from '../sim';
 import { makeRetailOffer } from '../sim/deals';
 import { rngFor } from '../sim/rng';
-import { MID_NEWS, NEW_CHOICE_MONTHS, newChoices, opsOpenedMonth, refill12Outlook, RETAIL_OFFER_MONTHS } from './newChoices';
+import { MID_NEWS, NEW_CHOICE_MONTHS, newChoices, OPS_MODE_FROM, opsOpenedMonth, refill12Outlook, RETAIL_OFFER_MONTHS } from './newChoices';
 import { stageTarget } from './alerts';
 
 // [결정 #416] 새 시설 · 새 선택 — 첫 화면 맨 위. 9차 판 세이브 두 개(133 · 159개월)와 새 판으로 본다
@@ -26,41 +26,62 @@ describe('#416 newChoices', () => {
     expect(newChoices({ ...v16, scenario: undefined } as never, false)).toEqual([]);
   });
 
-  it('9차 판을 120개월로 돌려 보면: 운영 모드 → 핵심 전문가 단계 — VIP 라운지(84개월 단계)는 12개월이 지나 "새로"가 아니다', () => {
-    const s = { ...s133(), month: 120 };
-    const list = newChoices(s, false);
-    expect(list[0]!.key).toBe('ops');
-    expect(list.some((c) => c.facilities?.some((f) => f.id === 'visitor_vip'))).toBe(false);
-    expect(list.some((c) => c.key === 'late:lounge_3')).toBe(false); // [제안 midgame.md M2] 84개월에 열린다
-    // 72개월에 열린 띠 목표도 12개월이 지나 "새로"가 아니다
-    expect(list.some((c) => c.key === 'late:ladder_mid')).toBe(false);
-  });
+  // [결정 #462 R2] VIP 라운지는 새 단계 y7_vip(84개월)가 연다. 9차 세이브(133개월)는 그 단계가 생기기 전 판이라 `stagesDone`에 없다 — 다음 달 틱이 찍는 것을 여기서 흉내 낸다
+  const withVip = (s: GameState): GameState => ({ ...s, scenario: { ...s.scenario!, stagesDone: [...(s.scenario!.stagesDone ?? []), 'y7_vip'] } });
 
-  // [제안 midgame.md M2] VIP 라운지 108 → 84 — 9차 판 세이브를 90개월 · y7_vip 연 상태로 돌려 본다(옛 세이브는 다음 틱에 연다)
-  const at90 = () => { const s = s133(); return { ...s, month: 90, scenario: { ...s.scenario!, stagesDone: [...(s.scenario!.stagesDone ?? []), 'y7_vip'] } }; };
-  it('90개월: VIP 라운지 단계(시설만 · 짓기 버튼)가 맨 앞 → 라운지 목표(84개월에 열림)', () => {
-    const list = newChoices(at90(), false);
+  it('9차 판을 90개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 대형 유통 단계 → 라운지 목표(84개월부터)', () => {
+    const s = withVip({ ...s133(), month: 90 });
+    const list = newChoices(s, false);
+    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['stage:y7_vip', 'stage:y7_retail', 'late:lounge_3']));
     const vip = list.find((c) => c.facilities?.some((f) => f.id === 'visitor_vip'));
     expect(vip?.key).toBe('stage:y7_vip');
     expect(vip?.openedMonth).toBe(84);
-    expect(vip?.go).toBeUndefined(); // 시설만 여는 단계 — 버튼은 「짓기」 하나
     expect(list[0]).toBe(vip); // 맨 위 3줄 안에 시설이 든다(9차: VIP 라운지 "못봤다")
-    expect(list.map((c) => c.key)).toContain('late:lounge_3');
+    expect(list.at(-1)!.key).toBe('late:lounge_3');
+    expect(list.some((c) => c.key === 'ops')).toBe(false); // 운영 모드는 72개월에 열려([통합 목록 S4 · 잠정]) 90개월이면 「새로」가 아니다
   });
 
-  it('한 것은 빠진다 — 운영 모드를 켬 · 라운지를 삼(시설만 여는 단계라 줄째 빠짐) · 목표 결과', () => {
-    const s = { ...s133(), month: 120 };
-    expect(keys(s, true)).not.toContain('ops');
-    const s90 = at90();
-    const bought = { ...s90, production: { ...s90.production, equipment: [...s90.production.equipment, { id: 'E-t', catalogId: 'visitor_vip', readyMonth: 90 } as never] } };
-    expect(keys(bought)).not.toContain('stage:y7_vip');
-    const won = { ...s90, progress: { ...s90.progress, lateGoals: [...(s90.progress.lateGoals ?? []), { id: 'lounge_3' as const, month: 89, result: 'done' as const }] } };
+  it('9차 판을 120개월로 돌려 보면: 핵심 전문가 · IB 입찰 단계. VIP 단계(84) · 라운지 목표 · 운영 모드(72 — [통합 목록 S4 · 잠정])는 12개월이 지나 "새로"가 아니다', () => {
+    const s = withVip({ ...s133(), month: 120 });
+    const list = newChoices(s, false);
+    expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['stage:y11_specialist', 'stage:y9_casks']));
+    expect(list.map((c) => c.key)).not.toContain('ops');
+    expect(list.some((c) => c.key === 'stage:y7_vip' || c.key === 'late:lounge_3')).toBe(false);
+    expect(list.find((c) => c.key === 'stage:y9_casks')?.go?.target).toEqual({ tab: 'b2b' }); // IB 입찰은 원액 B2B 탭
+    expect(list.find((c) => c.key === 'stage:y9_casks')?.facilities).toBeUndefined(); // VIP는 이제 y7_vip 몫
+    // 72개월에 열린 띠 목표는 12개월이 지나 "새로"가 아니다
+    expect(list.some((c) => c.key === 'late:ladder_mid')).toBe(false);
+  });
+
+  it('[통합 목록 S4 · 잠정] 운영 모드는 72개월에 열린다 — 72 ~ 84개월에 띠가 뜨고 시설 다음 · 단계/중반 소식 앞에 선다 · 켜면 빠진다', () => {
+    const s = { ...s133(), month: 75 };
+    expect(opsOpenedMonth({ ...s, month: 71 })).toBeNull();
+    expect(opsOpenedMonth(s)).toBe(72);
+    const list = newChoices(s, false);
+    const ops = list.find((c) => c.key === 'ops')!;
+    expect(ops.openedMonth).toBe(72);
+    expect(ops.text).toContain('팔 제품이 하나도 안 남은 달');
+    const at = (k: string) => list.findIndex((c) => c.key === k);
+    if (at('mid:refill12') >= 0) expect(at('ops')).toBeLessThan(at('mid:refill12'));
+    expect(list.filter((c) => c.key.startsWith('late:')).every((c) => list.indexOf(c) > at('ops'))).toBe(true);
+    expect(newChoices(s, true).map((c) => c.key)).not.toContain('ops');
+    expect(newChoices({ ...s, month: 72 + NEW_CHOICE_MONTHS + 1 }, false).map((c) => c.key)).not.toContain('ops');
+  });
+
+  it('한 것은 빠진다 — 운영 모드를 켬 · 라운지를 삼(단계 줄은 남고 시설만 빠짐) · 목표 결과', () => {
+    expect(keys(withVip({ ...s133(), month: 120 }), true)).not.toContain('ops');
+    const s = withVip({ ...s133(), month: 90 });
+    const bought = { ...s, production: { ...s.production, equipment: [...s.production.equipment, { id: 'E-t', catalogId: 'visitor_vip', readyMonth: 90 } as never] } };
+    const st = newChoices(bought, false).find((c) => c.title.includes('VIP'));
+    expect(st).toBeDefined();
+    expect(st!.facilities).toBeUndefined();
+    const won = { ...s, progress: { ...s.progress, lateGoals: [...(s.progress.lateGoals ?? []), { id: 'lounge_3' as const, month: 89, result: 'done' as const }] } };
     expect(keys(won)).not.toContain('late:lounge_3');
   });
 
   it('9차 판 끝(159개월)을 불러와도 맨 위가 붐비지 않는다 — 승리(150)로 열린 15년 목표 하나', () => {
     const s = s159();
-    expect(opsOpenedMonth(s)).toBe(120);
+    expect(opsOpenedMonth(s)).toBe(OPS_MODE_FROM);
     expect(keys(s)).toEqual(['late:aged15_sold']);
     expect(keys(s133())).toEqual([]); // 133개월: 120 · 108에 열린 것은 12개월이 지났다
   });

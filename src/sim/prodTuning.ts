@@ -4,7 +4,7 @@
 export const PROD_TUNING = {
   /** 자동 납품이 남겨 두는 플래그십 후보 통 수 (#259, P-PROD-39 — economics.ts flagshipReserve). 4통 ≈ 700ml 40% 약 1,500병 */
   flagshipReserve: 4,
-  /** 위스키 원액 생산 건너뛰기 — 월초 현금 < 이 값 × 매달 나가는 돈이면 쉰다 (#267, P-PROD-42 — production.ts whiskySkipCheck) */
+  /** 위스키 원액 생산 건너뛰기 — 월초 현금 < 이 값 × 월 고정비(monthlyFixedCost, 화면 「매달 나가는 돈」)이면 쉰다 (#268, P-PROD-42 — production.ts whiskySkipCheck) */
   whiskySkipFixedMonths: 0.5,
   /** 어린 위스키(3년 미만) 인식 — 1.18 × (floor + (1 − floor) × (개월/36)^curve). 0개월 0.47 · 12개월 0.77 · 24개월 0.98 (PRD §6 v0.8 — blending.ts agePerception) */
   youngWhiskyFloor: 0.4,

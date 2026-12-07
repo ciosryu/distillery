@@ -93,7 +93,7 @@ describe('[결정 #462 R3] 자동 통입 원액별 통 고르기', () => {
     const s = load();
     const set = (g: GameState, casksFor: unknown) => applyAction(g, { type: 'setAutoFill', settings: { casksFor } as AutoFillSettings }).state.inventory.autoFill!;
     expect(set(s, { malt: { types: ['oloroso_butt', 'onggi_jar', 'nope', 'oloroso_butt'], prefer: 'used' }, grain: { types: ['onggi_jar'] }, soju: { types: ['ex_bourbon_barrel'] } }).casksFor)
-      .toEqual({ malt: { types: ['oloroso_butt'], prefer: 'used' } });
+      .toEqual({ malt: { types: ['oloroso_butt'], prefer: 'used' }, soju: { types: ['ex_bourbon_barrel'], maxCasks: 1 } }); // 소주 키는 [결정 #470 R8] 「소주 → 나무 통」(sojuWoodAutoFill.test.ts)
     expect(set(s, { malt: {}, grain: { prefer: 'bad' } }).casksFor).toBeUndefined();
     expect(set({ ...s, rulesVersion: 'legacy-v15' } as GameState, { malt: { types: ['oloroso_butt'] } }).casksFor).toBeUndefined();
   });

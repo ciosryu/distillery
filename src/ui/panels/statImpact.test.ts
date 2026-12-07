@@ -5,7 +5,8 @@ import { parsePlayFile } from '../../store/playlog';
 import { coverage } from '../../sim/market';
 import { capacityReport } from '../../sim/production';
 import { TRAINING } from '../../sim/hr';
-import { statImpact, statImpactTitle } from './staffImpact';
+import { statImpact, statImpactTitle, trainingCostLines } from './staffImpact';
+import { won } from '../format';
 
 // 오너 요청(10차 판 도중, 2026-11-27) — 교육 버튼에 마우스를 올리면 그 능력치 +3이 바꾸는 것. 화면 계산만(상태 불변) · 규칙 함수 그대로
 const ROLES: Staff['role'][] = ['distiller', 'sales', 'warehouse', 'blender', 'office'];
@@ -30,6 +31,17 @@ describe('교육 능력치 효과 (statImpact)', () => {
       }
     }
     expect(JSON.stringify(s)).toBe(before);
+  });
+
+  it('[결정 #462 S6] title 끝 두 줄 — 값(급여 2개월 치 · 1년에 한 번)과 레벨업(XP 전 → 후 · 스탯 · 급여)', () => {
+    const s = allRoles();
+    const x = s.hr.staff.find((y) => y.role === 'distiller')!;
+    x.level = 2; x.xp = 150; x.salary = 4_000_000;
+    const lines = statImpactTitle(s, x, 'b').split('\n');
+    expect(lines.at(-2)).toBe(`· 값: 급여 ${TRAINING.costMonths}개월 치 ${won(8_000_000)} · 같은 사람은 ${TRAINING.cooldownMonths}개월에 한 번`);
+    expect(lines.at(-1)).toBe('· 레벨업을 앞당긴다: XP +100 → 다음 결산에 Lv.3. 레벨업하면 스탯 하나 +2~4 · 급여 +5%(월 +' + won(200_000) + ')');
+    x.xp = 0;
+    expect(trainingCostLines(x)[1]).toContain('Lv.3까지 200 → 100 XP');
   });
 
   it('10차 70: 영업 네트워크 +3 — 유통 커버리지 전→후가 규칙 함수 값과 같다 · 디스틸러 공정 +3 — 운전 한도', () => {

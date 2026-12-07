@@ -5,6 +5,8 @@
 > 측정 환경: Node v22.23.4(V8), 2026-11-06. §2는 PRD v1.5 코드(v0.1 시점), §8은 v1.6 코드. 측정 재현: `npm run bench` · `DIAG=1 npm run balance`
 
 
+> ⚠ (2026-12 문서 감사) 아래 색인은 2026-11-12 뒤로 갱신하지 않았다. 그 뒤 결정(#308~ · F1~F7 · #333 등)은 [DECISIONS.md](../DECISIONS.md)를 본다.
+>
 > **§9.4~§12 제안·구현 색인 (2026-11-12, `main` `db93ca4` — ⑧ 진입 확인 뒤).** 결정은 오너 몫이라 상태는 [DECISIONS.md](../DECISIONS.md)·[STATUS.md](../STATUS.md) 그대로 옮겼다. "구현됨"은 결정 없이 구현된 것이 아니라, **같은 내용의 다른 결정**으로 들어간 부분이다
 >
 > | 절 | 제안 | 지금 상태 | 구현된 부분 · 남은 부분 |
@@ -135,6 +137,8 @@ interface GameEngine {
   subscribe(fn: (snap: Readonly<GameState>) => void): () => void;
 }
 type StopReason = 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'researchDone' | 'equipmentReady';
+// ⚠ 위는 처음 설계 스케치다. 지금 코드(src/sim/engine.ts): 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'gameOver' | 'verdict' | 'equipmentReady'
+//   | 'forecast' | 'commission' | 'flagshipReady'([결정 #333]) | 'caskBid' | 'goalDone' | 'maxMonths' — 'researchDone'은 없다
 ```
 
 ### 3.3 Store — 도메인별 Store 분리에 대한 반론과 대안
@@ -369,7 +373,7 @@ interface GameState {
 | `engine.ts` GameEngine(dispatch·advance·snapshot) | `IGameEngine` | 같은 명령 열 → 같은 스냅샷 |
 | `step.ts` 0~9단계 파이프라인 + `tick.ts` 컨텍스트 | 같은 단계 순서 | 단계별 중간 상태 비교 |
 | `rng.ts` mulberry32 + `rngFor(seed, month, stream)` | 같은 알고리즘·같은 스트림 이름 | 난수 열 일치 |
-| `migrate.ts` 체인 | 같은 체인 | v5·v7~v14 세이브 픽스처(`src/sim/fixtures/`) |
+| `migrate.ts` 체인 | 같은 체인 | v5·v7~v15 세이브 픽스처(`src/sim/fixtures/`) |
 | `DIAG=1 npm run balance` 골든 | C# 헤드리스 러너 | 월간 현금 흐름 허용 오차 비교(부동소수점 누적 차이 — PRD §13.1) |
 
 **다음 단계 제안 `[제안]`:** ① 콘텐츠(`src/sim/content/*.ts`)를 엔진 중립 JSON으로 빼기 — **형식·규칙 고정, 내보내기 스크립트 있음(skeleton §4.9, `[결정 #151]`)** ② 골든 출력을 C# 비교용 고정 픽스처로 저장 ③ 이벤트 엔진의 섞기 방식 교체(§9.3) — 이식 전에 한 번만 밸런스를 다시 잡는다
@@ -446,7 +450,7 @@ interface GameState {
 | 제품 원가 NaN | 0원 | **실패** — 원가 0은 매출원가를 없애 이익·세금 계산을 부풀린다(이득) | 같은 제품의 다른 병입 기록이 없으면 `currentSuggested ÷ 2`처럼 게임 식에서 나온 값. 식으로도 못 정하면 아래 "복구 불가" |
 | 제품 출고가 NaN | 원가 × 2(100원 단위, 최소 100원) | **조건부** — 원가가 0으로 고쳐진 제품이면 100원이 되어 판매 손해(이득은 아님)지만 임의 값이다 | 기준가 `defaultPolicyPrice`(AP3 기준점, 기준가 × n)로. 플레이어가 정했던 값이 아니라는 것을 메모에 적는다 |
 
-- **화면 표시(닫기 · 본 적 있음)는 상태 밖, 파일에는 같이** ([결정 #462 R6] · 2026-12-07 `[잠정]`): 닫은 할 일(#448) · 닫은 「새로 열림」 띠(#416) · 본 새 시설(#388)은 `GameState`에 넣지 않는다 — 봇 · 결정성 비교 · 마이그레이션에 닿지 않게. 평소에는 판(시드)별 브라우저 저장소에 두고, **내보내는 파일**의 옆 칸 `PlayFile.ui`(`src/store/uiMarks.ts`)에 실어 다른 기기에서 불러오면 그대로 되살린다(파일의 표시로 **바꾼다** — 합치지 않는다). `ui` 칸이 없는 옛 파일 · 다른 시드의 칸은 무시하고 이 기기의 표시를 둔다. 대안(상태에 `ui` 슬라이스를 두고 닫기를 행동으로)은 리플레이 기록 · 실행 취소에 화면 조작이 섞여 택하지 않았다 — Godot 이식 때 세이브 파일 = 상태 + 이 옆 칸으로 옮긴다. 한계: 열쇠가 시드라 같은 시드로 새 판을 시작하면 표시가 이어진다(옛 동작 그대로)
+- **화면 표시(닫기 · 본 적 있음)는 상태 밖, 파일에는 같이** ([결정 #462 R6] · 2026-12-07 `[잠정]`): 닫은 할 일(#448) · 닫은 「새로 열림」 띠(#416) · 본 새 시설(#388) · 본 할 일 줄 기록(`todoSeen` — 통합 목록 S3 3차: 오래 떠 있던 줄을 먼저 접는 데 쓴다 · 비어 있으면 파일에 싣지 않고, 이 칸이 없는 R6 파일을 불러오면 비운다)은 `GameState`에 넣지 않는다 — 봇 · 결정성 비교 · 마이그레이션에 닿지 않게. 평소에는 판(시드)별 브라우저 저장소에 두고, **내보내는 파일**의 옆 칸 `PlayFile.ui`(`src/store/uiMarks.ts`)에 실어 다른 기기에서 불러오면 그대로 되살린다(파일의 표시로 **바꾼다** — 합치지 않는다). `ui` 칸이 없는 옛 파일 · 다른 시드의 칸은 무시하고 이 기기의 표시를 둔다. 대안(상태에 `ui` 슬라이스를 두고 닫기를 행동으로)은 리플레이 기록 · 실행 취소에 화면 조작이 섞여 택하지 않았다 — Godot 이식 때 세이브 파일 = 상태 + 이 옆 칸으로 옮긴다. 한계: 열쇠가 시드라 같은 시드로 새 판을 시작하면 표시가 이어진다(옛 동작 그대로)
 - **경계:** 수리 뒤 `checkInvariants`에 **오류가 남으면 "복구 불가"** — 조용히 이어 가지 않는다
   - 화면: 불러오기 대신 "세이브를 열 수 없다(불변식 n건: …)" + **원본 내려받기** + 새 판 시작. 지금은 콘솔에만 적는다(이 PR)
   - 원본 보존: 수리가 무엇이든 고쳤으면(`fixes`가 비지 않으면) 고치기 전 JSON을 `distillery-tycoon/save-prerepair` 키 한 칸에 남긴다(다음 수리 때 덮어씀). 플레이 기록 파일(`playlog.ts`)로 내보낼 때도 같이 넣을지는 크기 때문에 `[확인 필요]`
@@ -775,7 +779,7 @@ interface GameState {
 - 콘텐츠(`content/scenarios.ts`): `ScenarioDef`에 **`stagesV16?` · `midGoalsV16?` · `lockedV16?` · `kindsV16?`**를 더하고 옛 `stages`·`midGoals`·`locked`·`kinds`는 **그대로** 둔다. 읽기 함수 둘을 코어에: `stagesOf(s)`(`scenario.ts` — `pendingStages`·`applyScenarioStages`가 쓴다) · `midGoalsOf(s)`(`progress.ts`)가 `rulesVersionOf(s)`로 고른다(`rules.ts` 잎 모듈 — 순환 없음). `newScenarioGame`은 v16이면 `locked + lockedV16`을 복사하고 `kindsV16`으로 `kind:` 잠금을 만든다. 옛 판·X0L(`rules: 'legacy-v15'`)은 옛 배열만 읽으므로 바이트 동일
 - `stagesV16` = 옛 단계에서 **`y7_export` → `y7_retail`(84, `['system:siteDeals', 'action:acceptRetail', 'action:cancelRetail']`, 문구 MKT 7.1)** · **`y11_people` → `y11_specialist`(120, `['action:pickSpecialist']` — #316 핵심 전문가 1인: 후보 3명 중 1명 1회, 안 고를 수 있음, `system:hr`·`hire`·`fire`는 잠긴 채. 구현 MGT(`actions.mgt`·`hr.ts`), 코어는 행동 키·`Staff.keySpecialist?`만)** · `y5_market`·`y9_casks`는 그대로
   - **추가 (`[결정 #354]`, 2026-11-24 · #345 ② 피니싱):** `y5_finish`(60, `['action:transferCask']`) — `y5_market` 바로 뒤. 새 id로 둔 까닭은 잠금이 세이브(`scenario.locked`)에 복사되고 지난 단계(`stagesDone`)에 키를 더해도 열리지 않기 때문 — 새 id면 60개월이 지난 진행 중 세이브도 다음 틱(`applyScenarioStages`)에 열린다. 옛 판 `stages` 불변(X0L 바이트 동일) · 봇은 피니싱 안 함(v16 X0 바이트 동일). 소식 창(`TurnBrief`)은 같은 달 열린 단계를 한 창에 줄로 모은다(규칙 불변). 사실 · 대안은 [prd-gap.md](prd-gap.md) GAP-PROD-4 행 아래
-  - **추가 (`[제안 — midgame.md M2]`, 2026-12-02 · 오너 (나)):** `y7_vip`(84, `['facility:visitor_vip']`) — `y7_retail` 바로 뒤. `y9_casks`에서 `facility:visitor_vip`를 뗐다(IB 입찰은 108 그대로) · `lateGoalsV16` `lounge_3` opens 108 → 84. 새 id인 까닭은 `y5_finish`와 같다(84 ~ 108개월 세이브도 다음 틱에 연다). 108개월이 지난 세이브는 이미 열려 있어 잠금은 그대로이고 다음 틱에 「새 기능 열림」 메모 한 줄만 붙는다. 옛 판 `stages` 불변 · 봇 X0은 VIP를 사지 않는다(측정은 PR 본문)
+  - **추가 (`[결정 #462]` R2 `[잠정]` — `midgame.md` M2 · 측정 `mgt-r1r2.md`):** `y7_vip`(84, `['facility:visitor_vip']`) — `y7_retail` 바로 뒤. `y9_casks`에서 `facility:visitor_vip`를 뗐다(IB 입찰은 108 그대로) · `lateGoalsV16` `lounge_3` opens 108 → 84. 새 id인 까닭은 `y5_finish`와 같다(84 ~ 108개월 세이브도 다음 틱에 연다). 108개월이 지난 세이브는 이미 열려 있어 잠금은 그대로이고 다음 틱에 「새 기능 열림」 메모 한 줄만 붙는다. 옛 판 `stages` 불변 · 봇 X0은 VIP를 사지 않는다(측정은 PR 본문)
 - `midGoalsV16` = `export_open` → **`reserve_casks`(132, 0.03)**: `midGoalMet` = `casks.filter((c) => isCampaignCandidate(s, c, candidateHorizon(s, 'hint'))).length >= 3`(목재 108개월↑ 자가 몰트 — **`'reserve'`(144) 금지**, 모든 자가 몰트 통이 후보라 저절로 달성됨). `MidGoalDef.id` 유니온에 추가, `export_open` 케이스는 옛 판용으로 남김. 오염 조건 없음(MKT 7.3 — 한 함수 원칙)
 - `lockedV16` = `['event:export_inquiry'(#321 대안 ⓐ), 'event:mega_contract'(P-MGT-63 (b) — 계약 받기가 v16 내내 잠겨 [계약] 버튼이 늘 실패)]` + `events.ts eligibleAt`에 **한 줄** `if (isLocked(s, \`event:${def.id}\`)) return false;`. 옛 세이브·샌드박스·X0L은 키가 없어 불변. v16은 월 상한 2건 안에서 다음 순위 이벤트가 그 자리를 받을 수 있다(정당한 차이). `mega_contract`는 제안을 만들 때 `nid`를 하나 쓰므로, 잠그면 뒤 id 번호가 하나씩 당겨진다(그것도 정당한 차이). 수출(`system:exports`·행동 3)·상세 HR은 **시작 잠금을 단계가 풀지 않는 것**으로 끝 — 코드 삭제 0(#311 "코드 보존")
 - `kindsV16` = `['soju', 'malt', 'grain']`(#311·#322) + PROD **그레인 프리셋 1개**(P-PROD-57). **프리셋은 레시피 id를 `nid`로 받아 전역 `nextId`를 민다** → 옛 판 출력 보존을 위해 **v16 새 판에만** 붙인다(`PRESETS_KR` 뒤에 `PRESETS_KR_V16`을 이어 붙여 옛 레시피 id는 그대로, 새 프리셋은 맨 뒤). 블렌디드 `RESTOCK_KIND` 빈틈(PROD)은 같은 PR

@@ -29,7 +29,8 @@ export interface PriceRow {
   autoPrice: boolean;
   autoRestock: boolean;
   stock: number;
-  /** 「맞는 원액」을 병으로 — 자동 납품 후보와 같은 통 · 탱크(자동 납품을 켜지 않아도), 같은 원액을 쓰는 진열 제품 수로 나눔. 정책 D와 같은 셈(`matchingCaskBottles` · [결정 #441]) */
+  /** 「맞는 원액」을 병으로 — 자동 납품 후보와 같은 통 · 탱크(자동 납품을 켜지 않아도), 같은 원액을 쓰는 진열 제품 수로 나눔. 정책 D와 같은 셈(`matchingCaskBottles` · [결정 #441]).
+   * [결정 #464] 기간 안에 들어올 원액(곧 범위에 들 어린 통 · 탱크 원액 제품의 최근 생산 흐름)도 든다 — 기간을 바꾸면 이 값도 바뀐다 */
   caskBottles: number;
   price: number;
   /** 고치는 중인 값(없으면 지금 값) */

@@ -5,7 +5,7 @@
 import { isFlagshipCandidate } from '../sim/delegateCheck';
 import { caskOutlookQuality, refillOutlookQuality } from '../sim/agedOutlook'; // [H1] 12년 품질 어림(PROD)
 import { regionOf } from '../sim/content/regions';
-import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
+import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, pendingOrderSlots, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
 import { siblingCrowding, UNSOLD_CAUSE, unsoldCauses } from './unsoldCause'; // [결정 #455] 까닭 ① ~ ③ — 판정 · 문구는 MKT 한 곳(#1449)
 import { CATEGORY } from '../sim/content/categories';
@@ -18,7 +18,7 @@ import { exportShortfalls } from '../sim/market';
 import { retailBreakRemaining, retailCancellationCost } from '../sim/deals';
 import { OVERHANG, overhangFactor, overhangMonths } from '../sim/retail';
 import { autoFillPreview, ONGGI_IDLE_NOTE_MONTHS, onggiAutoFillOn } from '../sim/autoFill';
-import { AUTO_RESTOCK_CONTEST_FOLD, autoRestockContest, autoRestockContestChoices, autoRestockContestMonths, autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace } from '../sim/economics';
+import { AUTO_RESTOCK_CONTEST_FOLD, autoRestockContest, autoRestockContestChoices, autoRestockContestMonths, autoRestockRemedy, autoRestockRemedyTarget, AUTO_RESTOCK_STARVED_WARN, autoRestockPlan, autoRestockShortReason, autoRestockSources, autoRestockStarvedMonths, autoRestockSupported, guardedFlagshipCasks, productMonthlyPace, restockableNow } from '../sim/economics';
 import { reserveCaskIds } from '../sim/tags';
 import { tanninOutlook } from '../sim/warehouse'; // [결정 #411] 12년 탄닌 전망(PROD 계산 — 통 표와 같은 값)
 import { candidateHorizon, caskEligibility, isCampaignCandidate } from '../sim/ledger';
@@ -148,6 +148,28 @@ export function recentlySoldIds(s: Pick<GameState, 'history' | 'month'>, months:
   const ids = new Set<string>();
   for (const r of s.history.reports) if (r.month >= s.month - months) for (const x of r.sales) if (x.bottles > 0) ids.add(x.productId);
   return ids;
+}
+
+const monthsText = (m: number) => (m % 12 === 0 ? `${m / 12}년` : `${m}개월`);
+/** 품절 제품 한 묶음 — 이름 · (채울 수 있으면) 어림 병 수 */
+export interface StockoutGroup { name: string; bottles?: number }
+/**
+ * [통합 목록 S3 2차 · P-PROD-85] 품절 제품을 「지금 무엇을 할 수 있나」로 나눈다 — 10차 153개월: 품절 5종에 「병입할 통 67개」였지만 자동 납품 규칙으로 채울 수 있는 것은 소주 하나뿐이었고,
+ * 11차 163개월: 품절 7종에 「병입할 통 14개」였지만 여섯은 맞는 원액이 아예 없었다. 계산은 PROD `restockableNow`(자동 납품과 같은 원액 고르기) 그대로 — 상태를 읽기만 한다.
+ * - `fill`: 지금 채울 수 있다(자동 납품 규칙 그대로) · `byHand`: 손 보충([기존 제품 재고 보충])만 된다 — 자동 납품의 통 범위([결정 #399])가 막는다
+ * - `none`: 이 제품에 맞는 원액이 없다 → 생산 지시 · 숙성 · `other`: 자동 납품 대상이 아닌 제품(직접 블렌딩 · 병입)
+ */
+export function stockoutGroups(s: GameState, empty: { id: string }[]): { fill: StockoutGroup[]; byHand: StockoutGroup[]; none: StockoutGroup[]; other: StockoutGroup[] } {
+  const g = { fill: [] as StockoutGroup[], byHand: [] as StockoutGroup[], none: [] as StockoutGroup[], other: [] as StockoutGroup[] };
+  for (const e of empty) {
+    const p = s.commerce.products.find((x) => x.id === e.id);
+    if (!p) continue;
+    if (!autoRestockSupported(p, s)) { g.other.push({ name: p.name }); continue; }
+    const r = restockableNow(s, p);
+    if (!r) g.none.push({ name: p.name });
+    else (r.byHand ? g.byHand : g.fill).push({ name: p.name, bottles: r.bottles });
+  }
+  return g;
 }
 
 export function stockoutSoon(s: GameState): { soon: { id: string; name: string; stock: number; demand: number }[]; empty: { id: string; name: string }[] } {
@@ -380,15 +402,55 @@ export const todoLabel = (id: string): string => (TODO_LABEL as Record<string, s
  * - 접힐 줄이 하나뿐이면 접지 않는다(「외 1줄」 한 줄이 그 줄 자리를 그대로 쓴다)
  * 보이는 줄 · 접힌 줄 모두 받은 순서를 지킨다
  */
-export function splitTodos(todos: readonly Todo[], cap = TODO_SHOWN): { shown: Todo[]; folded: Todo[] } {
+export function splitTodos(todos: readonly Todo[], cap = TODO_SHOWN, ages?: ReadonlyMap<string, number>): { shown: Todo[]; folded: Todo[] } {
   if (todos.length <= cap + 1) return { shown: [...todos], folded: [] };
   const keep = new Set<Todo>(todos.filter((t) => t.level === 'danger' || t.pin));
-  for (const level of ['warn', 'info'] as const) for (const t of todos) if (keep.size < cap && t.level === level) keep.add(t);
+  // [통합 목록 S3 3차 · `[잠정]`] `ages`(줄마다 이어서 본 달 수)를 주면 같은 등급 안에서 **새 줄을 먼저** 펼친다 — 오래 떠 있던 줄이 먼저 접힌다. 등급 순서(주의 → 안내)는 그대로
+  const fresh = (t: Todo) => !ages || (ages.get(t.id) ?? 0) < TODO_STALE_MONTHS;
+  for (const level of ['warn', 'info'] as const) for (const pass of [true, false]) for (const t of todos) if (keep.size < cap && t.level === level && fresh(t) === pass) keep.add(t);
   const folded = todos.filter((t) => !keep.has(t));
   return folded.length <= 1 ? { shown: [...todos], folded: [] } : { shown: todos.filter((t) => keep.has(t)), folded };
 }
 
 /** 접힌 줄 한 줄 요약 — 「주의 2: 핸드필 통 없음 · 소주 생산 부족 / 안내 3: 통입 대기 · 쌓인 현금 · 샘플」(같은 종류는 「× n」) */
+/** [통합 목록 S3 3차] 이만큼 이어서 본 줄은 「오래된 줄」 — 상한 안에서 새 줄 다음으로 밀린다 `[잠정 · 튜닝]` */
+export const TODO_STALE_MONTHS = 6;
+/** 몇 달을 건너뛰고 봐도(여러 달 진행) 지난번 화면에 있던 줄이면 이어진 것으로 친다. 그 밖에는 본 달 사이가 이 달 수 이하인 줄을 잇는다 — 2면 한 달 빠졌다 돌아온 줄(깜빡이는 줄 — PROD #1475 대조 지적) */
+export const TODO_FLICKER_MONTHS = 2;
+const strHash = (x: string): string => { let h = 5381; for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+/**
+ * [통합 목록 S3 3차] 할 일 줄의 「같은 줄」 열쇠 — 종류 + 숫자를 뺀 글. 글이 바뀌면(다른 제품 이름 · 다른 처방 · 묶음이 바뀜) 새 줄로 친다 — 오래된 줄 안에서 바뀐 내용을 가리지 않게(PM 조건 가).
+ * 숫자만 바뀐 것(「약 4,155병」 → 「약 3,900병」 · 「n개월 뒤」)은 같은 줄이다
+ */
+export const todoLineKey = (t: Pick<Todo, 'id' | 'text'>): string => `${t.id}#${strHash(t.text.replace(/[\d,.]+/g, '#'))}`;
+/**
+ * [통합 목록 S3 3차] 줄마다 이어서 본 달 수 — 본 줄 기록(`store/uiMarks.ts todoSeen` · 상태 밖)을 읽어 나이를 내고, 이번 달 것을 더한 새 기록을 돌려준다. 순수 함수.
+ * 기록 꼴: `열쇠:처음 본 달:마지막 본 달` + `@view:마지막으로 화면을 본 달`. 지난번 화면에도 있었거나 `TODO_FLICKER_MONTHS` 안에 본 줄이면 이어진다.
+ * 되돌리기 · 옛 파일을 불러와 달이 앞으로 가면 그 달 뒤에 처음 본 줄은 새 줄로 친다. 기록은 이번 달 줄 + 최근 줄만 남긴다(`UI_MARK_MAX`보다 훨씬 작다)
+ */
+export function todoAges(todos: readonly Pick<Todo, 'id' | 'text'>[], seen: readonly string[], month: number): { ages: Map<string, number>; next: string[] } {
+  const rec = new Map<string, { first: number; last: number }>();
+  let prevView = -1;
+  for (const e of seen) {
+    if (e.startsWith('@view:')) { prevView = Number(e.slice(6)); continue; }
+    const m = /^(.+):(-?\d+):(-?\d+)$/.exec(e);
+    if (m) rec.set(m[1]!, { first: Number(m[2]), last: Number(m[3]) });
+  }
+  const ages = new Map<string, number>();
+  const now = new Map<string, { first: number; last: number }>();
+  for (const t of todos) {
+    const k = todoLineKey(t);
+    const r = rec.get(k);
+    const goes = !!r && r.first <= month && (r.last === prevView || Math.abs(month - r.last) <= TODO_FLICKER_MONTHS);
+    const first = goes ? r!.first : month;
+    now.set(k, { first, last: month });
+    ages.set(t.id, month - first);
+  }
+  const keepOld = [...rec].filter(([k, r]) => !now.has(k) && r.last <= month && month - r.last <= TODO_FLICKER_MONTHS).slice(-200);
+  const next = [...[...now].map(([k, r]) => `${k}:${r.first}:${r.last}`), ...keepOld.map(([k, r]) => `${k}:${r.first}:${r.last}`), `@view:${month}`];
+  return { ages, next };
+}
+
 export function foldedSummary(folded: readonly Todo[]): string {
   const names = (level: Todo['level']) => {
     const count = new Map<string, number>();
@@ -670,17 +732,24 @@ export function monthTodos(s: GameState): Todo[] {
   // 결품 — 이번 달 수요보다 재고가 적어 다음 턴에 바닥난다 / 이미 품절 (2026-11-09 오너 요청: 다음 턴 재고 0 예정이면 미리 알려 달라)
   const sOut = stockoutSoon(s);
   if (sOut.soon.length || sOut.empty.length) {
-    const names = (xs: { name: string }[]) => xs.slice(0, 3).map((x) => `「${x.name}」`).join(' · ') + (xs.length > 3 ? ` 외 ${xs.length - 3}개` : '');
-    const parts = [
-      sOut.soon.length ? `다음 달 결품 예상 ${names(sOut.soon)}(재고 ${sOut.soon[0]!.stock.toLocaleString()}병 < 수요 약 ${sOut.soon[0]!.demand.toLocaleString()}병${sOut.soon.length > 1 ? ' 등' : ''})` : '',
-      sOut.empty.length ? `품절 ${names(sOut.empty)}` : '',
+    // [통합 목록 S3 2차] 묶음마다 이름 하나 + 「외 n개」 — 「병입할 통 n개」(어느 제품에 맞는지 모르는 수) 대신 제품마다 「약 n병」(PROD restockableNow)
+    const one = (xs: StockoutGroup[]) => `「${xs[0]!.name}」${xs[0]!.bottles != null ? ` 약 ${xs[0]!.bottles.toLocaleString()}병` : ''}${xs.length > 1 ? ` 외 ${xs.length - 1}개` : ''}`;
+    const g = stockoutGroups(s, sOut.empty);
+    const canFill = g.fill.length + g.byHand.length > 0;
+    const groups = [
+      g.fill.length ? `지금 채울 수 있다: ${one(g.fill)}` : '',
+      g.byHand.length ? `손 보충만 된다(자동 납품의 통 범위 밖): ${one(g.byHand)}` : '',
+      g.none.length ? `맞는 원액이 없다: ${one(g.none)}(생산 지시를 늘리거나 숙성을 기다린다)` : '',
+      g.other.length ? `직접 블렌딩 · 병입: ${one(g.other)}` : '',
     ].filter(Boolean);
-    // [제안 P-ARCH-66] 이미 품절인데 병입할 원액이 있으면 warn — 7차 끝: 전 제품 품절이 info(회색)로 가장 약하게 보였고 병입할 통 33개 · 탱크 소주 5,423L가 있었다.
-    // "곧 품절"(soon)이 없으면 등급이 내려가던 규칙의 빈틈. 탱크 소주는 '병입 가능'으로만 짧게(생산을 줄이라는 소주 과잉 줄은 PROD 식 — 따로)
-    const b = bottleableNow(s);
-    const canFill = sOut.empty.length > 0 && (b.ready > 0 || b.tankSojuL >= 50);
-    const fillParts = [b.ready ? `병입할 통 ${b.ready}개` : '', b.tankSojuL >= 50 ? `탱크 소주 ${Math.round(b.tankSojuL).toLocaleString()}L 병입 가능` : ''].filter(Boolean).join(' · ');
-    out.push({ id: 'stockout', level: sOut.soon.length || canFill ? 'warn' : 'info', text: `${parts.join(' · ')}${canFill ? ` — ${fillParts}` : ''} — 병입하거나 [기존 제품 재고 보충]으로 채운다`, action: '블렌딩·병입', target: { tab: 'bottling' } });
+    const parts = [
+      sOut.soon.length ? `다음 달 결품 예상 「${sOut.soon[0]!.name}」${sOut.soon.length > 1 ? ` 외 ${sOut.soon.length - 1}개` : ''}(재고 ${sOut.soon[0]!.stock.toLocaleString()}병 < 수요 약 ${sOut.soon[0]!.demand.toLocaleString()}병)` : '',
+      sOut.empty.length ? `품절 ${sOut.empty.length}종 — ${groups.join(' · ')}` : '',
+    ].filter(Boolean);
+    // 등급: 곧 품절이 있거나 지금 채울 수 있는 품절이 있으면 warn([제안 P-ARCH-66] — 7차 끝: 전 제품 품절이 info로 가장 약하게 보였는데 채울 원액이 있었다).
+    // 맞는 원액이 없는 품절뿐이면 info — 후반의 상시 상태(40시드: 달의 96%)이고 지금 병입 탭에서 할 일이 없다 → 생산 지시로 보낸다
+    const act = sOut.soon.length || canFill;
+    out.push({ id: 'stockout', level: act ? 'warn' : 'info', text: `${parts.join(' · ')}${act ? ' — 병입하거나 [기존 제품 재고 보충]으로 채운다' : ''}`, ...(act ? { action: '블렌딩·병입', target: { tab: 'bottling' } } : { action: '생산 지시', target: { anchor: 'mvp-orders' } }) });
   }
   // 대출 거치가 3개월 안에 끝나 납부가 뛴다
   const jump = paymentJump(loanSchedule(s, 4));
@@ -704,7 +773,7 @@ export function monthTodos(s: GameState): Todo[] {
     const c = productionCutback(s, monthlyFixedCost(s));
     if (c && c.monthsSince >= CUTBACK_HINT.monthsSince && c.cashMonths != null && c.cashMonths >= CUTBACK_HINT.cashMonths && c.extraWhiskyBottlesPerYear > 0) {
       const stock = c.whiskyStock <= 0 ? '위스키 재고 0병' : c.whiskyMonths == null ? `위스키 재고 ${c.whiskyStock.toLocaleString()}병` : `위스키 재고 ${c.whiskyMonths.toFixed(1)}개월 치`;
-      out.push({ id: 'cutback', level: c.stockLow ? 'danger' : 'warn', text: `몰트·그레인을 줄인 지 ${c.monthsSince}개월 — 지금 월 ${c.current}배치(줄이기 전 ${c.before}배치) · 현금은 고정비 ${Math.floor(c.cashMonths)}개월 치 · ${stock}${c.soldOut ? ` · 품절 ${c.soldOut}종` : ''}. 되돌리면 생산비 +${fmtWon(c.extraCostPerMonth)}/월 → 해마다 위스키 약 +${c.extraWhiskyBottlesPerYear.toLocaleString()}병`, action: '생산 지시', target: { anchor: 'mvp-orders' } });
+      out.push({ id: 'cutback', level: c.stockLow ? 'danger' : 'warn', text: `몰트·그레인을 줄인 지 ${c.monthsSince}개월 — 지금 월 ${c.current}배치(줄이기 전 ${c.before}배치) · 현금은 고정비 ${Math.floor(c.cashMonths)}개월 치 · ${stock}${c.soldOut ? ` · 위스키 품절 ${c.soldOut}종` : ''}. 되돌리면 생산비 +${fmtWon(c.extraCostPerMonth)}/월 → 해마다 위스키 약 +${c.extraWhiskyBottlesPerYear.toLocaleString()}병`, action: '생산 지시', target: { anchor: 'mvp-orders' } });
     }
   }
   // A1(PROD 화면 메모, ARCH alerts): 지난달 지시한 배치를 다 못 만들었다 — 지금은 대시보드 결산 메모에만 있어 놓친다. 원인 문구는 생산 단계가 쓴 그대로(원재료·증류기·발효조·취수 허가)
@@ -719,10 +788,10 @@ export function monthTodos(s: GameState): Todo[] {
       const where: string[] = [];
       const cap = capacityReport(s);
       const runs = cap.stills.reduce((t, x) => ({ used: t.used + x.used, cap: t.cap + x.cap }), { used: 0, cap: 0 });
-      if (runs.cap - runs.used >= 3) where.push(`증류기 ${runs.used}/${runs.cap}회 — 생산 지시를 늘릴 자리(늘린 원액은 3년 뒤부터 판다)`);
+      if (runs.cap - runs.used >= 3) where.push(`증류기 ${runs.used}/${runs.cap}회 — 생산 지시를 늘릴 자리(${s.commerce.products.some((p) => p.category === SOJU) ? '소주는 다음 달부터 · ' : ''}위스키는 빨라야 ${monthsText(whiskyMinMonths(regionOf(s).whisky))} 뒤부터 판다)`); // [P-MGT-77] 소주는 숙성을 기다리지 않는다(11차 163: 지시 × 2 → 소주 24달 61,450 → 91,490병) · 위스키는 지역의 법정 최소 숙성(한국 1년)
       const vip = EQUIPMENT.visitor_vip;
       if (vip && !isLocked(s, `facility:${vip.id}`) && !s.production.equipment.some((e) => e.catalogId === vip.id)) where.push(`${vip.nameKo.replace(/^비지터 센터 — /, '')}(${fmtWon(vip.cost)} · 월 유지 ${fmtWon(vip.maintenance ?? 0)} — 방문객 매출 · 평판)`);
-      const free = warehouseCapacity(s) - slotsUsed(s);
+      const free = Math.max(0, warehouseCapacity(s) - slotsUsed(s) - pendingOrderSlots(s)); // [마 ③] 숙성고 공간 카드와 같은 셈(도착 예정 통 자리 뺌)
       if (free < 20) where.push(`숙성고 증설(남은 자리 ${free})`);
       const emptyOnggi = s.inventory.casks.filter((c) => !c.contents && vesselMaterial(c) === 'onggi').length;
       if (emptyOnggi >= 3) where.push(`빈 옹기 ${emptyOnggi}개(옹기소주)`);
@@ -759,7 +828,7 @@ export function monthTodos(s: GameState): Todo[] {
   {
     const rw = caskRunway(s);
     if (rw && rw.casksPerMonth > 0 && rw.months < rw.leadMonths + 1) {
-      out.push({ id: 'casks-low', level: rw.months < 1 ? 'warn' : 'info', text: `${rw.months < 1 ? '빈 통이 모자란다' : `빈 통이 약 ${rw.months}개월 뒤 바닥난다`} — 몰트·그레인에 달마다 약 ${Math.ceil(rw.casksPerMonth)}통이 드는데 빈 통 ${rw.empty}개 + 주문 ${rw.onOrder}개${rw.tankCasks >= 1 ? `(탱크 적체 몫 약 ${Math.ceil(rw.tankCasks)}통 먼저)` : ''}. 쿠퍼리지 주문은 ${rw.leadMonths}개월 뒤 도착하니 지금 주문한다`, action: '통 사기', target: { anchor: 'mvp-space' } });
+      out.push({ id: 'casks-low', level: rw.months < 1 ? 'warn' : 'info', text: `${rw.months < 1 ? '빈 통이 모자란다' : `빈 통이 약 ${rw.months}개월 뒤 바닥난다`} — 몰트·그레인에 달마다 약 ${Math.ceil(rw.casksPerMonth)}통${rw.sojuWoodPerMonth != null && rw.sojuWoodPerMonth >= 0.05 ? ` + 소주 → 나무 통 약 ${rw.sojuWoodPerMonth.toFixed(1)}통` : ''}이 드는데 빈 통 ${rw.empty}개 + 주문 ${rw.onOrder}개${rw.tankCasks >= 1 ? `(탱크 적체 몫 약 ${Math.ceil(rw.tankCasks)}통 먼저)` : ''}. 쿠퍼리지 주문은 ${rw.leadMonths}개월 뒤 도착하니 지금 주문한다`, action: '통 사기', target: { anchor: 'mvp-space' } });
     }
   }
   // 탱크 몰트·그레인 통입 대기 — 통에 넣어야 숙성이 시작된다
@@ -788,7 +857,7 @@ export function monthTodos(s: GameState): Todo[] {
   if (tankMalt >= 50 && (!af || afLeft >= 50)) {
     // 몰트·그레인을 넣을 **나무** 통만 센다(P-ARCH-64 — 7차 판: 빈 통 26개 중 6개가 소주용 옹기). 아는 오염만 뺀다(F5b I1 — 숨은 값 직접 읽기 없음)
     const empties = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown && vesselMaterial(c) === 'wood').length;
-    const free = Math.max(0, warehouseCapacity(s) - slotsUsed(s)); // #360 칸
+    const free = Math.max(0, warehouseCapacity(s) - slotsUsed(s) - pendingOrderSlots(s)); // #360 칸 · [마 ③] 쿠퍼리지 도착 예정 통의 자리를 뺀다 — 숙성고 공간 카드(MvpHome)의 「남은 자리」와 같은 값(6차 · 10차 70개월: 12칸 대 8칸 · 도착 예정 4칸)
     out.push(af
       ? { id: 'fill', level: fillLevel, text: `자동 통입이 켜져 있지만 빈 나무 통이 모자라 탱크 몰트·그레인 ${Math.round(afLeft).toLocaleString()}L가 남는다 — 빈 나무 통 ${empties}개 · 남은 자리 ${free}${slotsDifferFromCasks(s) ? '칸' : '통'}. 통을 사거나 숙성고를 늘리세요${waitText}`, action: '통 사기', target: { anchor: 'mvp-space' } }
       : { id: 'fill', level: fillLevel, text: `탱크 몰트·그레인 ${Math.round(tankMalt).toLocaleString()}L 통입 대기 — 빈 나무 통 ${empties}개 · 남은 자리 ${free}${slotsDifferFromCasks(s) ? '칸' : '통'} (통에 넣어야 숙성이 시작된다 · 자동 통입을 켜 둘 수 있다)${waitText}`, action: empties > 0 ? '통입' : '통 사기', target: { anchor: empties > 0 ? 'mvp-fill' : 'mvp-space' } });
