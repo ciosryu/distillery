@@ -1,5 +1,5 @@
 // 11차 판 163개월(완료) 기록 MGT 분석 (docs/playtest/11/mgt.md 「163개월」) — 읽기 전용. 원본 세이브 · 게임 규칙 불변.
-//   npx tsx scripts/experiments/mgt-p163.ts <163개월 기록.json> [what=bridge|retail|bids|tour] [72개월 기록.json(bridge의 봇 갈래)] [시드 수]
+//   npx tsx scripts/experiments/mgt-p163.ts <163개월 기록.json> [what=bridge|retail|bids|tour|spec|still] [72개월 기록.json(bridge의 봇 갈래)] [시드 수]
 // bridge — PM 물음 1: 연차별 순자산 다리(Δ순자산 = 영업 현금 + 투자 현금 + 재무 현금 + 재고 · 설비 평가 변화)와 매출 구성(소주 · 위스키 병당 값 띠 · 관광 · 원액)을
 //          사람 판(163개월 결산)과 72개월 세이브에서 돌린 흉내 봇 HD(3년 · 5년 출시 + 위스키 전부 정책 D — mgt-p11.ts와 같은 갈래, 시드 평균)로 나란히 본다.
 // retail — PM 물음 5: 소매 처리 역량(케이스) 대비 판매 · 넘침 · 놓친 병 — 영업 전문가(123개월) 앞뒤
@@ -180,4 +180,69 @@ if (what === 'spec') {
     console.log(`| ${k} | ${eok(a.rev)} | ${eok(z.rev)} | ${eok(a.dNw - z.dNw)} | ${a.b.toLocaleString()} | ${z.b.toLocaleString()} |`);
   }
   console.log(`\n- 순자산 차 평균 ${eok(d.reduce((x, y) => x + y, 0) / N)}억 / 12개월`);
+}
+
+// still — [결정 #463] R1: 11차 163개월 세이브에 「사고 24달」. 레시피는 증류기에 묶여 있고(`Recipe.stillId`) 증류기 1대 = 월 20회 가동(몰트 · 그레인 2회, 소주 1회),
+//         디스틸러 1명 = 20 + 공정/5회, 발효조는 배치마다 발효 일수 + 2일을 잡는다. 세이브의 지시는 8회(소주 2 · 몰트 1 + 1 · 그레인 1) = 1대의 40%
+//         (가) 그대로 (나) 지시 × 2(16회 — 발효조만 모자란 만큼 산다, 증류기 그대로) (다) 증류기 1기 + 발효조 — 오기 전에는 (나)와 같고, 가동된 달 레시피를 새 증류기 것으로 베껴(`saveRecipe`) 두 대가 × 2씩(32회)
+//         사람 행동은 그 밖에 없다(자동 통입 · 자동 납품 · 가격은 세이브 설정 그대로). 같은 시드 짝. 잠금(`facility:pot_onion_1000`)은 실험에서만 푼다
+if (what === 'still') {
+  const N = Number(process.argv[4] ?? 10);
+  const MONTHS = Number(process.argv[5] ?? 24);
+  const { orderPlan } = await import('../../src/sim/production');
+  const act = (s: GameState, a: Action): GameState => { const r = applyAction(s, a); if (r.error) throw new Error(`${a.type}: ${r.error}`); return r.state; };
+  const orders0 = S.production.orders.map((o) => ({ ...o }));
+  const scale = (s: GameState, k: number) => orders0.reduce((g, o) => act(g, { type: 'setOrder', recipeId: o.recipeId, batchesPerMonth: o.batchesPerMonth * k }), s);
+  const runsOf = (s: GameState, id: string) => s.production.recipes.find((r) => r.id === id)?.runs ?? 0;
+  /** [지시 가동 수, 되는 가동 수, 막힌 까닭] — allReady면 주문해 둔 설비가 다 들어온 것으로 */
+  const plan = (s: GameState, allReady = false) => {
+    const v = allReady ? { ...s, production: { ...s.production, equipment: s.production.equipment.map((e) => ({ ...e, readyMonth: Math.min(e.readyMonth, s.month) })) } } : s;
+    const rows = orderPlan(v, { steady: true });
+    return { ordered: rows.reduce((a, x) => a + x.ordered * runsOf(s, x.recipeId), 0), feasible: rows.reduce((a, x) => a + x.feasible * runsOf(s, x.recipeId), 0), blockers: [...new Set(rows.flatMap((x) => (x.blocker ? [x.blocker] : [])))] };
+  };
+  const fermenters = (s: GameState) => { let n = 0; while (n < 12 && plan(s, true).blockers.includes('발효조 부족')) { s = act(s, { type: 'buyEquipment', catalogId: 'ferm_steel_2000' }); n++; } return { s, n }; };
+  const kindOfProduct = (s: GameState, id: string) => s.commerce.products.find((x) => x.id === id)?.category ?? '?';
+  const p0 = plan(S);
+  console.log(`# 11차 ${S.month}개월 세이브에 「사고 ${MONTHS}달」 (${N}시드 짝) — 지금 지시 ${p0.ordered}회 가동/월(되는 것 ${p0.feasible}) · 현금 ${eok(S.finance.cash)}억\n`);
+  type R = { dNw: number; rev: number; lpa: number; outSoju: number; outWhisky: number; filled: number; feasible: number; ordered: number; blockers: string; spent: number; ferms: number; cash: number };
+  const run = (k: number, mode: 'asis' | 'orders' | 'still'): R => {
+    let s = structuredClone(S); s.seed = S.seed + k * 7919;
+    const nw0 = netWorth(s);
+    let ferms = 0, stillId: string | undefined;
+    if (mode !== 'asis') { s = scale(s, 2); const f = fermenters(s); s = f.s; ferms += f.n; }
+    if (mode === 'still') {
+      s = { ...s, scenario: { ...s.scenario!, locked: s.scenario!.locked.filter((x) => x !== 'facility:pot_onion_1000') } };
+      const before = new Set(s.production.equipment.map((e) => e.id));
+      s = act(s, { type: 'buyEquipment', catalogId: 'pot_onion_1000' });
+      stillId = s.production.equipment.find((e) => !before.has(e.id))!.id;
+    }
+    let rev = 0, lpa = 0, outSoju = 0, outWhisky = 0, twinned = false;
+    for (let m = 0; m < MONTHS; m++) {
+      if (stillId && !twinned && s.production.equipment.find((e) => e.id === stillId)!.readyMonth <= s.month) {
+        for (const o of [...s.production.orders]) {
+          const r = s.production.recipes.find((x) => x.id === o.recipeId)!;
+          const have = new Set(s.production.recipes.map((x) => x.id));
+          const { id: _id, ...copy } = structuredClone(r);
+          s = act(s, { type: 'saveRecipe', recipe: { ...copy, name: `${r.name} 2호`, stillId } });
+          s = act(s, { type: 'setOrder', recipeId: s.production.recipes.find((x) => !have.has(x.id))!.id, batchesPerMonth: o.batchesPerMonth });
+        }
+        const f = fermenters(s); s = f.s; ferms += f.n; twinned = true;
+      }
+      s = advanceMonth(s);
+      const r = s.history.reports.at(-1)!;
+      rev += r.revenue; lpa += r.production.reduce((a, x) => a + x.lpa, 0);
+      for (const x of r.stockoutDemand ?? []) { if (kindOfProduct(s, x.productId) === 'soju_distilled') outSoju += x.bottles; else outWhisky += x.bottles; }
+    }
+    const pe = plan(s);
+    return { dNw: netWorth(s) - nw0, rev, lpa, outSoju, outWhisky, filled: s.inventory.casks.filter((c) => c.contents && !c.owner).length, feasible: pe.feasible, ordered: pe.ordered, blockers: pe.blockers.join(' · '), spent: (stillId ? 300_000_000 : 0) + ferms * 40_000_000, ferms, cash: s.finance.cash };
+  };
+  const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  console.log('| 갈래 | 산 값(증류기 3억 + 발효조 4천만씩) | 발효조 산 수 | 끝 달 가동(되는 것 / 지시) | 막힌 까닭(끝 달) | 생산 LPA 합 | 매출 합 | 순자산 변화 | 그대로 대비 | 끝 현금 | 품절 수요 병(소주 / 위스키) | 채운 통(끝 달) |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  const base = Array.from({ length: N }, (_, k) => run(k, 'asis'));
+  for (const [label, mode] of [['(가) 그대로', 'asis'], ['(나) 지시 × 2 — 증류기 그대로', 'orders'], ['(다) 증류기 1기 — 두 대가 × 2씩', 'still']] as const) {
+    const rs = mode === 'asis' ? base : Array.from({ length: N }, (_, k) => run(k, mode));
+    const m = (f: (r: R) => number) => mean(rs.map(f));
+    console.log(`| ${label} | ${eok(m((r) => r.spent))} | ${m((r) => r.ferms).toFixed(1)} | ${m((r) => r.feasible).toFixed(0)} / ${m((r) => r.ordered).toFixed(0)} | ${[...new Set(rs.map((r) => r.blockers).filter(Boolean))].join(' / ') || '—'} | ${Math.round(m((r) => r.lpa)).toLocaleString()} | ${eok(m((r) => r.rev))} | ${eok(m((r) => r.dNw))} | ${eok(mean(rs.map((r, i) => r.dNw - base[i]!.dNw)))} | ${eok(m((r) => r.cash))} | ${Math.round(m((r) => r.outSoju)).toLocaleString()} / ${Math.round(m((r) => r.outWhisky)).toLocaleString()} | ${m((r) => r.filled).toFixed(0)} |`);
+  }
 }
