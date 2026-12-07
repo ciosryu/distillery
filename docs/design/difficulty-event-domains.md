@@ -1,6 +1,6 @@
 # 난이도 이벤트 영역 태그 표 — 초안 (F6, [결정 #313·#314] · architecture §10.10 `[제안 P-ARCH-58]`)
 
-> 등급: **확정 표(ARCH 합본 2026-11-14 → PM 가름 6건 반영, 콘텐츠 `content/events.ts domain:` 태그 41개 = 이 표, 테스트 `eventDomains.test.ts`)**. 입력: MGT P-MGT-48·P-MGT-51(mgt-stage-t) · MKT P-MKT-37(mkt-stage-t §4) · PROD P-PROD-56(prod-stage-t). 세 파트가 이미 같은 쪽으로 적은 것은 그대로, 겹치거나 비어 있던 6건은 PM이 갈랐다(아래 `[PM 가름 → …]`). 태그를 붙여도 Normal·옛 판은 ×1이라 출력 불변.
+> 등급: **확정 표(ARCH 합본 2026-11-14 → PM 가름 6건 반영, 콘텐츠 `content/events.ts domain:` 태그 40개 = 이 표(→ 처음 41로 적었으나 코드 · 테스트는 40), 테스트 `eventDomains.test.ts`)**. 입력: MGT P-MGT-48·P-MGT-51(mgt-stage-t) · MKT P-MKT-37(mkt-stage-t §4) · PROD P-PROD-56(prod-stage-t). 세 파트가 이미 같은 쪽으로 적은 것은 그대로, 겹치거나 비어 있던 6건은 PM이 갈랐다(아래 `[PM 가름 → …]`). 태그를 붙여도 Normal·옛 판은 ×1이라 출력 불변.
 
 ## 태그가 닿는 손잡이 (코어)
 | 손잡이 | 어디에 | 비고 |
@@ -18,7 +18,7 @@
 - `EVENT_RATE`·지역 `eventWeights`·입지 `eventBoost`는 그대로 곱한다. 영역 배수는 그 위에 한 번 더(`events.ts rollChance`).
 - v16은 `system:events`가 60개월(`y5_market`)에 열리므로 `supply`·`incidents` 손잡이는 6년 차부터 효과(새 게임 화면 문구, F6c).
 
-## 표 — 59개 (`EVENTS` 55 + `TRIGGERED_EVENTS` 4)
+## 표 — 59개 (`EVENTS` 56 + `TRIGGERED_EVENTS` 3)
 
 | 영역 | 이벤트 | 지금 범주 | 출처·메모 |
 |---|---|---|---|
@@ -38,12 +38,12 @@
 | **영역 없음** — 계약 기회 | `mega_contract` · `blender_default` | opportunity·b2b | MKT "계약 기회" — 플레이어 선택 사건 |
 | **영역 없음** — 호재 | `rice_surplus` | supply | PM 가름 ⑥ 정정(PROD 확인): 태그하면 `supply.eventChance`·`eventMagnitude`가 Hard에서 호재 확률·크기까지 키운다 → 무태그, 크기는 PROD `supply.windfallSize` |
 | **영역 없음** — 사람(v16 잠김) | `staff_poaching` · `salary_review` · `artisan_retire`(연쇄, chance 0) | people | `system:hr` 잠김 — 인건비 압력은 이벤트가 아니라 `finance.laborMul/wageDrift` 손잡이([결정 #327]) |
-| **영역 없음** — 연쇄 | (`TRIGGERED_EVENTS` 나머지 — chance 0, 선행 사건·연구가 띄움) | — | 발생 확률이 없어 배수가 닿을 자리가 없다 |
+| **영역 없음** — 연쇄 | (`TRIGGERED_EVENTS` 나머지 — chance 0, 선행 사건·연구가 띄움. 지금 코드에는 나머지가 없다 — 연쇄 3개는 위 줄에 모두 있다) | — | 발생 확률이 없어 배수가 닿을 자리가 없다 |
 
-- **집계(태그 40):** macro 12 · taste 7 · competition 1 · supply 9 · incidents 10 · finance 1 · 영역 없음 19(`EVENTS` 18 + 연쇄 `artisan_retire`) — 연쇄 나머지는 chance 0.
+- **집계(태그 40):** macro 12 · taste 7 · competition 1 · supply 9 · incidents 10 · finance 1 · 영역 없음 19(`EVENTS` 16 + 연쇄 3 — `artisan_retire` · `ambassador_response` · `salary_review`, 모두 chance 0). → 코드 집계(`content/events.ts`)로 고침 — 옛 글은 「`EVENTS` 18 + 연쇄 `artisan_retire`」였다.
 - **PM 가름(2026-11-14):** ① `korean_label_rule`·`blender_rush`·`jp_whisky_shortage` → macro ② `tax_audit` → finance ③ `shochu_boom` → taste ④ `tariff_retaliation` → supply ⑤ `spain_drought` → supply ⑥ `rice_surplus` → **영역 없음**(정정 2026-11-14 — PROD 확인: 태그하면 Hard가 호재를 키움), 크기는 PROD `supply.windfallSize`.
 
 ## 반론·리스크
 - 지역 한정 사건(제주·간사이·대만)은 그 입지에서만 뜨므로 영역 배수가 입지별로 다르게 체감된다 — 의도(입지 별점은 창업 화면 몫, 난이도는 그 위에 곱함).
-- 영역 없음이 18개라 "Hard는 행운도 적어야 한다"는 반론이 남는다(MKT 리스크 3). 품질 보상 보존을 우선한다 — 1.0에서 평판 사건의 **크기**(확률 아님)를 영역 손잡이로 둘지 재검.
+- 영역 없음이 19개(연쇄 3 포함)라 "Hard는 행운도 적어야 한다"는 반론이 남는다(MKT 리스크 3). 품질 보상 보존을 우선한다 — 1.0에서 평판 사건의 **크기**(확률 아님)를 영역 손잡이로 둘지 재검.
 - 표와 코드는 `eventDomains.test.ts`가 묶는다(태그 수 = 표의 수 · 영역 일치 · 영역 없음은 태그 없음 · 모든 이벤트가 표에 있음). 이벤트를 더하면 표·테스트·태그를 같은 PR에서.

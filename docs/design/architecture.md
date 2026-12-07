@@ -5,6 +5,8 @@
 > 측정 환경: Node v22.23.4(V8), 2026-11-06. §2는 PRD v1.5 코드(v0.1 시점), §8은 v1.6 코드. 측정 재현: `npm run bench` · `DIAG=1 npm run balance`
 
 
+> ⚠ (2026-12 문서 감사) 아래 색인은 2026-11-12 뒤로 갱신하지 않았다. 그 뒤 결정(#308~ · F1~F7 · #333 등)은 [DECISIONS.md](../DECISIONS.md)를 본다.
+>
 > **§9.4~§12 제안·구현 색인 (2026-11-12, `main` `db93ca4` — ⑧ 진입 확인 뒤).** 결정은 오너 몫이라 상태는 [DECISIONS.md](../DECISIONS.md)·[STATUS.md](../STATUS.md) 그대로 옮겼다. "구현됨"은 결정 없이 구현된 것이 아니라, **같은 내용의 다른 결정**으로 들어간 부분이다
 >
 > | 절 | 제안 | 지금 상태 | 구현된 부분 · 남은 부분 |
@@ -135,6 +137,8 @@ interface GameEngine {
   subscribe(fn: (snap: Readonly<GameState>) => void): () => void;
 }
 type StopReason = 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'researchDone' | 'equipmentReady';
+// ⚠ 위는 처음 설계 스케치다. 지금 코드(src/sim/engine.ts): 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'gameOver' | 'verdict' | 'equipmentReady'
+//   | 'forecast' | 'commission' | 'flagshipReady'([결정 #333]) | 'caskBid' | 'goalDone' | 'maxMonths' — 'researchDone'은 없다
 ```
 
 ### 3.3 Store — 도메인별 Store 분리에 대한 반론과 대안
@@ -369,7 +373,7 @@ interface GameState {
 | `engine.ts` GameEngine(dispatch·advance·snapshot) | `IGameEngine` | 같은 명령 열 → 같은 스냅샷 |
 | `step.ts` 0~9단계 파이프라인 + `tick.ts` 컨텍스트 | 같은 단계 순서 | 단계별 중간 상태 비교 |
 | `rng.ts` mulberry32 + `rngFor(seed, month, stream)` | 같은 알고리즘·같은 스트림 이름 | 난수 열 일치 |
-| `migrate.ts` 체인 | 같은 체인 | v5·v7~v14 세이브 픽스처(`src/sim/fixtures/`) |
+| `migrate.ts` 체인 | 같은 체인 | v5·v7~v15 세이브 픽스처(`src/sim/fixtures/`) |
 | `DIAG=1 npm run balance` 골든 | C# 헤드리스 러너 | 월간 현금 흐름 허용 오차 비교(부동소수점 누적 차이 — PRD §13.1) |
 
 **다음 단계 제안 `[제안]`:** ① 콘텐츠(`src/sim/content/*.ts`)를 엔진 중립 JSON으로 빼기 — **형식·규칙 고정, 내보내기 스크립트 있음(skeleton §4.9, `[결정 #151]`)** ② 골든 출력을 C# 비교용 고정 픽스처로 저장 ③ 이벤트 엔진의 섞기 방식 교체(§9.3) — 이식 전에 한 번만 밸런스를 다시 잡는다

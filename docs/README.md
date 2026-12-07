@@ -26,7 +26,7 @@
 | [design/first-hour-test.md](design/first-hour-test.md) | 「첫 시간」 외부 시험 — 처음 하는 사람 3 ~ 5명 · 90분 · 단계 T 앞 | 초안(`[제안 P-REV-1]` — 인원 · 시점은 오너 승인) | 설계 · 공정관리 |
 | [design/review-2026-12-02.md](design/review-2026-12-02.md) | 외부 검토(2026-12-02) 권장 추가안 P-REV-1 ~ 9 · 화면 길이 실측 · 문서 어긋남 목록 | 초안(`[제안]`) | 공정관리(정리) |
 | [status-log/](status-log/) | 현황판 「최근 기록」의 지난 달 기록(달별 파일) | **기록** — 고치지 않는다 | 공정관리 |
-| [design/core-integration.md](design/core-integration.md) | 2026-11-13 설계 정합성 감사(CORE-001~109)의 통합 초안 — 승리 RuleSet(15년 확정안·12년 검토안 나란히)·유상 출하 정의·최소 스키마·REQ-CORE-1~8·범위·freeze·근거 누락 | **정본**(규칙 — 결정 #308~#315) + 초안(스키마 세부·테스트 이름) | 공정관리 |
+| [design/core-integration.md](design/core-integration.md) | 2026-11-13 설계 정합성 감사(CORE-001~109)의 통합 초안 — 승리 RuleSet(12년안 채택 #309 · 15년안 기각)·유상 출하 정의·최소 스키마·REQ-CORE-1~8·범위·freeze·근거 누락 | **정본**(규칙 — 결정 #308~#315) + 초안(스키마 세부·테스트 이름) | 공정관리 |
 | [handoff-2026-11-13/](handoff-2026-11-13/README.md) | 설계 정합성 감사 패키지(오너 업로드) — README·단계별 프롬프트·결정 추적(JSON·MD)·대화 확보분·검증 기록 + PM 단계 0 [baseline-gap.md](handoff-2026-11-13/baseline-gap.md) | **조사·기록**(CORE 원문 80개 미확보 — 결정 원장이 아니다) | 공정관리(baseline-gap만) |
 | [design/prod-stage-t.md](design/prod-stage-t.md) · [mkt-stage-t.md](design/mkt-stage-t.md) · [mgt-stage-t.md](design/mgt-stage-t.md) | 파트별 단계 T 확인 목록·측정 도구·요구사항(REQ) 초안(#265·#279) | 정본(목록) + 초안(REQ·제안) | PROD · MKT · MGT |
 | [design/game-program.md](design/game-program.md) | GAME 개선 프로그램(#280) — GAME-01~09 판단표·PM 역제안·세션별 태스크·의존성·오너 승인 안건·상태판 | 정본(작업 프로그램, 수시 갱신) | 공정관리 |

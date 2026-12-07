@@ -16,9 +16,9 @@ import type { GameEnding, GameState, GoalCheck, GoalVerdict, MilestoneId, MonthR
 // 규칙 묶음 읽기(`DEFAULT_FLAGSHIP_MONTHS`·`campaignMinOakMonths`·`rulesVersionOf`)는 잎 모듈 `rules.ts`로 옮겼다(P-ARCH-56 — 순환 방지). 호환을 위해 다시 내보낸다
 export { DEFAULT_FLAGSHIP_MONTHS, campaignMinOakMonths, rulesVersionOf };
 
-/** 등급 기준 `[튜닝]` — 단계 T에서 정한다. 근거 없음 `[확인 불가]` */
+/** 등급 기준 `[튜닝]`. v16 S 순자산은 [결정 #393] 기준값 + [결정 #407] 미룸 × k([결정 #434]). S는 승리 달에 한 번만 매긴다([결정 #433]) */
 export const GRADE = {
-  /** S: 목표를 모두 달성하고 순자산이 목표의 이 배수 이상 */
+  /** S: 옛 판(legacy-v15)과 표에 없는 규모만 — 순자산이 성과 기준의 이 배수 이상. v16은 `sNetWorthV16` + k를 쓴다 */
   sNetWorthRatio: 1.5,
   /** S: 플래그십 품질 이 이상 */
   sFlagshipQuality: 80,
@@ -31,8 +31,9 @@ export const GRADE = {
   sNetWorthV16: { standard: 2_000_000_000, micro: 2_550_000_000 } as Record<string, number>,
   /**
    * [결정 #407] 승리를 미룬 만큼 S 순자산 문턱을 올린다 — 첫 12년 적격 통이 생긴 달부터 승리 달까지 한 달에 이만큼(원) `[튜닝]`.
-   * [결정 #423] 출시를 미룬 판의 순자산 기울기(봇 X0-R best 출시, 미룸 6 ~ 36개월) 표준 0.18 · 마이크로 0.25억/월 — 미뤄서 얻는 순자산을 지우고 15년 길을 벌하지 않는다(MGT `mgt-grade-options.md` #418 절).
-   * 처음 값 0.22 · 0.28(#407)은 플래그십을 팔던 봇의 146 → 180개월 기울기라 오래 미룰수록 S를 깎았다(36개월 S 14 → 9)
+   * 지금 값은 [결정 #434] 표준 0.25 · 마이크로 0.32억/월이다. 아래 #407 · #423 값은 지난 기록이다.
+   * (지난 값) [결정 #423] 출시를 미룬 판의 순자산 기울기(봇 X0-R best 출시, 미룸 6 ~ 36개월) 표준 0.18 · 마이크로 0.25억/월 — 미뤄서 얻는 순자산을 지우고 15년 길을 벌하지 않는다(MGT `mgt-grade-options.md` #418 절).
+   * (지난 값) 처음 값 0.22 · 0.28(#407)은 플래그십을 팔던 봇의 146 → 180개월 기울기라 오래 미룰수록 S를 깎았다(36개월 S 14 → 9)
    * [결정 #434] 표준 0.25 · 마이크로 0.32억/월 — #433으로 15년 길이 승리 미루기가 아니라 「명작」 칭호가 되어, k는 6 · 12개월 짧은 미룸만 맡는다(최종 트리 40시드: 0.18 · 0.25에서 미룸 6 · 12의 S 17 ~ 20 → 띠 10 ~ 14 쪽으로).
    */
   sDelayPerMonthV16: { standard: 25_000_000, micro: 32_000_000 } as Record<string, number>, // [결정 #434] 0.25 · 0.32억(#423의 0.18 · 0.25를 대체 — 6 · 12개월 짧은 미룸을 지움)
@@ -213,7 +214,7 @@ export function judgeMasterpiece(s: GameState, report: MonthReport): void {
 }
 
 /**
- * 승리 달의 성과 판정(F4, v16, [결정 #324] — achieved·missed는 v16에서 생기지 않는다) — 결과는 늘 heritage, 등급은 지금 `GRADE` 기준 그대로(S: 순자산 목표 × 1.5 · 승리 로트 품질 ≥ 80 · 인지도 ≥ 20%).
+ * 승리 달의 성과 판정(F4, v16, [결정 #324] — achieved·missed는 v16에서 생기지 않는다) — 결과는 늘 heritage, 등급은 지금 `GRADE` 기준 그대로(S: 순자산 ≥ `sNetWorthTarget` — [결정 #393] 표준 20억 · 마이크로 25.5억 + 미룬 개월 × k([결정 #407] · [결정 #434] 0.25 · 0.32억/월) · 승리 로트 품질 ≥ 80 · 인지도 ≥ 20%). S는 이때 한 번만 매긴다([결정 #433]).
  * 순자산은 성과이고 승리 조건이 아니다(#308) — `netWorth` 칸은 참고로 남는다. 핸드필 승리(`cellar_door`)는 제품이 없어 품질 값이 없다 → S 불가, A
  */
 export function judgeWin(s: GameState, month: number, quality?: number): GoalVerdict {
