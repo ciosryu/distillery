@@ -10,6 +10,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { isFlagshipCandidate } from '../../sim/delegateCheck';
 import { ibAgedCaskCount } from '../../sim/bulk';
 import { caskTagIds, isProtected, reserveCaskIds, tagDef } from '../../sim/tags';
+import { offerExpiryText } from '../offerExpiry';
 
 const STYLE_LABEL = { any: '무관', unpeated: '논피트', peated: '피트' } as const;
 
@@ -258,7 +259,7 @@ function SiteDeals() {
                   <tr>
                     <Td className="font-medium">{o.partner}</Td><Td>{CATEGORY[o.category].nameKo}</Td><Td right>{num(o.bottlesPerMonth)}병</Td>
                     <Td right>출고가 × {pct(o.priceFactor, 0)}</Td><Td right>{o.termMonths}개월</Td><Td right>{won(o.penaltyPerBottle)}</Td>
-                    <Td><Badge tone="info">제안 · {o.expiresMonth - s.month}개월 후 만료</Badge></Td>
+                    <Td><Badge tone="info">제안 · {offerExpiryText(o.expiresMonth, s.month)}</Badge></Td>
                     <Td>
                       {ol.coverMonths < 1
                         // 7차 판: 「0.8개월치」 경고색을 보고도 위스키 1,000병/월 계약 2건을 받아 둘 다 3개월 만에 깨졌다 — 한 달치도 안 되면 한 번 더 묻고, 무엇이 일어나는지 보인다(화면만)
@@ -338,7 +339,7 @@ function SiteDeals() {
             {s.b2b.oemOffers.map((o) => (
               <tr key={o.id}>
                 <Td className="font-medium">{o.buyerName}{o.dedicated && <div className="text-xs text-stone-500">전용 증류기 패키지: 설치비 {won(oemPackageCost(s))} 중 위탁사 지원 {won(o.capexSupport ?? 0)} → 우리 부담 {won(oemPackageCost(s) - (o.capexSupport ?? 0))}, 설치 후 시작</div>}</Td><Td right>{o.batchesPerMonth}</Td><Td right>{won(o.feePerBatch)}</Td><Td right>{o.termMonths}개월</Td><Td right>{won(o.penaltyPerBatch)}</Td>
-                <Td><Badge tone="info">제안 · {o.expiresMonth - s.month}개월 후 만료</Badge></Td>
+                <Td><Badge tone="info">제안 · {offerExpiryText(o.expiresMonth, s.month)}</Badge></Td>
                 <Td>{o.dedicated
                   ? <ConfirmButton small variant="primary" armKey={`oem-${o.id}@${s.month}`} armedLabel="한 번 더 누르면 체결" onConfirm={() => dispatch({ type: 'acceptOem', offerId: o.id })}
                       preview={() => { const pay = oemPackageCost(s) - (o.capexSupport ?? 0); return <>{o.buyerName} 위탁생산을 체결하고 전용 증류기를 발주한다 — 우리 부담 {won(pay)} · 현금 {won(s.finance.cash)} → {won(s.finance.cash - pay)}. 설비 발주는 취소할 수 없다</>; }}>체결</ConfirmButton>

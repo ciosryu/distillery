@@ -66,7 +66,7 @@
 | 시나리오 모드·초기화·기능 플래그·가상 이력 생성기 | §12.2 | 헤더 `scenario` (v8) | 1·8 (끈 시스템 건너뜀) | `content/scenarios.ts`, `scenario.ts`(잠금), `newScenario.ts`(사업 계획서 입구·미리보기), 화면 `ui/BusinessPlan.tsx` | ◐ (입구·플래그·MVP 시나리오 구현, 가상 이력 생성기·JSON 파일 형식은 자리만) | 코어 → META |
 | 승패·업적·마일스톤·목표 판정 | §12.1, [mvp.md](mvp.md) §3 | 헤더 `status`(끝난 이유) + `progress` 슬라이스(v10) | 9 (`updateProgress`) | `progress.ts`, `content/milestones.ts`, 행동 `actions.meta.ts`, 화면 `ui/Verdict.tsx` | ◐ (마일스톤 9개·MVP 목표 판정·결과 화면 구현. 면허 취소·해임은 자리만, 여러 판에 걸친 업적은 단계 V) | META |
 | 다지역 경영(해외 증류소 인수) | §3.4 | 지금은 증류소 1개. 슬라이스를 회사/증류소 단위로 분류해 둠(§4.10 ③) | — | 인수 시 시작 상태 = 시나리오 입구(`newScenarioGame`, S-8)와 같은 구조 | ○ (분류만, #128) | 코어 결정 → META |
-| 경쟁 AI 증류소 | §9.4 | `world.rivals` (v13, 비어 있음) | 5(수요 공식 훅 `rivalShare`)·8(경쟁사 행동 — 규칙 생길 때) | `rivals.ts` · `rivalBoard.ts`(업계 순위 화면) | ○ (자리·훅만, 배경 공급이 대신함) · 업계 순위 화면만 있음 — 가상 5곳과 최근 12개월 매출 비교, 수요 · 세이브 불변(`[제안 P-REV-5]`) | META |
+| 경쟁 AI 증류소 | §9.4 | `world.rivals` (v13, 비어 있음) | 5(수요 공식 훅 `rivalShare`)·8(경쟁사 행동 — 규칙 생길 때) | `rivals.ts` · `rivalBoard.ts`(업계 순위 — 조회만) | ○ (자리·훅만, 배경 공급이 대신함) · 업계 순위 카드만 있음([결정 #468] — 가상 5곳과 최근 12개월 매출 비교 · 대시보드 탭 · 수요 · 세이브 · 봇 출력 그대로) | META |
 | 추가 지역·주종(스코틀랜드 등) | §14 Phase 3 | (콘텐츠) | — | 지역 = `content/regions.ts`(+ `presets.ts`), 주종 = 공정 모델 코드 | ○ (지역 추가 = 데이터 — §4.8 체크리스트. 스코틀랜드 설계 v0.2 [scotland.md](scotland.md), ciosryu/distillery#9는 옛 구조라 이 체크리스트로 다시 한다) | 콘텐츠 |
 
 ---

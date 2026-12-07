@@ -4,7 +4,7 @@ import { useGame } from '../../store/game';
 import { won } from '../format';
 import { Badge, Card, Table, Td } from '../kit';
 
-// 업계 순위 (P-REV-5 [제안], 파트 META) — 대시보드 탭. 증류소 탭에는 넣지 않는다(이미 7화면 — review-2026-12-02.md §5.1).
+// 업계 순위 ([결정 #468] · P-REV-5, 파트 META — 검토 세션 초안 #1342 `abdc47c`에서 옮김) — 대시보드 탭. 증류소 탭에는 넣지 않는다(이미 7화면 — review-2026-12-02.md §5.1).
 // 가상 증류소와 「최근 12개월 매출」만 견준다. 수요 · 판매에는 닿지 않는다(rivalShare = 0).
 
 export function RivalBoardCard() {

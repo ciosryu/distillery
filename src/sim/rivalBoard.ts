@@ -2,7 +2,7 @@ import { RIVAL_NOISE, RIVALS, type RivalDef } from './content/rivalBoard';
 import { rngFor } from './rng';
 import type { GameState } from './types';
 
-// 업계 순위 (P-REV-5 [제안], 파트 META) — 가상의 국내 크래프트 증류소와 「최근 12개월 매출」을 견준다.
+// 업계 순위 ([결정 #468] · P-REV-5, 파트 META — 검토 세션 초안 #1342 `abdc47c`에서 옮김) — 가상의 국내 크래프트 증류소와 「최근 12개월 매출」을 견준다.
 // 순수 조회만 한다: 상태를 바꾸지 않고, 세이브 필드도 없다. 경쟁사 매출은 (시드, 달)에서만 정해진다 → 같은 판은 늘 같은 순위.
 // 시장 몫(rivals.ts rivalShare)은 0 그대로다 — 이 표는 수요에 닿지 않는다.
 
