@@ -38,10 +38,10 @@ export const WATCH_NOTES: [string, RegExp][] = [
 ];
 
 /**
- * [결정 #462 S4] 여러 달 진행 멈춤 재기 — 봇이 그 달 일을 마친 상태에서 **손대지 않고** n달을 굴려(사람이 「분기 진행」 · 「1년 진행」을 누른 것과 같다) 달마다 멈출 까닭을 적는다.
+ * [통합 목록 S4 · 잠정] 여러 달 진행 멈춤 재기 — 봇이 그 달 일을 마친 상태에서 **손대지 않고** n달을 굴려(사람이 「분기 진행」 · 「1년 진행」을 누른 것과 같다) 달마다 멈출 까닭을 적는다.
  * 굴린 결과는 버린다(봇 판은 그대로 — `advanceMonth`는 순수 함수). 멈춤은 읽기만 하므로 한 번 굴려 옛 멈춤 · 새 멈춤을 함께 잰다
  */
-interface Step { old: StopReason | null; now: StopReason | null; safeOld: StopReason | null; safeNow: StopReason | null; soldOut: boolean; starved: boolean; retail: boolean; expRetail: boolean; expBid: boolean; /** 후보 정의(측정용) */ cand: Record<string, boolean> }
+interface Step { old: StopReason | null; now: StopReason | null; safeOld: StopReason | null; safeNow: StopReason | null; soldOut: boolean; starved: boolean; retail: boolean; expRetail: boolean; expBid: boolean; /** [결정 #471] 이 달 결산에서 답 없이 만료된 IB 입찰 — 건수 · 제안가 합 */ lostN: number; lostWon: number; /** 후보 정의(측정용) */ cand: Record<string, boolean> }
 interface Press { month: number; span: number; steps: Step[] }
 const S4_NEW: StopReason[] = ['stockout', 'restockStarved', 'retailOffer', 'offerExpiring'];
 const OPS_OLD = OPS_STOPS.filter((r) => !S4_NEW.includes(r));
@@ -83,9 +83,10 @@ export class VolumeTracker {
       for (let k = 0; k < span && cur.status === 'running'; k++) {
         const next = advanceMonth(cur);
         const exp = offersExpiringNow(next);
+        const lost = cur.b2b.caskBids.filter((b) => b.expiresMonth <= cur.month && !next.b2b.caskBids.some((c) => c.id === b.id));
         steps.push({ old: stopReasonOf(cur, next, OPS_OLD), now: stopReasonOf(cur, next, OPS_STOPS), safeOld: stopReasonOf(cur, next, SAFE_OLD), safeNow: stopReasonOf(cur, next, SAFETY_STOPS),
           soldOut: stopCandidates(cur, next).anyOut!, starved: next.commerce.products.some((p) => autoRestockStarvedMonths(next, p) === 1), retail: next.commerce.retailOffers.some((o) => !cur.commerce.retailOffers.some((p) => p.id === o.id)),
-          expRetail: exp.some((e) => e.kind === 'retail'), expBid: exp.some((e) => e.kind === 'caskBid'), cand: stopCandidates(cur, next) });
+          expRetail: exp.some((e) => e.kind === 'retail'), expBid: exp.some((e) => e.kind === 'caskBid'), lostN: lost.length, lostWon: lost.reduce((a, b) => a + b.price, 0), cand: stopCandidates(cur, next) });
         cur = next;
       }
       this.presses.push({ month: s.month, span, steps });
@@ -93,7 +94,11 @@ export class VolumeTracker {
   }
   private lastReport = -1;
   private since = new Map<string, number>();
+  /** [결정 #471] 봇 판에 온 IB 입찰 — 온 달 · 제안가(현물 견적 × 1.35) */
+  bids: { month: number; price: number }[] = [];
+  private seenBids = new Set<string>();
   observe(s: GameState): void {
+    for (const b of s.b2b.caskBids) if (!this.seenBids.has(b.id)) { this.seenBids.add(b.id); this.bids.push({ month: s.month, price: b.price }); }
     const todos = monthTodos(s);
     const r = s.history.reports.at(-1);
     const notes = r && r.month !== this.lastReport ? r.notes : [];
@@ -144,7 +149,7 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
 
   // [결정 #462 S3] 상한(TODO_SHOWN) 뒤 — 보이는 줄 · 접힌 줄. 봇은 「닫기」 · 「펼치기」를 누르지 않는다
   console.log(`\n**상한 ${TODO_SHOWN}줄 뒤([결정 #462 S3] \`splitTodos\`)**\n`);
-  console.log(`| 연차 | 전체 줄 평균 | 보이는 줄 평균 | 최대 | 접힌 달 | 주의가 접힌 달 | 상한을 넘겨 보인 달 | 보이는 줄 가운데 ${STALE_MONTHS}달 넘게 떠 있는 줄(평균) |`);
+  console.log(`| 연차 | 전체 줄 평균 | 보이는 줄 평균 | 최대 | 접힌 달 | 주의가 접힌 달 | 상한을 넘겨 보인 달 | 보이는 줄 가운데 ${STALE_MONTHS}달 이상 떠 있는 줄(평균 · 한 번 사라졌다 다시 뜬 줄은 다시 센다) |`);
   console.log('|---|---|---|---|---|---|---|---|');
   const pct = (xs: boolean[]) => `${Math.round((xs.filter(Boolean).length / Math.max(1, xs.length)) * 100)}%`;
   for (let y = 0; y * 12 <= maxMonth; y++) {
@@ -158,7 +163,7 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
   console.log(`\n- 주의(warn)인데 접힌 종류(전체 달 가운데): ${line(foldCount((r) => r.foldedWarn))}`);
   console.log(`- 안내(info)로 접힌 종류: ${line(foldCount((r) => r.foldedInfo))}`);
 
-  // [결정 #462 S4] 여러 달 진행 멈춤 — 분기 · 해 첫 달마다 손대지 않고 굴려 본 결과
+  // [통합 목록 S4 · 잠정] 여러 달 진행 멈춤 — 분기 · 해 첫 달마다 손대지 않고 굴려 본 결과
   if (process.env.UIVOL_DUMP && runs.some((t) => t.presses.length)) writeFileSync(process.env.UIVOL_DUMP, JSON.stringify(runs.map((t) => t.presses)));
   if (runs.some((t) => t.presses.length)) {
     /** 끝까지 간 누름 비율 · 누름마다 평균 개월(멈춘 달까지) — 마지막 달에 걸린 멈춤은 「끝까지 감」이다(game.ts와 같다) */
@@ -175,7 +180,7 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
       console.log('|---|---|---|---|---|---|---|');
       for (const [k, f] of list) console.log(`| ${k} | ${[3, 12].flatMap((sp) => YEARS.map(([a0, a1]) => cell(sp, f, a0, a1))).join(' | ')} |`);
     };
-    rows('운영 모드 여러 달 진행([결정 #462 S4])', [
+    rows('운영 모드 여러 달 진행(통합 목록 S4 · `[잠정]`)', [
       ['옛 멈춤(#388)', (r) => r.old],
       ['**S4(지금 코드)** — 옛 + 새 유통 제안 + 진열이 통째로 빔 + 6달 만에 처음 못 채움', (r) => r.now],
       ['옛 + 새 유통 제안', (r) => r.old || r.retail],
@@ -186,13 +191,26 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
     ]);
     rows('보통 여러 달 진행(운영 모드 끔)', [
       ['옛 안전 멈춤', (r) => r.safeOld],
-      ['**S4(지금 코드)** — 옛 + 유통 제안 · IB 입찰 「이번 달까지」', (r) => r.safeNow],
-      ['옛 + 유통 제안 「이번 달까지」만', (r) => r.safeOld || r.expRetail],
+      ['**S4(지금 코드 · [결정 #471])** — 옛 + 유통 제안 「이번 달까지」', (r) => r.safeNow],
+      ['옛 + 유통 제안 · IB 입찰 「이번 달까지」(둘 다 — 처음 올린 안)', (r) => r.safeOld || r.expRetail || r.expBid],
       ['옛 + IB 입찰 「이번 달까지」만', (r) => r.safeOld || r.expBid],
     ]);
     const st = runs.flatMap((t) => t.presses.filter((p) => p.span === 3).flatMap((p) => p.steps));
     const share = (f: (r: Step) => unknown) => `${((st.filter((x) => !!f(x)).length / Math.max(1, st.length)) * 100).toFixed(1)}%`;
     console.log(`\n- 굴린 달마다 사유가 생긴 비율(겹쳐 셈 · 분기 굴림 ${st.length}달): 제품 하나라도 새로 0병 ${share((r) => r.soldOut)} · 자동 납품 안 켠 제품 새로 0병 ${share((r) => r.cand.manualOut)} · 한 묶음이 통째로 0병 ${share((r) => r.cand.groupOut)} · 진열이 통째로 빔 ${share((r) => r.cand.shelfEmpty)} · 자동 납품 처음 못 채움 ${share((r) => r.starved)} · 6달 만에 처음 못 채움 ${share((r) => r.cand.starvedFresh)} · 새 유통 제안 ${share((r) => r.retail)} · 유통 제안 「이번 달까지」 ${share((r) => r.expRetail)} · IB 입찰 「이번 달까지」 ${share((r) => r.expBid)} · 옛 운영 멈춤 가운데 하나 ${share((r) => r.old)}`);
+    // [결정 #471] IB 입찰 값 — 멈추지 않는 대신 무엇을 놓치나
+    const man = (v: number) => `${Math.round(v / 1e4).toLocaleString('ko-KR')}만`;
+    console.log('\n**IB 입찰 값([결정 #471]) — 봇 판에 온 입찰 · 손대지 않고 1년 굴렸을 때 만료되는 입찰**\n');
+    console.log('| 연차 | 판마다 한 해 건수(평균) | 건당 제안가 중앙값(25 ~ 75%) | 한 해 제안가 합(평균) | 그 가운데 웃돈(현물 견적보다 더 받는 몫) | 1년 진행 한 번에 만료(평균 건수 · 제안가 합 중앙값 · 0건인 누름) |');
+    console.log('|---|---|---|---|---|---|');
+    for (const [a0, a1] of YEARS) {
+      const bs = runs.flatMap((t) => t.bids.filter((b) => b.month >= a0 * 12 && b.month < a1 * 12));
+      const years = runs.reduce((a, t) => a + t.rows.filter((r) => r.month >= a0 * 12 && r.month < a1 * 12).length, 0) / 12;
+      const ps = runs.flatMap((t) => t.presses.filter((x) => x.span === 12 && x.steps.length === 12 && x.month >= a0 * 12 && x.month < a1 * 12));
+      const lostN = ps.map((x) => x.steps.reduce((a, r) => a + r.lostN, 0)), lostWon = ps.map((x) => x.steps.reduce((a, r) => a + r.lostWon, 0));
+      const sum = bs.reduce((a, b) => a + b.price, 0);
+      console.log(`| ${a0 + 1} ~ ${a1}년 차 | ${years ? (bs.length / years).toFixed(1) : '—'} | ${bs.length ? `${man(q(bs.map((b) => b.price), 0.5))}(${man(q(bs.map((b) => b.price), 0.25))} ~ ${man(q(bs.map((b) => b.price), 0.75))})` : '—'} | ${years ? man(sum / years) : '—'} | ${years ? man((sum - sum / 1.35) / years) : '—'} | ${ps.length ? `${avg(lostN).toFixed(1)}건 · ${man(q(lostWon, 0.5))} · ${Math.round((lostN.filter((n) => n === 0).length / ps.length) * 100)}%` : '—'} |`);
+    }
     const first = new Map<string, number>(); let cut = 0;
     for (const t of runs) for (const p of t.presses.filter((x) => x.span === 3)) { const k = p.steps.findIndex((x) => x.now); if (k >= 0 && k < 2) { cut++; first.set(p.steps[k]!.now!, (first.get(p.steps[k]!.now!) ?? 0) + 1); } }
     console.log(`- 운영 모드 분기 진행을 끊은 사유(S4 · 먼저 걸린 것 · 끊긴 ${cut}번 가운데): ${[...first].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${Math.round((n / Math.max(1, cut)) * 100)}%`).join(' · ') || '없음'}`);

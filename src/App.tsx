@@ -77,7 +77,7 @@ export default function App() {
   const tabs = visibleTabs(s);
   const opsMode = useUi((u) => u.opsMode);
   const setOpsMode = useUi((u) => u.setOpsMode);
-  // [#388 ① A1 · 결정 #462 S4] 운영 모드는 시나리오 판의 72개월(`OPS_MODE_FROM`) 또는 승리 뒤에만 — 켜 둔 채 새 판을 열면 초반에는 꺼진 것으로 본다
+  // [#388 ① A1 · 통합 목록 S4 · 잠정] 운영 모드는 시나리오 판의 72개월(`OPS_MODE_FROM`) 또는 승리 뒤에만 — 켜 둔 채 새 판을 열면 초반에는 꺼진 것으로 본다
   const opsOffered = !!s.scenario && (s.month >= OPS_MODE_FROM || campaignWon(s));
   const opsOn = opsOffered && opsMode;
   const unseenFacilities = useUnseenFacilities(s); // #388 ① A3 — 증류소 탭 점
@@ -124,7 +124,7 @@ export default function App() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {/* [#388 ① A1 · 결정 #462 S4] 운영 모드 — 72개월 또는 승리 뒤에 켤 수 있다. 켜면 기본 버튼이 「분기 진행」이고, 분기 · 1년 진행이 선택 이벤트 · 의뢰 · IB 입찰 · 대형 유통 제안 · 목표 달성 · 진열이 통째로 빈 달 · 자동 납품이 처음 못 채운 달에서도 멈춘다(OPS_STOPS) */}
+            {/* [#388 ① A1 · 통합 목록 S4 · 잠정] 운영 모드 — 72개월 또는 승리 뒤에 켤 수 있다. 켜면 기본 버튼이 「분기 진행」이고, 분기 · 1년 진행이 선택 이벤트 · 의뢰 · IB 입찰 · 대형 유통 제안 · 목표 달성 · 진열이 통째로 빈 달 · 자동 납품이 처음 못 채운 달에서도 멈춘다(OPS_STOPS) */}
             {opsOffered && (
               <label className="flex items-center gap-1 text-xs text-stone-600 dark:text-stone-300" title="운영 모드 — 분기 단위로 굴린다. 분기 · 1년 진행이 현금 경고 · 판정 · 12년 적격에 더해 선택 이벤트 · 블렌딩 의뢰 · IB 입찰 · 대형 유통 제안 · 목표 달성 · 팔 제품이 하나도 안 남은 달 · 자동 납품이 처음 못 채운 달에서 멈춘다. 자동 채우기 · 자동 통입은 따로 켠다(설정은 이 브라우저에만 남는다)">
                 <input type="checkbox" checked={opsMode} onChange={(e) => setOpsMode(e.target.checked)} className="accent-amber-700" /> 운영 모드
