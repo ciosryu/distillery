@@ -27,7 +27,7 @@
 // NEAR=0.98 — 같은 측정: `PRICE_POLICY.profitNearShare`(#1302 ②-1 「최대 이익의 이 몫 안에서 지금 값에 가장 가까운 값」)를 바꾼다. 그 손잡이가 없는 빌드(옛 B)에서는 아무 일도 없다
 // 판마다 `#G {…}` 한 줄(grade-dist와 같은 칸 + 판정 달 설비 목록 `equip`([catalogId, 원가, 산 달 `boughtMonthOf`]) · 판 끝 상태 · X0-R 기록 `xr`)
 import { setP8Hooks } from './p8Hooks';
-import { PRICE_POLICY } from '../../src/sim/pricePolicy';
+import { drainTarget, PRICE_POLICY } from '../../src/sim/pricePolicy';
 import { applyAction } from '../../src/sim/actions';
 import { EQUIPMENT } from '../../src/sim/content/catalog';
 import { STILL_SHAPE_PRESETS } from '../../src/sim/stillShape';
@@ -41,7 +41,7 @@ import { knownReads } from '../../src/sim/blendTable';
 import { tanninOutlook } from '../../src/sim/warehouse';
 import { Probe } from './probe';
 import { monthlyFixedCost } from '../../src/sim/loans';
-import { warehouseCapacity } from '../../src/sim/util';
+import { calendar, warehouseCapacity } from '../../src/sim/util';
 import type { GameState } from '../../src/sim';
 import type { Cask } from '../../src/sim/types';
 
@@ -266,6 +266,11 @@ const runOf = (s: GameState, p: { name: string }, seed: number): Run => {
 };
 
 const PRICES = process.env.XR_PRICES === '1';
+// XR_GUIDE=1 — 정책 D 측정(R7 뒤 · PM 2026-12-07): 「길잡이(D 목표 값 `drainTarget`)가 지금 값의 절반 이하로 떨어진 달」부터 D가 실제 값을 얼마나 내렸나.
+//   D는 한 달에 기준가 배수 ±0.1씩만 움직인다(`POLICY_GUARD.drain`) — 길잡이가 되돌아오기 전에 실제 값이 닿은 바닥을 잰다(MKT 11차 72 「더 퍼스트」 길잡이 20,100원 · 실제 최저 31,700원 = −21%의 40시드 꼴).
+//   구간 = 길잡이 ≤ 지금 값 × 0.5인 달에 열고, 길잡이 ≥ 지금 값 × 0.9가 되거나 재고가 0이 되거나 24달이 지나면 닫는다. #G `guide` = { pm: D 제품-달 수, ep: [[실제 최저/시작 값 − 1, 길잡이 최저/시작 값 − 1, 달 수], …] }
+const GUIDE = process.env.XR_GUIDE === '1';
+const guideBook = new Map<number, Map<string, { ref: number; minA: number; minG: number; months: number }>>();
 // XR_RESERVE=1 — [결정 #444] ③ P-ARCH-96 측정(2026-12-04): 자동 「플래그십 예비」 구성(tags.ts reserveCaskIds)을 첫 적격 달과 승리 직전 달에 #G 줄에 더한다 —
 // 통마다 [id, 통 종류, 채움 횟수, 목재 개월, 12년 탄닌 감점(tanninOutlook)]. 꺼 두면 출력은 바이트 동일
 // XR_HOLD=1 — 「쟁였다 풀기」 갈래(PROCESS §2.1 · MGT B-1, 11차 163개월 사람 판 근거 `docs/playtest/11/mgt.md` 163개월 0절 2): 사람은 8 ~ 10년 차에 위스키를 덜 팔고
@@ -491,6 +496,24 @@ setP8Hooks({
     if (RESERVE) { // XR_RESERVE — 승리 전까지 달마다 덮어써 마지막(승리 직전) 구성을 남긴다 · 첫 적격 달 구성은 한 번만
       const rr = r as Run & { reserveFe?: unknown; reserveLast?: unknown };
       if (!campaignWon(s)) { rr.reserveLast = reserveOf(s); if (s.progress.firstEligibleMonth != null && rr.reserveFe == null) rr.reserveFe = rr.reserveLast; }
+    }
+    if (GUIDE) {
+      const book = guideBook.get(seed) ?? new Map<string, { ref: number; minA: number; minG: number; months: number }>(); guideBook.set(seed, book);
+      const rg = r as Run & { guide?: { pm: number; ep: number[][] } };
+      rg.guide ??= { pm: 0, ep: [] };
+      const close = (id: string) => { const e = book.get(id); if (!e) return; rg.guide!.ep.push([+(e.minA / e.ref - 1).toFixed(3), +(e.minG / e.ref - 1).toFixed(3), e.months]); book.delete(id); };
+      const moy = calendar(s).monthOfYear;
+      for (const x of s.commerce.products) {
+        if (x.dutyFreeOnly || !x.autoPrice || x.pricePolicy?.mode !== 'drain') { close(x.id); continue; }
+        const g = x.stockBottles > 0 && x.price > 0 ? drainTarget(s, x, moy)?.price ?? null : null;
+        if (g != null) rg.guide.pm += 1;
+        const e = book.get(x.id);
+        if (e) {
+          e.months += 1; e.minA = Math.min(e.minA, x.price); if (g != null) e.minG = Math.min(e.minG, g);
+          if (g == null || g >= x.price * 0.9 || e.months >= 24) close(x.id);
+        } else if (g != null && g <= x.price * 0.5) book.set(x.id, { ref: x.price, minA: x.price, minG: g, months: 0 });
+      }
+      if (m >= Number(process.argv[3] ?? 180) - 1) for (const id of [...book.keys()]) close(id);
     }
     if (PRICES) { // XR_PRICES — 국내 제품(면세 전용 제외) 출고가의 바뀜 · 방향 뒤집힘
       const book = lastPrice.get(seed) ?? new Map<string, { price: number; dir: number }>(); lastPrice.set(seed, book);
