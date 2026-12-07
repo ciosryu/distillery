@@ -92,7 +92,7 @@ export function BusinessPlan({ onClose, onSandbox }: { onClose?: () => void; onS
                 {p.loans.map((l) => <li key={l.offerId}>{l.name} — {won(l.amount)} · 연 {pct(l.annualRate)} · 거치 {l.graceMonths}개월 뒤 월 {won(l.paymentAfterGrace)}</li>)}
               </ul>
             )}
-            <p className="mt-2 text-xs text-stone-500">미리 받은 상품은 게임 중에 다시 받을 수 없다 — 시작 대출과 게임 중 대출은 같은 한도를 나눠 쓴다.</p>
+            <p className="mt-2 text-xs text-stone-500">미리 받은 상품은 다 갚기 전에는 게임 중에 더 받을 수 없다 — 시작 대출과 게임 중 대출은 같은 한도를 나눠 쓴다(다 갚으면 다시 받을 수 있다 · [결정 #475]).</p>
           </section>
 
           <section>
