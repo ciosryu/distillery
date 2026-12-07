@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STOPS, OPS_STOPS, SAFETY_STOPS, advanceUntil, newlyStarved, shelfEmptied, STARVED_QUIET_MONTHS, newScenarioGame, offersExpiringNow, stopReasonOf } from './index';
+import { DEFAULT_STOPS, EXPIRY_STOP_KINDS, OPS_STOPS, SAFETY_STOPS, advanceUntil, newGame, newlyStarved, shelfEmptied, STARVED_QUIET_MONTHS, newScenarioGame, offersExpiringNow, stopReasonOf } from './index';
 import type { GameState } from './types';
 
 // [#388 ① A1] 운영 모드 여러 달 진행 — 결정이 필요한 것(IB 입찰 · 목표 달성 · 선택 이벤트 · 의뢰)에서 멈춘다. 상태는 읽기만 한다
@@ -34,7 +34,7 @@ describe('#388 ① A1 OPS_STOPS', () => {
   });
 });
 
-// [결정 #462 S4] 운영 모드 멈춤 셋(진열이 통째로 빔 · 자동 납품이 처음 못 채움 · 새 대형 유통 제안) + 안전 멈춤 하나(받을 제안이 이번 달까지). 상태는 읽기만 한다
+// [통합 목록 S4 · `[잠정]`] 운영 모드 멈춤 셋(진열이 통째로 빔 · 자동 납품이 처음 못 채움 · 새 대형 유통 제안) + [결정 #471] 안전 멈춤 하나(유통 제안이 이번 달까지 — 통 입찰은 멈추지 않고 진행 뒤에 건수를 알린다). 상태는 읽기만 한다
 describe('S4 — 새 멈춤 사유', () => {
   const product = (id: string, stock: number, extra: object = {}) => ({ id, name: `제품 ${id}`, category: 'soju_distilled', stockBottles: stock, ...extra }) as never;
   const offer = (id: string, expiresMonth: number) => ({ id, partner: '한빛마트', category: 'whisky', bottlesPerMonth: 300, priceFactor: 0.8, termMonths: 12, paymentDelay: 2, penaltyPerBottle: 4_000, expiresMonth }) as never;
@@ -85,7 +85,7 @@ describe('S4 — 새 멈춤 사유', () => {
     expect(stopReasonOf(next, clone(next), OPS_STOPS)).toBeNull();
   });
 
-  it('받을 제안 · IB 입찰이 「이번 달까지」가 된 달에 한 번 멈춘다(운영 모드가 아닌 여러 달 진행) — 운영 모드는 도착 때 멈췄으므로 다시 멈추지 않는다', () => {
+  it('[결정 #471] 유통 제안이 「이번 달까지」가 된 달에 한 번 멈춘다(운영 모드가 아닌 여러 달 진행) — IB 입찰은 멈추지 않는다 · 운영 모드는 도착 때 멈췄으므로 다시 멈추지 않는다', () => {
     const prev = base();
     prev.commerce.retailOffers = [offer('U1', prev.month + 1)];
     const next = clone(prev);
@@ -98,7 +98,9 @@ describe('S4 — 새 멈춤 사유', () => {
     bid.b2b.caskBids = [{ id: 'B1', caskId: 'K1', expiresMonth: prev.month + 1 } as never];
     const bidNext = clone(bid);
     bidNext.month = bid.month + 1;
-    expect(stopReasonOf(bid, bidNext, SAFETY_STOPS)).toBe('offerExpiring');
+    expect(offersExpiringNow(bidNext)).toEqual([{ kind: 'caskBid', id: 'B1' }]); // 「이번 달까지」로는 잡히지만
+    expect(EXPIRY_STOP_KINDS).toEqual(['retail']); // 멈춤은 유통 제안만 — 이 한 줄로 켜고 끈다
+    expect(stopReasonOf(bid, bidNext, SAFETY_STOPS)).toBeNull();
     const later = clone(next);
     later.month = next.month + 1; // 만료 달이 지나면(결산이 지우기 전이라도) 멈추지 않는다
     expect(offersExpiringNow(later)).toEqual([]);
@@ -112,6 +114,20 @@ describe('S4 — 새 멈춤 사유', () => {
     expect(r.months).toBe(1);
     const again = advanceUntil(r.state, { months: 3, stopOn: SAFETY_STOPS });
     expect(again.stoppedBy).not.toBe('offerExpiring'); // 만료 달이 지났다 — 한 번만 멈춘다
+  });
+
+  it('[결정 #471] 진행 동안 답 없이 만료된 IB 입찰을 센다 — 건수 · 제안가 합. 통이 비워져 사라진 입찰은 세지 않는다', () => {
+    const s = newGame({ seed: 5 }); // 자유 판 — IB 입찰이 처음부터 열려 있다(MVP는 단계 해금)
+    // 통 K1은 없다 — 결산이 둘 다 지운다. 기한이 지난 것(expiresMonth <= 그 달)만 만료로 센다
+    s.b2b.caskBids = [
+      { id: 'B1', buyerName: '가', caskId: 'K1', price: 3_000_000, expiresMonth: s.month },
+      { id: 'B2', buyerName: '나', caskId: 'K1', price: 5_000_000, expiresMonth: s.month + 5 },
+    ];
+    const r = advanceUntil(s, { months: 3, stopOn: SAFETY_STOPS });
+    expect(r.stoppedBy).toBe('maxMonths'); // 입찰 만료로는 멈추지 않는다
+    expect(r.months).toBe(3);
+    expect(r.expiredBids).toEqual({ count: 1, total: 3_000_000 });
+    expect(advanceUntil(newGame({ seed: 5 }), { months: 2 }).expiredBids).toEqual({ count: 0, total: 0 });
   });
 
   it('멈춤 판정은 상태를 바꾸지 않는다', () => {
