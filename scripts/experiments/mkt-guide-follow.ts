@@ -13,10 +13,11 @@ import { readFileSync } from 'node:fs';
 import { parsePlayFile } from '../../src/store/playlog';
 import { applyAction, calendar, knownState, type GameState, type Product } from '../../src/sim';
 import { advanceMonth } from '../../src/sim/step';
-import { bottleMargin, sellOutPrice, STOCKOUT_LOOKBACK_MONTHS } from '../../src/sim/market';
+import { bottleMargin, sellOutPrice } from '../../src/sim/market';
 import { drainBounds, matchingCaskBottles, PRICE_POLICY } from '../../src/sim/pricePolicy';
 import { netWorth } from '../../src/sim/progress';
 import { outboundLogistics } from '../../src/sim/sites';
+import { usualShelf } from '../../src/ui/unsoldCause'; // 평소 진열 — 할 일 까닭 ③과 같은 셈(#1449)
 
 const args = process.argv.slice(2);
 const N = Number(args[0] && /^\d+$/.test(args[0]) ? args.shift() : 20);
@@ -24,12 +25,6 @@ const SAVES = args.length ? args : ['docs/playtest/10/distillery-mvp-standard-y6
 const H = PRICE_POLICY.drainHorizon; // 카드 · 가격표 기본 12개월([결정 #447])
 const TAUS = [0.05, 0.15, 0.3] as const;
 type Shelf = 'now' | 'usual';
-
-/** 평소 진열 — `src/ui/unsoldCause.ts usualShelf`(#1449)와 같은 셈. 그 PR이 들어오면 그쪽을 부른다 */
-function usualShelf(ks: GameState): GameState {
-  const sold = new Set(ks.history.reports.slice(-STOCKOUT_LOOKBACK_MONTHS).flatMap((r) => r.sales.filter((x) => x.bottles > 0).map((x) => x.productId)));
-  return { ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map((x) => (x.stockBottles <= 0 && !x.dutyFreeOnly && sold.has(x.id) ? { ...x, stockBottles: 1 } : x)) } };
-}
 
 /** 길잡이 — 판매 카드 「12개월에 다 팔 값」과 같은 셈(공급 = 자동 납품이면 병 + 맞는 원액, 아니면 병만 · 범위 [이익 나는 바닥, 기준가 × 4]). 카드가 숨기는 ±5% · 손 병입 「내릴 값」 거름은 하지 않는다 */
 function guide(s: GameState, p: Product, shelf: Shelf): number | null {
@@ -42,11 +37,11 @@ function guide(s: GameState, p: Product, shelf: Shelf): number | null {
   return sellOutPrice(shelf === 'usual' ? usualShelf(ks) : ks, p.id, calendar(s).monthOfYear, H, supply, b.lo, b.hi)?.price ?? null;
 }
 
-interface Run { setPrice: number; monthsTouched: number; gaps: number; stocked: number; churn: number; churnPairs: number; bottles: number; revenue: number; contribution: number; cash: number; netWorth: number; stock: number; by: Map<string, { name: string; first: number; last: number; bottles: number; revenue: number; sets: number }> }
+interface Run { /** 판이 끝난 달(파산 등) — 끝까지 돌았으면 null */ ended: number | null; /** 달마다 끝 순자산(판이 도는 동안) */ nw: number[]; setPrice: number; monthsTouched: number; gaps: number; stocked: number; churn: number; churnPairs: number; bottles: number; revenue: number; contribution: number; cash: number; netWorth: number; stock: number; by: Map<string, { name: string; first: number; last: number; bottles: number; revenue: number; sets: number }> }
 
 function run(s0: GameState, mode: 'leave' | 'follow', shelf: Shelf, tau: number): Run {
   let s = s0;
-  const out: Run = { setPrice: 0, monthsTouched: 0, gaps: 0, stocked: 0, churn: 0, churnPairs: 0, bottles: 0, revenue: 0, contribution: 0, cash: 0, netWorth: 0, stock: 0, by: new Map() };
+  const out: Run = { ended: null, nw: [], setPrice: 0, monthsTouched: 0, gaps: 0, stocked: 0, churn: 0, churnPairs: 0, bottles: 0, revenue: 0, contribution: 0, cash: 0, netWorth: 0, stock: 0, by: new Map() };
   for (const p of s.commerce.products) if (!p.dutyFreeOnly) out.by.set(p.id, { name: p.name, first: p.price, last: p.price, bottles: 0, revenue: 0, sets: 0 });
   const lastGuide = new Map<string, number>();
   for (let m = 0; m < N; m++) {
@@ -68,6 +63,9 @@ function run(s0: GameState, mode: 'leave' | 'follow', shelf: Shelf, tau: number)
     out.setPrice += touched;
     if (touched > 0) out.monthsTouched++;
     s = advanceMonth(s);
+    // 판이 끝나면(파산) 거기서 멈춘다 — 끝 현금 · 순자산은 끝난 달의 값이라 두 갈래를 그대로 견주면 안 된다(7차 62: 두 갈래 모두 파산)
+    if (s.status !== 'running') { out.ended = s.month; break; }
+    out.nw.push(netWorth(s));
     const rep = s.history.reports.at(-1)!;
     const logistics = outboundLogistics(s);
     for (const x of rep.sales) {
@@ -94,11 +92,17 @@ for (const f of SAVES) {
   console.log('| 진열 | τ | 손대지 않음: 벌어진 제품-달 / 재고 있는 제품-달 | 길잡이 흔들림(지난달 대비 τ 넘게) | 따라감: setPrice · 손댄 달 | 통과선 | 국내 판매(병) 안 손댐 → 따라감 | 공헌(억) | 끝 현금(억) | 끝 순자산(억) | 끝 병 재고 |');
   console.log('|---|---|---|---|---|---|---|---|---|---|---|');
   const detail: string[] = [];
+  const ended: string[] = [];
   for (const shelf of ['now', 'usual'] as const) for (const tau of TAUS) {
     const a = run(s0, 'leave', shelf, tau), b = run(s0, 'follow', shelf, tau);
+    if (a.ended != null || b.ended != null) {
+      const k = Math.min(a.nw.length, b.nw.length); // 두 갈래가 모두 돌던 마지막 달
+      ended.push(`    ${shelf === 'now' ? '지금' : '평소'} ±${Math.round(tau * 100)}%: 안 손댐 ${a.ended != null ? `${a.ended}개월에 끝` : '끝까지'} · 따라감 ${b.ended != null ? `${b.ended}개월에 끝` : '끝까지'}${k > 0 ? ` · 같은 달(${s0.month + k}개월) 순자산 ${eok(a.nw[k - 1]!)} → ${eok(b.nw[k - 1]!)}억` : ''}`);
+    }
     const pass = b.monthsTouched <= 7 && b.setPrice <= 51 ? '둘 다 통과' : b.monthsTouched <= 7 || b.setPrice <= 51 ? '하나만' : '둘 다 넘음';
     if (process.env.DETAIL && shelf === 'now' && tau === 0.15) detail.push(...[...b.by.entries()].map(([id, e]) => { const l = a.by.get(id)!; return `    ${e.name}: 값 ${e.first.toLocaleString()} → ${e.last.toLocaleString()}원(${e.sets}번) · 판매 ${l.bottles.toLocaleString()} → ${e.bottles.toLocaleString()}병 · 매출 ${eok(l.revenue)} → ${eok(e.revenue)}억`; }));
     console.log(`| ${shelf === 'now' ? '지금' : '평소'} | ±${Math.round(tau * 100)}% | ${a.gaps} / ${a.stocked} | ${a.churn} / ${a.churnPairs} | ${b.setPrice}번 · ${b.monthsTouched}달 | ${pass} | ${a.bottles.toLocaleString()} → ${b.bottles.toLocaleString()} | ${eok(a.contribution)} → ${eok(b.contribution)} | ${eok(a.cash)} → ${eok(b.cash)} | ${eok(a.netWorth)} → ${eok(b.netWorth)} | ${a.stock.toLocaleString()} → ${b.stock.toLocaleString()} |`);
   }
+  if (ended.length) console.log(['  ⚠ 끝까지 못 간 갈래(끝 현금 · 순자산은 끝난 달의 값 — 「같은 달」로 견준다):', ...ended].join('\n'));
   if (detail.length) console.log(['  제품별(지금 진열 · ±15%):', ...detail].join('\n'));
 }

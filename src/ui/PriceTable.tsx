@@ -62,7 +62,7 @@ export function PriceTable() {
                 {PRICE_TABLE_HORIZONS.map((h) => <option key={h} value={h}>{h}개월</option>)}
               </select>
             </label>
-            <label className="flex items-center gap-1" title={`판매 카드와 같게 = 자동 납품을 켠 제품은 병 + 맞는 원액, 아니면 병만(판매 화면 「${CARD_SELL_THROUGH_MONTHS}개월에 다 팔 값」과 같은 공급) · 병 = 병입된 재고만 · 병 + 맞는 원액 = 자동 납품 후보와 같은 통 · 탱크 원액까지(같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 센다 — 자동 가격 D와 같은 셈)`}>공급
+            <label className="flex items-center gap-1" title={`판매 카드와 같게 = 자동 납품을 켠 제품은 병 + 맞는 원액, 아니면 병만(판매 화면 「${CARD_SELL_THROUGH_MONTHS}개월에 다 팔 값」과 같은 공급) · 병 = 병입된 재고만 · 병 + 맞는 원액 = 자동 납품 후보와 같은 통 · 탱크 원액까지(같은 원액을 쓰는 진열 제품이 있으면 그 수로 나눠 센다 · 기간 안에 들어올 원액(곧 범위에 들 어린 통 · 최근 생산 흐름)도 센다 — 자동 가격 D와 같은 셈)`}>공급
               <select className="rounded border border-stone-300 bg-white px-1 py-0 dark:border-stone-700 dark:bg-stone-800" value={supply} onChange={(e) => setSupply(e.target.value as SupplyMode)} aria-label="다 팔 값 공급">
                 <option value="card">판매 카드와 같게</option>
                 <option value="bottles">병 재고만</option>
