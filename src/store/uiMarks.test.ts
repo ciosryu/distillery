@@ -78,6 +78,26 @@ describe('R6 — 닫기 표시를 파일에 싣는다', () => {
     expect(() => restoreUiMarks({ seed: 7, closedTodos: ['a'], seenChoices: [], seenFacilities: [] })).not.toThrow();
   });
 
+  it('[S3 3차] 본 줄 기록(todoSeen)도 왕복한다 · 비어 있으면 싣지 않는다(옛 꼴 그대로) · 이 칸이 없는 파일을 불러오면 기록을 비운다', () => {
+    const s = game();
+    expect(collectUiMarks(s.seed)).toEqual({ seed: s.seed, closedTodos: [], seenChoices: [], seenFacilities: [] }); // 칸 없음 — R6 파일과 같은 꼴
+    writeMark('todoSeen', s.seed, ['stockout#abc:10:12', '@view:12']);
+    const text = fileOf(s, collectUiMarks(s.seed));
+    g.localStorage = mem();
+    const r = parsePlayFile(text);
+    if ('error' in r) throw new Error(r.error);
+    expect(r.ui?.todoSeen).toEqual(['stockout#abc:10:12', '@view:12']);
+    restoreUiMarks(r.ui!);
+    expect(readMark('todoSeen', s.seed)).toEqual(['stockout#abc:10:12', '@view:12']);
+    // R6 때 내보낸 파일(`ui`는 있고 `todoSeen`은 없다) — 닫기 표시는 되살리고 본 줄 기록은 비운다(줄이 모두 새 줄로 돌아갈 뿐)
+    const old = parsePlayFile(fileOf(s, { seed: s.seed, closedTodos: ['visitor'], seenChoices: [], seenFacilities: [] }));
+    if ('error' in old) throw new Error(old.error);
+    expect(old.ui).toEqual({ seed: s.seed, closedTodos: ['visitor'], seenChoices: [], seenFacilities: [] });
+    restoreUiMarks(old.ui!);
+    expect(readMark('closedTodos', s.seed)).toEqual(['visitor']);
+    expect(readMark('todoSeen', s.seed)).toEqual([]);
+  });
+
   it('세이브(상태)는 그대로다 — 표시는 파일의 옆 칸에만 있다', () => {
     const s = game();
     const r = parsePlayFile(fileOf(s, collectUiMarks(s.seed)));

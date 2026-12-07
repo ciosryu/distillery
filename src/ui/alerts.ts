@@ -402,15 +402,55 @@ export const todoLabel = (id: string): string => (TODO_LABEL as Record<string, s
  * - 접힐 줄이 하나뿐이면 접지 않는다(「외 1줄」 한 줄이 그 줄 자리를 그대로 쓴다)
  * 보이는 줄 · 접힌 줄 모두 받은 순서를 지킨다
  */
-export function splitTodos(todos: readonly Todo[], cap = TODO_SHOWN): { shown: Todo[]; folded: Todo[] } {
+export function splitTodos(todos: readonly Todo[], cap = TODO_SHOWN, ages?: ReadonlyMap<string, number>): { shown: Todo[]; folded: Todo[] } {
   if (todos.length <= cap + 1) return { shown: [...todos], folded: [] };
   const keep = new Set<Todo>(todos.filter((t) => t.level === 'danger' || t.pin));
-  for (const level of ['warn', 'info'] as const) for (const t of todos) if (keep.size < cap && t.level === level) keep.add(t);
+  // [통합 목록 S3 3차 · `[잠정]`] `ages`(줄마다 이어서 본 달 수)를 주면 같은 등급 안에서 **새 줄을 먼저** 펼친다 — 오래 떠 있던 줄이 먼저 접힌다. 등급 순서(주의 → 안내)는 그대로
+  const fresh = (t: Todo) => !ages || (ages.get(t.id) ?? 0) < TODO_STALE_MONTHS;
+  for (const level of ['warn', 'info'] as const) for (const pass of [true, false]) for (const t of todos) if (keep.size < cap && t.level === level && fresh(t) === pass) keep.add(t);
   const folded = todos.filter((t) => !keep.has(t));
   return folded.length <= 1 ? { shown: [...todos], folded: [] } : { shown: todos.filter((t) => keep.has(t)), folded };
 }
 
 /** 접힌 줄 한 줄 요약 — 「주의 2: 핸드필 통 없음 · 소주 생산 부족 / 안내 3: 통입 대기 · 쌓인 현금 · 샘플」(같은 종류는 「× n」) */
+/** [통합 목록 S3 3차] 이만큼 이어서 본 줄은 「오래된 줄」 — 상한 안에서 새 줄 다음으로 밀린다 `[잠정 · 튜닝]` */
+export const TODO_STALE_MONTHS = 6;
+/** 몇 달을 건너뛰고 봐도(여러 달 진행) 지난번 화면에 있던 줄이면 이어진 것으로 친다. 그 밖에는 본 달 사이가 이 달 수 이하인 줄을 잇는다 — 2면 한 달 빠졌다 돌아온 줄(깜빡이는 줄 — PROD #1475 대조 지적) */
+export const TODO_FLICKER_MONTHS = 2;
+const strHash = (x: string): string => { let h = 5381; for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+/**
+ * [통합 목록 S3 3차] 할 일 줄의 「같은 줄」 열쇠 — 종류 + 숫자를 뺀 글. 글이 바뀌면(다른 제품 이름 · 다른 처방 · 묶음이 바뀜) 새 줄로 친다 — 오래된 줄 안에서 바뀐 내용을 가리지 않게(PM 조건 가).
+ * 숫자만 바뀐 것(「약 4,155병」 → 「약 3,900병」 · 「n개월 뒤」)은 같은 줄이다
+ */
+export const todoLineKey = (t: Pick<Todo, 'id' | 'text'>): string => `${t.id}#${strHash(t.text.replace(/[\d,.]+/g, '#'))}`;
+/**
+ * [통합 목록 S3 3차] 줄마다 이어서 본 달 수 — 본 줄 기록(`store/uiMarks.ts todoSeen` · 상태 밖)을 읽어 나이를 내고, 이번 달 것을 더한 새 기록을 돌려준다. 순수 함수.
+ * 기록 꼴: `열쇠:처음 본 달:마지막 본 달` + `@view:마지막으로 화면을 본 달`. 지난번 화면에도 있었거나 `TODO_FLICKER_MONTHS` 안에 본 줄이면 이어진다.
+ * 되돌리기 · 옛 파일을 불러와 달이 앞으로 가면 그 달 뒤에 처음 본 줄은 새 줄로 친다. 기록은 이번 달 줄 + 최근 줄만 남긴다(`UI_MARK_MAX`보다 훨씬 작다)
+ */
+export function todoAges(todos: readonly Pick<Todo, 'id' | 'text'>[], seen: readonly string[], month: number): { ages: Map<string, number>; next: string[] } {
+  const rec = new Map<string, { first: number; last: number }>();
+  let prevView = -1;
+  for (const e of seen) {
+    if (e.startsWith('@view:')) { prevView = Number(e.slice(6)); continue; }
+    const m = /^(.+):(-?\d+):(-?\d+)$/.exec(e);
+    if (m) rec.set(m[1]!, { first: Number(m[2]), last: Number(m[3]) });
+  }
+  const ages = new Map<string, number>();
+  const now = new Map<string, { first: number; last: number }>();
+  for (const t of todos) {
+    const k = todoLineKey(t);
+    const r = rec.get(k);
+    const goes = !!r && r.first <= month && (r.last === prevView || Math.abs(month - r.last) <= TODO_FLICKER_MONTHS);
+    const first = goes ? r!.first : month;
+    now.set(k, { first, last: month });
+    ages.set(t.id, month - first);
+  }
+  const keepOld = [...rec].filter(([k, r]) => !now.has(k) && r.last <= month && month - r.last <= TODO_FLICKER_MONTHS).slice(-200);
+  const next = [...[...now].map(([k, r]) => `${k}:${r.first}:${r.last}`), ...keepOld.map(([k, r]) => `${k}:${r.first}:${r.last}`), `@view:${month}`];
+  return { ages, next };
+}
+
 export function foldedSummary(folded: readonly Todo[]): string {
   const names = (level: Todo['level']) => {
     const count = new Map<string, number>();
