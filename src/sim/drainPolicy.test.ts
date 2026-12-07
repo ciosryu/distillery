@@ -28,15 +28,17 @@ describe('[결정 #441] D 원액 소화', () => {
   });
 
   it('맞는 원액은 같은 원액을 쓰는 진열 제품 수로 나눈다 — 혼자 쓰는 원액은 그대로, 나눈 합은 원액 전체를 넘지 않는다', () => {
-    const s = load(S153);
+    // [결정 #464] 들어올 원액(생산 흐름 · 곧 범위에 들 통)을 뺀 판 · H = 1 — 지금 있는 원액의 나눔만 본다
+    const s0 = load(S153);
+    const s = { ...s0, history: { ...s0.history, reports: s0.history.reports.map((r) => ({ ...r, production: [] })) } };
     const ps = s.commerce.products.filter((p) => !p.dutyFreeOnly);
     const lpa = new Map<string, number>();
     for (const p of ps) for (const x of autoRestockSources(s, p)) lpa.set(`${x.comp.source}:${x.comp.id}`, x.lot.volumeL * x.lot.abv);
     const totalLpa = [...lpa.values()].reduce((t, v) => t + v, 0);
-    const splitLpa = ps.reduce((t, p) => t + matchingCaskBottles(s, p, 12) * p.abv * (p.bottleMl / 1000), 0);
+    const splitLpa = ps.reduce((t, p) => t + matchingCaskBottles(s, p, 1) * p.abv * (p.bottleMl / 1000), 0);
     expect(splitLpa).toBeLessThanOrEqual(totalLpa + 1);
-    expect(matchingCaskBottles(s, byName(s, '김포 시그니처 블랜드'), 12)).toBe(0);
-    expect(matchingCaskBottles(s, byName(s, '김포 소주'), 12)).toBeGreaterThan(0);
+    expect(matchingCaskBottles(s0, byName(s0, '김포 시그니처 블랜드'), 12)).toBe(0);
+    expect(matchingCaskBottles(s0, byName(s0, '김포 소주'), 12)).toBeGreaterThan(0);
   });
 
   it('원액이 없는 「시그니처 블랜드」(병 317 · 11만 원 ×2.42)는 올린다 — 한 달 한 단계(+0.1), 목표는 ×2 위', () => {

@@ -12,7 +12,7 @@ const load = (): GameState => {
 const byName = (s: GameState, name: string) => s.commerce.products.find((p) => p.name === name)!;
 
 describe('[결정 #455] unsold 할 일', () => {
-  it('11차 163개월 — 네 제품 · 가장 큰 재고 금액이 줄에 · 값 까닭(기준가 배수) · 같은 종류 더 싼 제품 · 닫기 · 판매 탭', () => {
+  it('11차 163개월 — 네 제품 · 가장 큰 재고 금액이 줄에 · 값 까닭(기준가 배수) · 같은 종류 쏠림 · 닫기 · 판매 탭', () => {
     const s = load();
     expect(unsoldMonths(s, byName(s, '김포 포트캐스크'))).toBe(11);
     expect(unsoldMonths(s, byName(s, '김포 마스터스초이스'))).toBe(6);
@@ -25,7 +25,9 @@ describe('[결정 #455] unsold 할 일', () => {
     expect(t.id).toBe(`unsold:${list[0]!.p.id}`);
     expect(t.text).toContain('11달째 한 병도 안 팔렸다');
     expect(t.text).toContain('기준가의 6.6배');
-    expect(t.text).toContain('더 싼 「김포 더 퍼스트」');
+    expect(t.text).toContain('「김포 더 퍼스트」'); // ③ 같은 범주 몫(MKT `siblingCrowding` · #1449) — 옛 문구 「더 싼 …이 팔린다」에서 바뀜
+    expect(t.text).toContain('쏠려');
+    expect(t.text.length).toBeLessThan(220); // 할 일 줄 길이 — MKT 긴 문구(판매 화면용)를 그대로 쓰면 276자
     expect(t.text).toContain('외 3개 제품');
     // 같은 제품은 재고 과잉 줄에서 뺀다
     expect(monthTodos(s).filter((x) => x.id === 'overhang').every((x) => !list.some((u) => x.text.includes(`「${u.p.name}」`)))).toBe(true);
@@ -34,7 +36,7 @@ describe('[결정 #455] unsold 할 일', () => {
   it('판매 카드가 「내릴 값」을 보이는 제품(자동 납품)은 까닭 ②가 그 숫자로 말한다 — 기준가 수요 어림 대신(MKT #441 같은 숫자)', () => {
     const s = load();
     const u = unsoldStock(s).find((x) => x.p.name === '김포 마스터스초이스')!;
-    expect(u.reasons[0]).toMatch(/^값이 기준가의 6\.9배 — 판매 카드 「내릴 값」 ≈ [\d,]+원\(공급 579병을 12개월에 다 팔 값\)$/);
+    expect(u.reasons[0]).toMatch(/^값이 기준가의 6\.9배 — 판매 카드 「내릴 값」 ≈ [\d,]+원\(공급 1,021병을 12개월에 다 팔 값\)$/); // [결정 #464] 병 579 + 12개월 안에 범위에 들어올 통 442병분(MKT R7)
   });
   it('표기가 내려간 자동 납품 메모가 0병 구간에 있으면 까닭 ①이 맨 앞', () => {
     const s = load();

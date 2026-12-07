@@ -210,6 +210,12 @@ function bottleMessage(p: Product, r?: BlendReveal): string {
   return parts.join(' · ');
 }
 
+/**
+ * [결정 #470 R8] 「소주 → 나무 통」 한 번 통입에 채울 통 수 — 기본 · 화면에서 고르는 값 · 상한 `[튜닝 · 잠정]`
+ * (12차 판: 27개월 동안 소주를 넣은 나무 통 10개 — 달 한 통이 안 된다. 읽는 곳은 `autoFill.ts sojuWoodPick`)
+ */
+export const SOJU_WOOD = { defaultMaxCasks: 1, maxCasksChoices: [1, 2, 3, 5] as const, maxCasksLimit: 10 } as const;
+
 export const PROD_HANDLERS: Handlers<ProdAction> = {
   skipSojuThisMonth: (s, _prev, a) => {
     if (a.on) { s.production.skipSojuMonth = s.month; return { state: s, message: '이번 달 소주 생산을 건너뛴다 — 다음 달부터 다시 만든다' }; }
@@ -286,9 +292,12 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
       return { state: s, message: '핸드필 다음 통 자동 지정을 껐다' };
     }
     s.inventory.handfillAuto = { ...s.inventory.handfillAuto, on: true };
+    // [P-PROD-93] 조건이 없는 판(#454 전에 지정한 세이브)에서 켜면 지금 지정된 통으로 조건을 채운다 — 조건 없이 고르면 승리 뒤 10년 이상 통도 집었다(PM 11차 163 재현 2026-12-06)
+    const now = handfillCask(s);
+    if (!s.inventory.handfillAuto.last && now) s.inventory.handfillAuto.last = handfillLikeOf(now);
     const like = s.inventory.handfillAuto.last;
     const cond = like ? `같은 조건(${handfillLikeText(like)} — 통 종류는 같은 것 먼저)` : '화면 추천 통과 같은 순서';
-    if (handfillCask(s)) return { state: s, message: `핸드필 다음 통 자동 지정 켬 — 지금 통이 비면 ${cond}으로 고른다(보호 태그 · 12년 후보는 쓰지 않는다)` };
+    if (now) return { state: s, message: `핸드필 다음 통 자동 지정 켬 — 지금 통이 비면 ${cond}으로 고른다(보호 태그 · 12년 후보는 쓰지 않는다)` };
     const got = assignAutoHandfill(s);
     return { state: s, message: got ? `핸드필 다음 통 자동 지정 켬 — 지금 비어 있어 바로 지정: ${got}` : `핸드필 다음 통 자동 지정 켬 — ${cond}의 통이 지금은 없다. 생기면 다음 진행 때 고른다` };
   },
@@ -304,6 +313,25 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
     else if (kinds.length === 1) clean.kinds = kinds;
     if (x.prefer === 'used') clean.prefer = 'used';
     if (x.entryAbv != null && x.entryAbv >= 0.4 && x.entryAbv <= 0.75 && Math.abs(x.entryAbv - 0.635) > 1e-9) clean.entryAbv = Math.round(x.entryAbv * 1000) / 1000;
+    // [결정 #462 R3] 원액별 통 고르기 — v16만 · 몰트 · 그레인 · 나무 통 종류만. 비운 칸(아무 통 · 설정 순서)은 적지 않는다
+    if (rulesVersionOf(s) !== 'legacy-v15' && x.casksFor) {
+      const out: NonNullable<AutoFillSettings['casksFor']> = {};
+      for (const kind of ['malt', 'grain'] as const) {
+        const p = x.casksFor[kind];
+        if (!p) continue;
+        const types = [...new Set(p.types ?? [])].filter((t) => CASKS[t] && (CASKS[t].material ?? 'wood') === 'wood');
+        const pick = { ...(types.length ? { types } : {}), ...(p.prefer === 'new' || p.prefer === 'used' ? { prefer: p.prefer } : {}) };
+        if (Object.keys(pick).length) out[kind] = pick;
+      }
+      // [결정 #470 R8] 「소주 → 나무 통」 — 키가 있으면 켬(기본 끔). 한 번에 채울 통 수는 늘 적는다(1 ~ 10 · 기본 1)
+      const sj = x.casksFor.soju;
+      if (sj) {
+        const types = [...new Set(sj.types ?? [])].filter((t) => CASKS[t] && (CASKS[t].material ?? 'wood') === 'wood');
+        const max = Math.floor(sj.maxCasks ?? SOJU_WOOD.defaultMaxCasks);
+        out.soju = { ...(types.length ? { types } : {}), ...(sj.prefer === 'new' || sj.prefer === 'used' ? { prefer: sj.prefer } : {}), maxCasks: Number.isFinite(max) ? Math.max(1, Math.min(SOJU_WOOD.maxCasksLimit, max)) : SOJU_WOOD.defaultMaxCasks };
+      }
+      if (Object.keys(out).length) clean.casksFor = out;
+    }
     s.inventory.autoFill = clean;
     return { state: s };
   },

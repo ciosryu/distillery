@@ -78,7 +78,7 @@ export function RestockAutoPick({ p, onPick }: { p: Product; onPick: (picked: Re
             <Button small variant="primary" onClick={pick}>자동으로 골라 담기</Button>
             {last && (last.error
               ? <span className="text-red-700 dark:text-red-400">{last.error}{heldText(last) ? ` — 뺀 통: ${heldText(last)}` : ''}</span>
-              : <span className="text-stone-600 dark:text-stone-300">{familyNoteText(p, last.flavor)}{last.components.length}통 · 약 {num(last.bottles)}병{last.bottles < bottles * 0.97 ? `(원한 ${num(bottles)}병보다 적다 — 통이 모자라거나 한 통이 비율을 막았다)` : ''} 담음 — {METHOD[last.method]}{heldText(last) ? ` · 뺀 통: ${heldText(last)}` : ''}. 아래 미리보기를 보고 「병입」을 누른다</span>)}
+              : <span className="text-stone-600 dark:text-stone-300">{familyNoteText(p, last.flavor)}{last.components.length}통 · 약 {num(last.bottles)}병{last.bottles < bottles * 0.97 ? `(원한 ${num(bottles)}병보다 적다 — 조건에 맞는 통이 모자란다)` : ''} 담음 — {METHOD[last.method]}{heldText(last) ? ` · 뺀 통: ${heldText(last)}` : ''}. 아래 미리보기를 보고 「병입」을 누른다</span>)}
           </div>
         </div>
       )}

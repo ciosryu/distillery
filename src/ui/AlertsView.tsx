@@ -10,10 +10,11 @@ import { won } from './format';
 import { useGame } from '../store/game';
 import { useUi } from '../store/ui';
 import { sGradeNow, sGradeRowText } from './sGrade';
-import { cashAlert, contamNote, winDelayNote, fmtWon, lastMonthFlow, loanSchedule, monthTodos, paymentJump, reserveCandidateCasks, spotSaleStake, type TodoTarget } from './alerts';
+import { cashAlert, contamNote, winDelayNote, fmtWon, foldedSummary, lastMonthFlow, loanSchedule, monthTodos, paymentJump, reserveCandidateCasks, splitTodos, spotSaleStake, type TodoTarget } from './alerts';
 import { Button } from './kit';
 import { masterpieceLine } from './Verdict'; // [결정 #433] 「명작」 한 줄(결과 화면과 같은 문구)
 import { PolicySwitchHint } from './PricePolicyPicker'; // 자동 가격 정책 정보 한 줄 (#291 ⑥, MKT)
+import { readMark, UI_MARKS_EVENT, writeMark } from '../store/uiMarks';
 
 /** 증류소 탭의 접힌 블록을 여는 신호 — detail = 블록 id(= 스크롤 앵커). MvpHome의 useFold가 듣는다 (#182) */
 export const OPEN_FOLD_EVENT = 'mvp-open-fold';
@@ -140,10 +141,9 @@ function ProductionTruth({ s }: { s: Parameters<typeof productionValue>[0] }) {
   );
 }
 
-// [결정 #448] 닫은 할 일 id — 판(시드)별 브라우저 저장. 상태 밖이라 시뮬레이션 · 세이브에 닿지 않는다. 막히면 이번 화면에서만 닫힌다
-const TODO_CLOSED_KEY = 'distillery-tycoon/todo-closed';
-export const readClosedTodos = (seed: number): string[] => { try { const v = JSON.parse(localStorage.getItem(TODO_CLOSED_KEY) ?? 'null') as { seed: number; ids: string[] } | null; return v && v.seed === seed && Array.isArray(v.ids) ? v.ids : []; } catch { return []; } };
-const writeClosedTodos = (seed: number, ids: string[]) => { try { localStorage.setItem(TODO_CLOSED_KEY, JSON.stringify({ seed, ids })); } catch { /* 저장 막힘 */ } };
+// [결정 #448] 닫은 할 일 id — 판(시드)별 브라우저 저장. 시뮬레이션 상태 밖이고, 내보내는 파일에는 같이 실린다([결정 #462 R6] `store/uiMarks.ts`). 막히면 이번 화면에서만 닫힌다
+export const readClosedTodos = (seed: number): string[] => readMark('closedTodos', seed);
+const writeClosedTodos = (seed: number, ids: string[]) => { writeMark('closedTodos', seed, ids); };
 
 /** ③ 이번 달 할 일 — 증류소 탭 맨 위. 놓치기 쉬운 신호(통입 대기·병입 시기·샘플 시기·대출 거치 종료)를 급한 순서로 */
 export function MonthTodo() {
@@ -151,9 +151,16 @@ export function MonthTodo() {
   const dispatch = useGame((g) => g.dispatch);
   const go = useGo();
   const [closed, setClosed] = useState<string[]>(() => readClosedTodos(s.seed));
-  useEffect(() => { setClosed(readClosedTodos(s.seed)); }, [s.seed]);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    setClosed(readClosedTodos(s.seed));
+    const on = () => setClosed(readClosedTodos(s.seed)); // 파일을 불러오면 그 파일의 닫기 표시로 바뀐다(같은 시드여도)
+    window.addEventListener(UI_MARKS_EVENT, on);
+    return () => window.removeEventListener(UI_MARKS_EVENT, on);
+  }, [s.seed]);
   if (s.status !== 'running') return null;
   const todos = monthTodos(s).filter((t) => !(t.closable && closed.includes(t.id)));
+  const { shown, folded } = splitTodos(todos); // [결정 #462 S3] 길면 6줄만 펼치고 나머지는 「외 n줄」 — danger · 기한 이번 달은 늘 보인다
   const close = (id: string) => { const ids = [...closed, id]; setClosed(ids); writeClosedTodos(s.seed, ids); };
   const tone = { danger: 'text-rose-700 dark:text-rose-400', warn: 'text-amber-800 dark:text-amber-300', info: 'text-stone-700 dark:text-stone-300' } as const;
   // [결정 #373] warn · danger 줄은 크게 · 옅은 배경 · 왼쪽 굵은 테두리, 요약(첫 「 — 」 앞)은 굵게 · 설명은 아랫줄 작은 글자 — 9차 판 오너가 할 일 첫 줄 warn을 "못 봤다"(모든 줄이 12px · 색만 달랐다)
@@ -165,7 +172,7 @@ export function MonthTodo() {
         ? <p className="text-xs text-stone-500">급한 일이 없습니다 — 생산 지시·가격을 확인하고 한 달 진행하세요.</p>
         : (
           <ul className="grid gap-1">
-            {todos.map((t) => (
+            {(more ? todos : shown).map((t) => (
               <li key={t.id} className={`flex flex-wrap items-center justify-between gap-2 ${box[t.level]}`}>
                 {t.level === 'info'
                   ? <span className={`min-w-0 text-xs ${tone.info}`}>• {t.text}</span>
@@ -177,6 +184,12 @@ export function MonthTodo() {
                 </span>
               </li>
             ))}
+            {folded.length > 0 && (
+              <li className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                <span className="min-w-0">{more ? `모두 펼침 — ${todos.length}줄` : `외 ${folded.length}줄 — ${foldedSummary(folded)}`}</span>
+                <Button small variant="ghost" onClick={() => setMore((v) => !v)} title="덜 급한 줄은 접어 둔다 — 위험(빨강) · 기한이 이번 달인 줄은 늘 보인다">{more ? '접기' : `외 ${folded.length}줄 더 보기`}</Button>
+              </li>
+            )}
           </ul>
         )}
     </div>

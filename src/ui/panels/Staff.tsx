@@ -10,8 +10,9 @@ import { pct, won } from '../format';
 import { Badge, Button, Card, ConfirmButton, Empty } from '../kit';
 import { Research } from './Research';
 import { agingCheckReach } from '../alerts';
+import { agingCheckBlocker } from '../../sim/staffTasks';
 import { TASK_VALUES, TASTING_EVERY_MONTHS } from '../../sim/staffTaskRules';
-import { bottlenecks, hireImpact, moraleEffect, salaryReviewPreview, statImpact, statImpactTitle, tastingImpact, trainingImpact, type ImpactLine } from './staffImpact';
+import { bottlenecks, hireImpact, moraleEffect, salaryReviewPreview, statImpact, statImpactTitle, tastingImpact, trainingCostLines, trainingImpact, type ImpactLine } from './staffImpact';
 
 const ROLE_EFFECT: Record<StaffT['role'], string> = {
   distiller: '후각: 과일 에스테르↑ · 공정: 이취↓·운전 횟수↑ · 직관: 블렌딩 통합감↑',
@@ -181,6 +182,7 @@ function StaffActionsV16({ s, x }: { s: GameState; x: StaffT }) {
   const cur = staffTaskOf(x);
   const curDef = tasks.find((t) => t.id === cur);
   const can = canReassign(s, x);
+  const agingBlock = x.role === 'distiller' ? agingCheckBlocker(s) : null; // [결정 #462 S5] 맛볼 통 0개면 「숙성 점검」을 막는다
   const wait = trainingCooldown(s, x.id);
   const cost = trainingCost(x);
   const soleDistiller = x.role === 'distiller' && isLocked(s, 'action:hire') && s.hr.staff.filter((y) => y.role === 'distiller').length === 1;
@@ -190,12 +192,13 @@ function StaffActionsV16({ s, x }: { s: GameState; x: StaffT }) {
         <div className="flex flex-wrap items-center gap-1">
           <span className="font-medium text-stone-600 dark:text-stone-300">이번 분기 맡길 일</span>
           {tasks.map((t) => (
-            <Button key={t.id} small variant={t.id === cur ? 'primary' : 'secondary'} disabled={t.id === cur || !can} onClick={() => dispatch({ type: 'assignStaffTask', staffId: x.id, task: t.id })} title={t.text}>{t.nameKo}</Button>
+            // [결정 #462 S5 · P-MGT-75] 「숙성 점검」은 맛볼 통이 0개면 고를 수 없다 — 까닭(가장 오래된 통 · 첫 통까지 개월)은 title과 아래 줄에
+            <Button key={t.id} small variant={t.id === cur ? 'primary' : 'secondary'} disabled={t.id === cur || !can || (t.id === 'aging_check' && !!agingBlock)} onClick={() => dispatch({ type: 'assignStaffTask', staffId: x.id, task: t.id })} title={t.id === 'aging_check' && agingBlock && cur !== 'aging_check' ? `${agingBlock}\n${t.text}` : t.text}>{t.nameKo}</Button>
           ))}
         </div>
         {/* U1(10차 70) — 「숙성 점검」이 맛볼 통이 지금 있는가: 고르기 전에 보이고, 맡긴 채 0이면 경고색(할 일 warn과 같은 사실) */}
         {tasks.some((t) => t.id === 'aging_check') && (() => { const r = agingCheckReach(s); const idle = r.now === 0; return (
-          <div className={`mt-1 ${idle && cur === 'aging_check' ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-stone-500'}`}>숙성 점검이 지금 맛볼 통(목재 {TASK_VALUES.agingCheck.minOakMonths / 12}년↑): {r.now}개{idle ? (r.wait != null ? ` — 첫 통은 ${r.wait}개월 뒤` : ' — 기준에 닿을 나무 통이 없다') + (cur === 'aging_check' ? ' · 그때까지 이 일은 하는 것이 없다' : '') : ''}</div>
+          <div className={`mt-1 ${idle && cur === 'aging_check' ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-stone-500'}`}>숙성 점검이 지금 맛볼 통(목재 {TASK_VALUES.agingCheck.minOakMonths / 12}년↑): {r.now}개{idle ? (r.wait != null ? ` — 첫 통은 ${r.wait}개월 뒤` : ' — 기준에 닿을 나무 통이 없다') + (cur === 'aging_check' ? ' · 다음 분기 첫 달에 평소 업무로 돌아간다' : ' · 그때부터 맡길 수 있다') : ''}</div>
         ); })()}
         {/* P-MGT-71 (다) · [결정 #440] — 시음회의 대가는 여는 달의 국내 판매: 고르기 전에 숫자로 · 맡고 있으면 다음 여는 달 */}
         {(() => { const t = tastingImpact(s, x); if (!t || t.routine <= 0) return null; const cut = Math.round((1 - t.tasting / t.routine) * 100); return (
@@ -217,6 +220,8 @@ function StaffActionsV16({ s, x }: { s: GameState; x: StaffT }) {
           {(['a', 'b', 'c'] as const).map((k) => { const v = statImpact(s, x, k); return (
             <li key={k}><span className="font-medium text-stone-600 dark:text-stone-300">{v.label} {v.from} → {v.to}</span>{v.lines.map((l, j) => <span key={j} className="block pl-2">· {l}</span>)}</li>
           ); })}
+          {/* [결정 #462 S6] 값 · 레벨업 — 교육 버튼 title과 같은 두 줄 */}
+          {trainingCostLines(x).map((l, j) => <li key={`c${j}`}>{l}</li>)}
         </ul>
       </details>
       <div>
