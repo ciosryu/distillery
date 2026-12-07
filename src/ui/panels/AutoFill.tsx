@@ -1,7 +1,7 @@
 // 자동 통입 설정 (#239, 5차 MVP 플레이테스트 2026-11-10 — 파트 PROD) — 증류소 탭 "탱크 원액 → 빈 통에 통입" 칸과 숙성고 탭에 끼워 쓴다.
 // 자동 납품(#206)·자동 샘플(#207)과 같은 한 줄: 켬/끔, 간격, 대상 원액, 빈 통 순서, 통입 도수 + 지금 넣으면 몇 통인지 미리 보기
 import { AUTO_FILL, autoFillDue, autoFillPreview, EMPTY_ACTIVITY_FACTOR, type AutoFillSettings } from '../../sim';
-import { autoFillCasks, autoFillPick, onggiAutoFillOn, pickTypesLabel, SOJU_WOOD, sojuWoodPick } from '../../sim/autoFill';
+import { autoFillCasks, autoFillPick, onggiAutoFillOn, onggiTankReserve, pickTypesLabel, SOJU_WOOD, sojuWoodPick } from '../../sim/autoFill';
 import { CASKS } from '../../sim/content/catalog';
 import { vesselMaterial } from '../../sim/maturation';
 import type { AutoFillCaskPick, CaskTypeId } from '../../sim/types';
@@ -13,6 +13,8 @@ import { Button } from '../kit';
 
 /** 자동 통입 줄의 화면 앵커 — 할 일 "통입 대기"가 이 줄로 바로 데려올 때 쓴다(ARCH alerts.ts target.anchor). 증류소 탭·숙성고 탭은 동시에 그려지지 않는다 */
 export const AUTOFILL_ANCHOR = 'autofill-row';
+/** 「소주 → 나무 통」 안내를 띄우는 남는 탱크 소주 양(L) — 나무 통 한 개 `[잠정]` */
+const SOJU_WOOD_HINT_L = 200;
 
 export function AutoFillRow() {
   const s = useGame((g) => g.state);
@@ -48,6 +50,9 @@ export function AutoFillRow() {
   };
   const emptyJars = v16 ? autoFillCasks(s, cfg ?? {}, 'onggi').length : 0;
   const tankSojuL = s.inventory.lots.filter((l) => l.kind === 'soju' && !l.sourced).reduce((t, l) => t + l.volumeL, 0);
+  // [결정 #470 R8] 스위치는 기본 꺼짐이다 — 나무 통에 소주를 넣어 온 사람에게만, 탱크 소주가 제품 몫 밖으로 한 통(200L) 넘게 남으면 한 줄로 알린다(12차 판: 탱크 소주 3,091L · 손 통입 10통)
+  const sojuFreeL = v16 && !sw ? tankSojuL - [...onggiTankReserve(s, s.inventory.lots).values()].reduce((t, x) => t + x, 0) : 0;
+  const sojuWoodHint = sojuFreeL >= SOJU_WOOD_HINT_L && s.inventory.casks.some((c) => c.contents?.kind === 'soju' && vesselMaterial(c) === 'wood') && s.inventory.casks.some((c) => !c.contents && vesselMaterial(c) === 'wood');
   const entry = cfg?.entryAbv ?? AUTO_FILL.defaultEntryAbv;
   const pv = autoFillPreview(s, cfg ?? {});
   const nextIn = on ? (every - (s.month % every)) % every : 0;
@@ -176,6 +181,9 @@ export function AutoFillRow() {
       )}
       {v16 && !sojuOn && emptyJars > 0 && tankSojuL >= 1 && (
         <div className="mt-1 text-amber-700 dark:text-amber-400">빈 옹기 {emptyJars}개가 놀고 있다 — {on ? '「소주 → 옹기」를 켜면' : '자동 통입을 켜고 「소주 → 옹기」를 고르면'} 진행할 때 탱크 소주를 옹기에 넣는다(탱크 소주 제품 몫은 남긴다)</div>
+      )}
+      {sojuWoodHint && (
+        <div className="mt-1 text-stone-600 dark:text-stone-400">탱크 소주 {liters(sojuFreeL)}가 제품 몫 밖에 남아 있다 — {on ? '「소주 → 나무 통」을 켜면' : '자동 통입을 켜고 「소주 → 나무 통」을 고르면'} 진행할 때 빈 나무 통에 넣는다(한 번에 {SOJU_WOOD.defaultMaxCasks}통부터 · 몰트 · 그레인이 통을 먼저 잡는다)</div>
       )}
       {rw && rw.casksPerMonth > 0 && (
         <div className={`mt-1 ${rw.months <= rw.leadMonths + 1 ? 'font-medium text-rose-700 dark:text-rose-400' : 'text-stone-600 dark:text-stone-400'}`}>
