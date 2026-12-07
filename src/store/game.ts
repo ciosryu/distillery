@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { createLocalEngine, DEFAULT_STOPS, OPS_STOPS, newGame, setInvariantMode, newScenarioGame, type Action, type BusinessPlan, type GameState, type RegionId, type StopReason } from '../sim';
+import { createLocalEngine, DEFAULT_STOPS, OPS_STOPS, SAFETY_STOPS, newGame, setInvariantMode, newScenarioGame, type Action, type BusinessPlan, type GameState, type RegionId, type StopReason } from '../sim';
 import { flushSave, loadGame, queueSave, saveNow } from './persist';
 import { useUi } from './ui';
 import { advanceKindOf, fillTally, recordAdvance, parsePlayFile, recordAction, recordFill, recordBuild, recordTurns, recordUndo, replacePlaylog, resetPlaylog, setNextAdvance } from './playlog';
 import { BUILD_ID } from '../build';
+import { restoreUiMarks } from './uiMarks';
 
 // 불변식 매달 검사 (INV-ARCH-1, architecture §9.5) — 개발 빌드(vite dev)만 콘솔에 적는다. 배포 빌드는 불러올 때만(persist.ts)
 if (import.meta.env.DEV) setInvariantMode('warn');
@@ -23,6 +24,10 @@ const STOP_LABEL: Record<StopReason, string> = {
   flagshipReady: '12년 적격 통이 생겼다 — 병입해 팔면 캠페인 승리',
   caskBid: '새 IB 입찰 제안(2개월 안에 답)',
   goalDone: '목표 달성',
+  stockout: '팔 제품이 하나도 안 남았다(진열이 통째로 비었다) — 이번 달 할 일 참고',
+  restockStarved: '자동 납품이 쓸 원액이 없어 못 채웠다 — 이번 달 할 일 참고',
+  retailOffer: '새 대형 유통 납품 제안(3개월 안에 답)',
+  offerExpiring: '받을 제안이 이번 달까지다 — 원액 B2B 탭',
   maxMonths: '',
 };
 
@@ -64,7 +69,7 @@ let undoState: GameState | null = null;
  * (플레이테스트 사전 점검에서 발견: 현금이 음수가 된 달에도 계속 진행했다). 이벤트·예보 같은 알림은 "다음 알림까지"의 몫
  */
 // 12년 적격 첫 달(`flagshipReady`)도 여러 달 진행을 멈춘다 — 6차 판: 146개월 적격을 [1년 진행]이 지나쳐 158개월에 병입([결정 #333], 판에 한 번)
-const SAFETY_STOPS: StopReason[] = ['cashWarning', 'bankrupt', 'gameOver', 'verdict', 'flagshipReady'];
+// [결정 #462 S4] SAFETY_STOPS는 engine.ts로 옮겼다 — 「받을 제안이 이번 달까지」(offerExpiring)를 더했다
 
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', flushSave);
 
@@ -95,7 +100,7 @@ export const useGame = create<GameStore>((set) => {
       setNextAdvance(undefined);
       recordAdvance({ month: before.month, kind: advanceKindOf(months), ops, asked: months, went: res.months, ...(res.stoppedBy !== 'maxMonths' && res.months < months ? { stop: res.stoppedBy } : {}) }); // #388 ① A1 — 분기 진행이 끝까지 갔나
       if (res.months > 0) { undoState = before; set({ undoInfo: { month: before.month, months: res.months } }); }
-      if (res.stoppedBy !== 'maxMonths' && res.months < months) toast(res.stoppedBy === 'verdict' || res.stoppedBy === 'flagshipReady' || res.stoppedBy === 'goalDone' || res.stoppedBy === 'caskBid' || res.stoppedBy === 'commission' || res.stoppedBy === 'pendingEvent' ? 'ok' : 'error', `${res.months}개월 진행 후 멈춤 — ${STOP_LABEL[res.stoppedBy]}`);
+      if (res.stoppedBy !== 'maxMonths' && res.months < months) toast(res.stoppedBy === 'verdict' || res.stoppedBy === 'flagshipReady' || res.stoppedBy === 'goalDone' || res.stoppedBy === 'caskBid' || res.stoppedBy === 'commission' || res.stoppedBy === 'pendingEvent' || res.stoppedBy === 'retailOffer' || res.stoppedBy === 'offerExpiring' || res.stoppedBy === 'stockout' || res.stoppedBy === 'restockStarved' ? 'ok' : 'error', `${res.months}개월 진행 후 멈춤 — ${STOP_LABEL[res.stoppedBy]}`);
     },
     advanceUntil: async (maxMonths, stopOn = DEFAULT_STOPS) => {
       const ui = useUi.getState();
@@ -153,6 +158,7 @@ export const useGame = create<GameStore>((set) => {
       const r = parsePlayFile(text);
       if ('error' in r) { toast('error', r.error); return false; }
       replacePlaylog(r.playlog);
+      if (r.ui) restoreUiMarks(r.ui); // [결정 #462 R6] 닫은 할 일 · 띠 — 옛 파일(표시 없음)이면 이 기기 것을 그대로 둔다
       recordBuild(r.save.month); // 불러온 판을 이 빌드로 이어 한다 — 바뀐 달을 남긴다(#227·#241)
       undoState = null; set({ undoInfo: null });
       lastMonth = r.save.month; // 불러온 달까지를 새 진행으로 기록하지 않는다

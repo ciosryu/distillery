@@ -5,10 +5,14 @@
 // 실행: UIVOL=1 P8=1 TIER=standard ONLY=X0 AUTORESTOCK=1 npx tsx scripts/experiments/mvp-human.ts <시드수> 180   (UIVOL이 없으면 mvp-human 출력은 그대로다)
 //   UIVOL_TOP=<n> 결산 메모 틀을 위에서 n개까지(기본 40 · 999면 전부 — 어떤 메모가 한 번이라도 떴는지 찾을 때)
 // 한계: 봇은 할 일을 「읽고」 움직이지 않는다 — 사람이 할 일을 따라 치우면 줄 수는 이보다 적다(상한에 가까운 값). 「닫기」([결정 #448])도 세지 않는다(닫지 않은 사람 기준).
-import type { GameState } from '../../src/sim';
-import { monthTodos, TODO_ORDER } from '../../src/ui/alerts';
+import { writeFileSync } from 'node:fs';
+import { advanceMonth, offersExpiringNow, OPS_STOPS, SAFETY_STOPS, stopReasonOf, type GameState, type StopReason } from '../../src/sim';
+import { autoRestockStarvedMonths } from '../../src/sim/economics';
+import { monthTodos, splitTodos, TODO_ORDER, TODO_SHOWN } from '../../src/ui/alerts';
 
-interface MonthRow { month: number; ids: string[]; hard: number; notes: string[] }
+interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]; /** [결정 #462 S3] 상한 뒤 — 보이는 줄 · 접힌 종류(주의/안내) · 보이는 줄 가운데 STALE_MONTHS달 넘게 떠 있는 줄 */ shown: number; foldedWarn: string[]; foldedInfo: string[]; staleShown: number }
+/** 「그대로 떠 있다」로 치는 달 수 — S3 다음 걸음(오래된 줄을 먼저 접기)의 근거를 재는 값이고 게임 규칙이 아니다 */
+export const STALE_MONTHS = 6;
 
 /** 메모 틀 — 제품 이름 · 숫자를 지워 같은 종류끼리 묶는다(앞 28자) */
 export const noteTemplate = (n: string) => n.replace(/「[^」]*」/g, '「·」').replace(/[\d,.]+/g, 'n').slice(0, 28);
@@ -28,17 +32,80 @@ export const WATCH_NOTES: [string, RegExp][] = [
   ['납품 제안 만료', /납품 제안 만료/],
   ['IB 입찰 제안', /^IB 입찰 제안/],
   ['블렌딩 의뢰', /^블렌딩 의뢰 — /],
+  ['R3 자동 통입 — 고른 통 없음', /^자동 통입 — 고른 통 없음: /],
+  ['[결정 #469] 자동 납품 — 어린 원액으로 채웠다', /어린 원액으로 채웠다/],
+  ['R8 자동 통입 — 소주 → 나무 통', /^자동 통입 — 소주 → .*나무 통/],
 ];
+
+/**
+ * [결정 #462 S4] 여러 달 진행 멈춤 재기 — 봇이 그 달 일을 마친 상태에서 **손대지 않고** n달을 굴려(사람이 「분기 진행」 · 「1년 진행」을 누른 것과 같다) 달마다 멈출 까닭을 적는다.
+ * 굴린 결과는 버린다(봇 판은 그대로 — `advanceMonth`는 순수 함수). 멈춤은 읽기만 하므로 한 번 굴려 옛 멈춤 · 새 멈춤을 함께 잰다
+ */
+interface Step { old: StopReason | null; now: StopReason | null; safeOld: StopReason | null; safeNow: StopReason | null; soldOut: boolean; starved: boolean; retail: boolean; expRetail: boolean; expBid: boolean; /** 후보 정의(측정용) */ cand: Record<string, boolean> }
+interface Press { month: number; span: number; steps: Step[] }
+const S4_NEW: StopReason[] = ['stockout', 'restockStarved', 'retailOffer', 'offerExpiring'];
+const OPS_OLD = OPS_STOPS.filter((r) => !S4_NEW.includes(r));
+const SAFE_OLD = SAFETY_STOPS.filter((r) => !S4_NEW.includes(r));
+/** 「재고 0 · 자동 납품 못 채움」 멈춤의 후보 정의들 — 어느 정의가 분기 진행을 살리는지 한 번 굴려 함께 잰다(측정용 · 게임 규칙 아님) */
+const WHISKY = new Set(['whisky', 'grain_whisky', 'blended_whisky']);
+export function stopCandidates(prev: GameState, next: GameState): Record<string, boolean> {
+  const shelf = (s: GameState) => s.commerce.products.filter((p) => !p.dutyFreeOnly);
+  const had = new Map(prev.commerce.products.map((p) => [p.id, p.stockBottles]));
+  const out = shelf(next).filter((p) => p.stockBottles <= 0 && (had.get(p.id) ?? 0) > 0);
+  const group = (c: string) => (c === 'soju_distilled' ? 'soju' : WHISKY.has(c) ? 'whisky' : c);
+  const stockBy = (s: GameState) => { const m = new Map<string, number>(); for (const p of shelf(s)) m.set(group(p.category), (m.get(group(p.category)) ?? 0) + p.stockBottles); return m; };
+  const a = stockBy(prev), b = stockBy(next);
+  const reps = next.history.reports;
+  const starvedFresh = next.commerce.products.some((p) => {
+    const head = `자동 납품 「${p.name}」 — 쓸 원액이 없어 못 채웠다`;
+    return !!p.autoRestock && !!reps.at(-1)?.notes.some((n) => n.startsWith(head)) && !reps.slice(-7, -1).some((r) => r.notes.some((n) => n.startsWith(head)));
+  });
+  return {
+    anyOut: out.length > 0, // 원안 — 제품 하나라도 새로 0병
+    manualOut: out.some((p) => !p.autoRestock), // 자동 납품을 켜지 않은 제품이 새로 0병
+    shelfEmpty: shelf(prev).some((p) => p.stockBottles > 0) && !shelf(next).some((p) => p.stockBottles > 0), // 진열이 통째로 빔
+    groupOut: [...b].some(([g, n]) => n <= 0 && (a.get(g) ?? 0) > 0), // 한 묶음(소주 / 위스키)이 통째로 0병
+    starvedFresh, // 자동 납품이 못 채움 — 앞선 6달에는 없던 제품만
+  };
+}
+/** 이 달부터 잰다 — 운영 모드가 열리는 달 */
+export const ROLLOUT_FROM = 72;
 
 export class VolumeTracker {
   rows: MonthRow[] = [];
+  presses: Press[] = [];
+  /** 봇이 그 달 일을 마친 뒤(달을 넘기기 직전) 부른다 — 분기 첫 달이면 3달, 해 첫 달이면 12달을 굴려 본다 */
+  observeRollout(s: GameState): void {
+    if (s.month < ROLLOUT_FROM || s.month % 3 !== 0 || s.status !== 'running') return;
+    for (const span of s.month % 12 === 0 ? [3, 12] : [3]) {
+      const steps: Step[] = [];
+      let cur = s;
+      for (let k = 0; k < span && cur.status === 'running'; k++) {
+        const next = advanceMonth(cur);
+        const exp = offersExpiringNow(next);
+        steps.push({ old: stopReasonOf(cur, next, OPS_OLD), now: stopReasonOf(cur, next, OPS_STOPS), safeOld: stopReasonOf(cur, next, SAFE_OLD), safeNow: stopReasonOf(cur, next, SAFETY_STOPS),
+          soldOut: stopCandidates(cur, next).anyOut!, starved: next.commerce.products.some((p) => autoRestockStarvedMonths(next, p) === 1), retail: next.commerce.retailOffers.some((o) => !cur.commerce.retailOffers.some((p) => p.id === o.id)),
+          expRetail: exp.some((e) => e.kind === 'retail'), expBid: exp.some((e) => e.kind === 'caskBid'), cand: stopCandidates(cur, next) });
+        cur = next;
+      }
+      this.presses.push({ month: s.month, span, steps });
+    }
+  }
   private lastReport = -1;
+  private since = new Map<string, number>();
   observe(s: GameState): void {
     const todos = monthTodos(s);
     const r = s.history.reports.at(-1);
     const notes = r && r.month !== this.lastReport ? r.notes : [];
     if (r) this.lastReport = r.month;
-    this.rows.push({ month: s.month, ids: todos.map((t) => t.id.split(':')[0]!), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes] });
+    const now = new Set(todos.map((t) => t.id));
+    for (const id of now) if (!this.since.has(id)) this.since.set(id, s.month);
+    for (const id of [...this.since.keys()]) if (!now.has(id)) this.since.delete(id);
+    const { shown, folded } = splitTodos(todos);
+    const kind = (t: { id: string }) => t.id.split(':')[0]!;
+    this.rows.push({ month: s.month, ids: todos.map(kind), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes],
+      shown: shown.length, foldedWarn: folded.filter((t) => t.level !== 'info').map(kind), foldedInfo: folded.filter((t) => t.level === 'info').map(kind),
+      staleShown: shown.filter((t) => s.month - this.since.get(t.id)! >= STALE_MONTHS).length });
   }
 }
 
@@ -73,6 +140,62 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
     if (!rs.length) continue;
     const c = rs.map((r) => r.ids.length), n = rs.map((r) => r.notes.length);
     console.log(`| ${y + 1} | ${avg(c).toFixed(1)} | ${q(c, 0.5)} | ${q(c, 0.9)} | ${Math.max(...c)} | ${avg(rs.map((r) => r.hard)).toFixed(1)} | ${Math.round((c.filter((x) => x > 8).length / c.length) * 100)}% | ${avg(n).toFixed(1)} | ${q(n, 0.9)} | ${Math.max(...n)} |`);
+  }
+
+  // [결정 #462 S3] 상한(TODO_SHOWN) 뒤 — 보이는 줄 · 접힌 줄. 봇은 「닫기」 · 「펼치기」를 누르지 않는다
+  console.log(`\n**상한 ${TODO_SHOWN}줄 뒤([결정 #462 S3] \`splitTodos\`)**\n`);
+  console.log(`| 연차 | 전체 줄 평균 | 보이는 줄 평균 | 최대 | 접힌 달 | 주의가 접힌 달 | 상한을 넘겨 보인 달 | 보이는 줄 가운데 ${STALE_MONTHS}달 넘게 떠 있는 줄(평균) |`);
+  console.log('|---|---|---|---|---|---|---|---|');
+  const pct = (xs: boolean[]) => `${Math.round((xs.filter(Boolean).length / Math.max(1, xs.length)) * 100)}%`;
+  for (let y = 0; y * 12 <= maxMonth; y++) {
+    const rs = runs.flatMap((t) => t.rows.filter((r) => Math.floor(r.month / 12) === y));
+    if (!rs.length) continue;
+    console.log(`| ${y + 1} | ${avg(rs.map((r) => r.ids.length)).toFixed(1)} | ${avg(rs.map((r) => r.shown)).toFixed(1)} | ${Math.max(...rs.map((r) => r.shown))} | ${pct(rs.map((r) => r.foldedWarn.length + r.foldedInfo.length > 0))} | ${pct(rs.map((r) => r.foldedWarn.length > 0))} | ${pct(rs.map((r) => r.shown > TODO_SHOWN && r.foldedWarn.length + r.foldedInfo.length > 0))} | ${avg(rs.map((r) => r.staleShown)).toFixed(1)} |`);
+  }
+  const all = runs.flatMap((t) => t.rows);
+  const foldCount = (pick: (r: MonthRow) => string[]) => { const m = new Map<string, number>(); for (const r of all) for (const k of new Set(pick(r))) m.set(k, (m.get(k) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
+  const line = (xs: [string, number][]) => xs.slice(0, 10).map(([k, n]) => `${k} ${Math.round((n / all.length) * 100)}%`).join(' · ') || '없음';
+  console.log(`\n- 주의(warn)인데 접힌 종류(전체 달 가운데): ${line(foldCount((r) => r.foldedWarn))}`);
+  console.log(`- 안내(info)로 접힌 종류: ${line(foldCount((r) => r.foldedInfo))}`);
+
+  // [결정 #462 S4] 여러 달 진행 멈춤 — 분기 · 해 첫 달마다 손대지 않고 굴려 본 결과
+  if (process.env.UIVOL_DUMP && runs.some((t) => t.presses.length)) writeFileSync(process.env.UIVOL_DUMP, JSON.stringify(runs.map((t) => t.presses)));
+  if (runs.some((t) => t.presses.length)) {
+    /** 끝까지 간 누름 비율 · 누름마다 평균 개월(멈춘 달까지) — 마지막 달에 걸린 멈춤은 「끝까지 감」이다(game.ts와 같다) */
+    const cell = (span: number, pick: (r: Step) => unknown, y0: number, y1: number) => {
+      const ps = runs.flatMap((t) => t.presses.filter((p) => p.span === span && p.steps.length === span && p.month >= y0 * 12 && p.month < y1 * 12));
+      if (!ps.length) return '—';
+      const went = ps.map((p) => { const k = p.steps.findIndex((x) => pick(x)); return k < 0 ? span : k + 1; });
+      return `${Math.round((went.filter((k) => k === span).length / ps.length) * 100)}% · ${avg(went).toFixed(1)}개월`;
+    };
+    const YEARS = [[6, 9], [9, 12], [12, 15]] as const;
+    const rows = (title: string, list: [string, (r: Step) => unknown][]) => {
+      console.log(`\n**${title} — ${ROLLOUT_FROM}개월 뒤 · 끝까지 간 누름 비율 · 누름마다 평균 개월**\n`);
+      console.log('| 멈춤 묶음 | 분기 진행 7 ~ 9년 차 | 10 ~ 12 | 13 ~ 15 | 1년 진행 7 ~ 9년 차 | 10 ~ 12 | 13 ~ 15 |');
+      console.log('|---|---|---|---|---|---|---|');
+      for (const [k, f] of list) console.log(`| ${k} | ${[3, 12].flatMap((sp) => YEARS.map(([a0, a1]) => cell(sp, f, a0, a1))).join(' | ')} |`);
+    };
+    rows('운영 모드 여러 달 진행([결정 #462 S4])', [
+      ['옛 멈춤(#388)', (r) => r.old],
+      ['**S4(지금 코드)** — 옛 + 새 유통 제안 + 진열이 통째로 빔 + 6달 만에 처음 못 채움', (r) => r.now],
+      ['옛 + 새 유통 제안', (r) => r.old || r.retail],
+      ['옛 + 새 유통 제안 + 처음 못 채움(달마다 — 원안)', (r) => r.old || r.retail || r.starved],
+      ['옛 + 새 유통 제안 + 한 묶음(소주 / 위스키)이 통째로 0병', (r) => r.old || r.retail || r.cand.groupOut],
+      ['옛 + 새 유통 제안 + 자동 납품 안 켠 제품이 새로 0병', (r) => r.old || r.retail || r.cand.manualOut],
+      ['옛 + 새 유통 제안 + 제품 하나라도 새로 0병(원안)', (r) => r.old || r.retail || r.soldOut],
+    ]);
+    rows('보통 여러 달 진행(운영 모드 끔)', [
+      ['옛 안전 멈춤', (r) => r.safeOld],
+      ['**S4(지금 코드)** — 옛 + 유통 제안 · IB 입찰 「이번 달까지」', (r) => r.safeNow],
+      ['옛 + 유통 제안 「이번 달까지」만', (r) => r.safeOld || r.expRetail],
+      ['옛 + IB 입찰 「이번 달까지」만', (r) => r.safeOld || r.expBid],
+    ]);
+    const st = runs.flatMap((t) => t.presses.filter((p) => p.span === 3).flatMap((p) => p.steps));
+    const share = (f: (r: Step) => unknown) => `${((st.filter((x) => !!f(x)).length / Math.max(1, st.length)) * 100).toFixed(1)}%`;
+    console.log(`\n- 굴린 달마다 사유가 생긴 비율(겹쳐 셈 · 분기 굴림 ${st.length}달): 제품 하나라도 새로 0병 ${share((r) => r.soldOut)} · 자동 납품 안 켠 제품 새로 0병 ${share((r) => r.cand.manualOut)} · 한 묶음이 통째로 0병 ${share((r) => r.cand.groupOut)} · 진열이 통째로 빔 ${share((r) => r.cand.shelfEmpty)} · 자동 납품 처음 못 채움 ${share((r) => r.starved)} · 6달 만에 처음 못 채움 ${share((r) => r.cand.starvedFresh)} · 새 유통 제안 ${share((r) => r.retail)} · 유통 제안 「이번 달까지」 ${share((r) => r.expRetail)} · IB 입찰 「이번 달까지」 ${share((r) => r.expBid)} · 옛 운영 멈춤 가운데 하나 ${share((r) => r.old)}`);
+    const first = new Map<string, number>(); let cut = 0;
+    for (const t of runs) for (const p of t.presses.filter((x) => x.span === 3)) { const k = p.steps.findIndex((x) => x.now); if (k >= 0 && k < 2) { cut++; first.set(p.steps[k]!.now!, (first.get(p.steps[k]!.now!) ?? 0) + 1); } }
+    console.log(`- 운영 모드 분기 진행을 끊은 사유(S4 · 먼저 걸린 것 · 끊긴 ${cut}번 가운데): ${[...first].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${Math.round((n / Math.max(1, cut)) * 100)}%`).join(' · ') || '없음'}`);
   }
 
   const table = (title: string, per: Map<string, { first: number; months: number; streak: number }>[], keys: string[], lens: number[]) => {

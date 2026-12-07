@@ -1,5 +1,6 @@
 import { migrateSave, type GameState } from '../sim';
 import { BUILD_ID } from '../build';
+import { collectUiMarks, parseUiMarks, type UiMarks } from './uiMarks';
 
 // 플레이 기록 (플레이테스트용, mvp.md §7.2) — 사람이 한 판을 하는 데 실제로 든 시간을 잰다(mvp.md §7: 첫 24턴 ≤ 90분).
 // GameState 밖에 둔다 — 세이브 스키마는 그대로이고 시뮬레이션은 이 값을 모른다.
@@ -76,6 +77,8 @@ export interface PlayFile {
   save: GameState;
   /** 내보낸 빌드(커밋) — 옛 파일에는 없다 */
   build?: string;
+  /** [결정 #462 R6] 닫은 할 일 · 닫은 띠 · 본 새 시설 — 옛 파일에는 없다(`uiMarks.ts`) */
+  ui?: UiMarks;
 }
 
 const KEY = 'distillery-tycoon/playlog';
@@ -230,7 +233,7 @@ export function startPlayClock(): void {
 
 /** 세이브 + 플레이 기록을 파일로 내려받는다 */
 export function exportPlayFile(s: GameState): void {
-  const file: PlayFile = { kind: 'distillery-playtest', v: 1, exportedAt: new Date().toISOString(), build: BUILD_ID, playlog: log, save: s };
+  const file: PlayFile = { kind: 'distillery-playtest', v: 1, exportedAt: new Date().toISOString(), build: BUILD_ID, playlog: log, save: s, ui: collectUiMarks(s.seed) };
   const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -245,12 +248,12 @@ export function exportPlayFile(s: GameState): void {
 }
 
 /** 내보낸 파일(또는 세이브 JSON만)을 읽는다 — 옛 세이브는 마이그레이션 체인으로 올린다 */
-export function parsePlayFile(text: string): { save: GameState; playlog: Playlog | null } | { error: string } {
+export function parsePlayFile(text: string): { save: GameState; playlog: Playlog | null; ui: UiMarks | null } | { error: string } {
   let data: unknown;
   try { data = JSON.parse(text); } catch { return { error: 'JSON 파일이 아닙니다' }; }
   const wrapped = (data as Partial<PlayFile>)?.kind === 'distillery-playtest';
   const save = migrateSave(wrapped ? (data as PlayFile).save : data);
   if (!save) return { error: '이 게임의 세이브가 아니거나 읽을 수 없는 버전입니다' };
   const pl = wrapped ? (data as PlayFile).playlog : null;
-  return { save, playlog: pl?.v === 1 ? pl : null };
+  return { save, playlog: pl?.v === 1 ? pl : null, ui: wrapped ? parseUiMarks((data as PlayFile).ui, save.seed) : null };
 }

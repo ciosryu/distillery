@@ -7,7 +7,7 @@ import { CASK_COST_SHARE_PER_FILL, CASK_STORAGE, CASKS } from './content/catalog
 import { stillStyleOf } from './stillShape'; // [결정 #422] 자동 납품 스타일 가름
 import { regionOf, siteOf, traditionalTaxFactor } from './content/regions';
 import { defaultPolicyPrice } from './content/market'; // 기본 정책 가격 (B1-4, MKT)
-import { agedWhiteLabel, agedWhiteLabelMonths, executeBlend, productAgeLabel, restockLabelChange, isCaskStrength, isWhiskyCategory, previewBlend, restockFinishOff, suggestedPrice, whiskyMinMonths, type BlendComponent, type BottleOptions } from './blending';
+import { agedWhiteLabel, agedWhiteLabelMonths, executeBlend, productAgeLabel, restockLabelChange, restockYounger, isCaskStrength, isWhiskyCategory, previewBlend, restockFinishOff, suggestedPrice, whiskyMinMonths, type BlendComponent, type BottleOptions } from './blending';
 import { finishOf, matureCask, vesselMaterial } from './maturation';
 import { capacityReport, orderPlan, steadyBatch } from './production';
 import { demandFor, distributionCostPerBottle, domesticDemands, knownState, priceOptions } from './market';
@@ -952,7 +952,7 @@ export function autoRestockSourceChoices(s: GameState, p: Product): { source: Pr
 }
 
 /** 자동 납품 원액 후보 — 쓸 순서대로. 위스키는 숙성 표기를 채우고 피니시가 같고 도수가 충분한 나무 통, **같은 레시피**(#293), 보호 태그 통 빼고, "먼저 쓰기" 태그 통 먼저, 그다음 어린 통부터 */
-export function autoRestockSources(s: GameState, p: Product): { comp: Omit<BlendComponent, 'liters'>; lot: SpiritLot }[] {
+export function autoRestockSources(s: GameState, p: Product, skip: { policy?: boolean } = {}): { comp: Omit<BlendComponent, 'liters'>; lot: SpiritLot }[] {
   // [결정 #370] 뉴본 — 같은 레시피 탱크 몰트 · 그레인, 오래된 것부터(소주 탱크와 같은 순서). 매입 원액 · 통 원액은 쓰지 않는다
   if (newmakeRestock(p, s)) {
     const sameRecipe = recipeFilter(p);
@@ -961,7 +961,7 @@ export function autoRestockSources(s: GameState, p: Product): { comp: Omit<Blend
       .sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))
       .map((l) => ({ comp: { source: 'lot' as const, id: l.id }, lot: l }));
   }
-  if (blendedRestock(p, s)) return whiskyCasks(s, p).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
+  if (blendedRestock(p, s)) return whiskyCasks(s, p, skip).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
   const kind = RESTOCK_KIND[p.category];
   if (!kind) return [];
   // 같은 레시피 원액만 (#243 탱크 · #293 위스키·숙성 소주 통) — 숙성 표기만 맞는 다른 레시피 통으로 채워 제품의 레시피·스타일(#290 B1-9 피트 비중)이
@@ -988,7 +988,7 @@ export function autoRestockSources(s: GameState, p: Product): { comp: Omit<Blend
       .sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))
       .map((l) => ({ comp: { source: 'lot' as const, id: l.id }, lot: l }));
   }
-  return whiskyCasks(s, p).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
+  return whiskyCasks(s, p, skip).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
 }
 
 /**
@@ -1138,6 +1138,34 @@ export function supplyHorizon(s: GameState, p: Product, soonMonths = 12): Supply
   return { stock: p.stockBottles, readyBottles, soonBottles, salesPerMonth, months, refillGap: whisky && soonBottles === 0 };
 }
 
+/**
+ * [결정 #462 S3 · P-PROD-85] 이 제품을 **지금** 다시 채울 수 있나 — 자동 납품과 같은 원액 고르기(`autoRestockSources` — 같은 레시피 · 표기 숙성 · 피니시 · 통 범위 · 보호 태그 통 제외)로
+ * 쓸 수 있는 원액을 다 쓰면 몇 병인지. 자동 납품을 켰는지와 무관하다(품절 할 일 줄이 「병입할 통 n개」 대신 **제품마다** 「지금 약 n병」을 말하게 — ARCH alerts).
+ * 10차 153개월: 품절 5종에 「병입할 통 67개」였으나 자동 납품 규칙으로 채울 수 있는 것은 소주 하나뿐(위스키 넷은 띠 정책이 막음) · 11차 163개월: 품절 7종에 「병입할 통 14개」였으나 여섯은 맞는 원액이 아예 없었다.
+ * `byHand`: 띠 정책([결정 #399] — 자동 납품만 막는다)을 빼야 채울 수 있다 = 자동은 못 채우고 손 보충([기존 제품 재고 보충])으로는 된다.
+ * 블렌디드(비율 길)는 가장 모자란 레시피에 맞춘다. 캐스크 스트렝스는 통 도수 그대로(원액 부피). 어림 — 병입 손실 · 0.5L 미만 자투리는 세지 않는다. 채울 원액이 없으면 null. 상태 불변
+ */
+export function restockableNow(s: GameState, p: Product): { bottles: number; sources: number; vessel: 'cask' | 'tank'; byHand?: true } | null {
+  if (!autoRestockSupported(p, s)) return null;
+  const blended = blendedRestock(p, s);
+  const count = (skipPolicy: boolean): { bottles: number; sources: number; vessel: 'cask' | 'tank' } | null => {
+    const mix = blended ? p.restockMix!.filter((m) => m.share > 0) : null;
+    const src = autoRestockSources(s, p, { policy: skipPolicy }).filter((x) => x.lot.volumeL >= 0.5 && (!mix || mix.some((m) => m.recipeId === x.lot.recipeId)));
+    if (!src.length) return null;
+    const sum = (list: typeof src, f: (l: SpiritLot) => number) => list.reduce((t, x) => t + f(x.lot), 0);
+    // 캐스크 스트렝스 — 물을 타지 않으므로 병 수는 원액 부피로 센다. 그 밖에는 LPA ÷ 병 LPA
+    const amount = isCaskStrength(p) ? (l: SpiritLot) => l.volumeL : (l: SpiritLot) => l.volumeL * l.abv;
+    const perBottle = isCaskStrength(p) ? p.bottleMl / 1000 : (p.bottleMl / 1000) * p.abv;
+    const total = mix ? Math.min(...mix.map((m) => sum(src.filter((x) => x.lot.recipeId === m.recipeId), amount) / m.share)) : sum(src, amount);
+    const bottles = Math.floor(total / perBottle);
+    return bottles >= 1 ? { bottles, sources: src.length, vessel: src[0]!.comp.source === 'cask' ? 'cask' : 'tank' } : null;
+  };
+  const auto = count(false);
+  if (auto) return auto;
+  const hand = count(true);
+  return hand ? { ...hand, byHand: true } : null;
+}
+
 /** 이번 달 자동 납품 계획 — 채울 병 수만큼 원액을 고른다. 필요 없거나 원액이 없으면 null */
 export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): { components: BlendComponent[]; opts: BottleOptions; target: number; need: number } | null {
   if (!p.autoRestock || !autoRestockSupported(p, s)) return null;
@@ -1273,12 +1301,27 @@ export function autoRestockShortRecent(s: GameState, p: Pick<Product, 'name'>): 
  * 보충 메모 — 최근 `AUTO_RESTOCK_SHORT_WINDOW`달에 모자란 달이 `AUTO_RESTOCK_NOTE_FOLD`번 있었으면 「목표 …병 = n개월분」 풀이를 빼고 「(최근 12달 n번째)」를 붙인다.
  * 원액(통 번호)은 남긴다 — 플래그십 후보 메모(`tags.ts noteCandidateUse`)가 그 번호로 제품을 찾는다. 표기가 바뀐 달(`relabel`)은 접지 않는다
  */
-export function autoRestockFillNote(s: GameState, p: Pick<Product, 'name'>, a: { added: number; target: number; months: number; used: string; pct: number | null; relabel: string }): string {
+export function autoRestockFillNote(s: GameState, p: Pick<Product, 'name'>, a: { added: number; target: number; months: number; used: string; pct: number | null; relabel: string; younger?: string }): string {
   const head = `${restockNote(p)}${a.added.toLocaleString()}병`;
   const short = a.pct != null ? `${SHORT_MARK}${a.pct}%까지만` : '';
   const n = a.pct != null && !a.relabel ? autoRestockShortRecent(s, p) + 1 : 0;
-  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (원액 ${a.used})${short} (최근 ${AUTO_RESTOCK_SHORT_WINDOW}달 ${n}번째)`;
-  return `${head} (목표 ${a.target.toLocaleString()}병 = ${a.months}개월분, 원액 ${a.used})${short}${a.relabel}`;
+  // [결정 #469] 어린 원액 꼬리는 접힌 꼴에도 남긴다(드문 달 · 새 줄을 만들지 않는다)
+  const younger = a.younger ?? '';
+  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (원액 ${a.used})${short} (최근 ${AUTO_RESTOCK_SHORT_WINDOW}달 ${n}번째)${younger}`;
+  return `${head} (목표 ${a.target.toLocaleString()}병 = ${a.months}개월분, 원액 ${a.used})${short}${a.relabel}${younger}`;
+}
+
+/** [결정 #469] 보충 메모 꼬리의 표지 — 결산 메모를 세는 쪽(`uiVolume.ts WATCH_NOTES`)이 이 말로 찾는다 */
+export const RESTOCK_YOUNGER_MARK = '어린 원액으로 채웠다';
+/**
+ * [결정 #469] 자동 납품이 지금 병보다 1년 넘게 어린 원액으로 채운 달 — 손 보충 줄(S2 · `Bottling.tsx`)과 같은 말을 그 달 보충 메모 꼬리에 붙인다(새 결산 메모 줄 없음).
+ * 11차 판의 어린 보충은 자동 납품에서 났다(163개월 「마스터스초이스」 아는 75.1 / 참 54.1 — 무연산이라 [결정 #451] 「표기가 내려감」 메모도 없었다).
+ * 규칙 · 숫자는 그대로다 — 품질 이월([결정 #346])은 건드리지 않고 그 사실만 말한다. 조건은 `restockYounger`(12개월 이상 어림).
+ * 꼬리에 「→」 · 「표기」 · 통 번호 · 「⚠」를 쓰지 않는다(⚠는 [결정 #451] 값 경고의 표지) — 표기 메모를 찾는 쪽(ARCH `unsoldCause.ts` · `uiVolume.ts`)과 후보 통 메모(`tags.ts noteCandidateUse`)가 그 글자로 고른다
+ */
+export function restockYoungerTail(old: Pick<Product, 'oakMonths'>, batchOakMonths: number | undefined): string {
+  const y = restockYounger(old, batchOakMonths);
+  return y ? ` · 지금 병보다 ${y.years}년 ${RESTOCK_YOUNGER_MARK}(목재 ${y.from}개월 병에 ${y.to}개월 원액) — 품질 숫자는 이전 병 기준이라 실제는 낮을 수 있다` : '';
 }
 
 // ───────────── [결정 #452] 통 다툼 메모 — 권고 셋 · 되풀이면 접기 ─────────────
@@ -1370,6 +1413,7 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     // [결정 #451] 표기가 바뀌면 수요 · 값 배수를 함께 — 보충 전 상태(아는 품질)로 센다(보충 뒤로 세면 「지금 = 새」가 된다). 표기가 그대로인 달은 셈하지 않는다
     const batchAge = { ageYears: pv.ageYears, oakMonths: pv.minOakMonths, restMonths: pv.minRestMonths };
     const shift = restockLabelChange(p, batchAge) ? labelShift(knownState(s), p, monthOfYear, batchAge) : null;
+    const younger = restockYoungerTail(p, pv.minOakMonths); // [결정 #469] 보충 전 제품의 목재 개월과 견준다(보충 뒤에는 짧은 쪽으로 내려간다)
     const res = executeBlend(s, plan.components, plan.opts);
     if (res.error || !res.product) { report.notes.push(`자동 납품 「${p.name}」 실패 — ${res.error ?? ''}`); continue; }
     const used = plan.components.map((c) => c.source === 'cask' ? c.id : '탱크').filter((v, i, a) => a.indexOf(v) === i).join(', ');
@@ -1378,7 +1422,7 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     const relabel = labelBefore && labelAfter !== labelBefore
       ? shift ? ` — ${labelShiftLoud(shift) ? '⚠ ' : ''}${labelShiftText(shift)}` : ` — 표기 「${labelBefore}」 → ${labelAfter ? `「${labelAfter}」` : '없음'}`
       : '';
-    report.notes.push(autoRestockFillNote(s, res.product, { added: res.product.stockBottles - before, target: plan.target, months: p0.autoRestock ?? 0, used, pct, relabel }));
+    report.notes.push(autoRestockFillNote(s, res.product, { added: res.product.stockBottles - before, target: plan.target, months: p0.autoRestock ?? 0, used, pct, relabel, younger }));
     if (finishOff) report.notes.push(`자동 납품 「${res.product.name}」 — 피니시 ${finishOff.after}개월 원액이 섞여 피니시 표기 효과가 꺼졌다(${finishOff.min}개월 이상이어야 켜진다 · 전 ${finishOff.before}개월)`);
     // 결산표에 보이게 — 현금은 executeBlend가 이미 뺐다(리포트 표시용)
     report.expenses[AUTO_RESTOCK_EXPENSE] = (report.expenses[AUTO_RESTOCK_EXPENSE] ?? 0) + cost;

@@ -18,6 +18,8 @@ import { categoryMonthlySales } from './salesPace';
 
 /** 대형 유통 납품: 출고가 80%, 12개월, 대금 2개월 뒤, 미납 위약금 15%. 계약 중 숙성 위스키 매력도 ×0.9, 인지도 상승 ×1.2 */
 export const RETAIL_DEAL = { priceFactor: 0.8, termMonths: 12, paymentDelay: 2, penaltyShare: 0.15, offerChance: 0.15, maxActive: 2, appealPremium: 0.9, awarenessGain: 1.2 };
+/** 대형 유통 제안이 열려 있는 달 수 — 만료 달 = 제안이 온 달 + 이 값. 만료 달 화면에는 아직 있고(그 턴에 받을 수 있다) 그달 결산에서 지운다(`expireDeals`). 화면 띠(`ui/newChoices.ts`)의 같은 이름 숫자와 같다 */
+export const RETAIL_OFFER_MONTHS = 3;
 
 /** 위탁생산: 남는 증류기 가동분이 있으면 제안이 자주(월 25%), 그 크기에 맞춰 들어온다. 없으면 전용 증류기 설치 지원형 */
 export const OEM = {
@@ -68,7 +70,7 @@ export function makeRetailOffer(s: GameState, rng: Rng): RetailOffer | null {
   return {
     id: nid(s, 'U'), partner: displayName(rng.pick(RETAILERS)), category, bottlesPerMonth: rng.pick(retailVolumesFor(s, category)),
     priceFactor: RETAIL_DEAL.priceFactor, termMonths: RETAIL_DEAL.termMonths, paymentDelay: RETAIL_DEAL.paymentDelay,
-    penaltyPerBottle: Math.round((ref * RETAIL_DEAL.penaltyShare) / 10) * 10, expiresMonth: s.month + 3,
+    penaltyPerBottle: Math.round((ref * RETAIL_DEAL.penaltyShare) / 10) * 10, expiresMonth: s.month + RETAIL_OFFER_MONTHS,
   };
 }
 
