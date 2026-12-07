@@ -952,7 +952,7 @@ export function autoRestockSourceChoices(s: GameState, p: Product): { source: Pr
 }
 
 /** 자동 납품 원액 후보 — 쓸 순서대로. 위스키는 숙성 표기를 채우고 피니시가 같고 도수가 충분한 나무 통, **같은 레시피**(#293), 보호 태그 통 빼고, "먼저 쓰기" 태그 통 먼저, 그다음 어린 통부터 */
-export function autoRestockSources(s: GameState, p: Product): { comp: Omit<BlendComponent, 'liters'>; lot: SpiritLot }[] {
+export function autoRestockSources(s: GameState, p: Product, skip: { policy?: boolean } = {}): { comp: Omit<BlendComponent, 'liters'>; lot: SpiritLot }[] {
   // [결정 #370] 뉴본 — 같은 레시피 탱크 몰트 · 그레인, 오래된 것부터(소주 탱크와 같은 순서). 매입 원액 · 통 원액은 쓰지 않는다
   if (newmakeRestock(p, s)) {
     const sameRecipe = recipeFilter(p);
@@ -961,7 +961,7 @@ export function autoRestockSources(s: GameState, p: Product): { comp: Omit<Blend
       .sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))
       .map((l) => ({ comp: { source: 'lot' as const, id: l.id }, lot: l }));
   }
-  if (blendedRestock(p, s)) return whiskyCasks(s, p).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
+  if (blendedRestock(p, s)) return whiskyCasks(s, p, skip).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
   const kind = RESTOCK_KIND[p.category];
   if (!kind) return [];
   // 같은 레시피 원액만 (#243 탱크 · #293 위스키·숙성 소주 통) — 숙성 표기만 맞는 다른 레시피 통으로 채워 제품의 레시피·스타일(#290 B1-9 피트 비중)이
@@ -988,7 +988,7 @@ export function autoRestockSources(s: GameState, p: Product): { comp: Omit<Blend
       .sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))
       .map((l) => ({ comp: { source: 'lot' as const, id: l.id }, lot: l }));
   }
-  return whiskyCasks(s, p).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
+  return whiskyCasks(s, p, skip).allowed.map((c) => ({ comp: { source: 'cask' as const, id: c.id }, lot: c.contents }));
 }
 
 /**
@@ -1136,6 +1136,34 @@ export function supplyHorizon(s: GameState, p: Product, soonMonths = 12): Supply
   const salesPerMonth = p.salesEma ?? 0;
   const months = salesPerMonth > 0 ? (p.stockBottles + readyBottles) / salesPerMonth : Infinity;
   return { stock: p.stockBottles, readyBottles, soonBottles, salesPerMonth, months, refillGap: whisky && soonBottles === 0 };
+}
+
+/**
+ * [결정 #462 S3 · P-PROD-85] 이 제품을 **지금** 다시 채울 수 있나 — 자동 납품과 같은 원액 고르기(`autoRestockSources` — 같은 레시피 · 표기 숙성 · 피니시 · 통 범위 · 보호 태그 통 제외)로
+ * 쓸 수 있는 원액을 다 쓰면 몇 병인지. 자동 납품을 켰는지와 무관하다(품절 할 일 줄이 「병입할 통 n개」 대신 **제품마다** 「지금 약 n병」을 말하게 — ARCH alerts).
+ * 10차 153개월: 품절 5종에 「병입할 통 67개」였으나 자동 납품 규칙으로 채울 수 있는 것은 소주 하나뿐(위스키 넷은 띠 정책이 막음) · 11차 163개월: 품절 7종에 「병입할 통 14개」였으나 여섯은 맞는 원액이 아예 없었다.
+ * `byHand`: 띠 정책([결정 #399] — 자동 납품만 막는다)을 빼야 채울 수 있다 = 자동은 못 채우고 손 보충([기존 제품 재고 보충])으로는 된다.
+ * 블렌디드(비율 길)는 가장 모자란 레시피에 맞춘다. 캐스크 스트렝스는 통 도수 그대로(원액 부피). 어림 — 병입 손실 · 0.5L 미만 자투리는 세지 않는다. 채울 원액이 없으면 null. 상태 불변
+ */
+export function restockableNow(s: GameState, p: Product): { bottles: number; sources: number; vessel: 'cask' | 'tank'; byHand?: true } | null {
+  if (!autoRestockSupported(p, s)) return null;
+  const blended = blendedRestock(p, s);
+  const count = (skipPolicy: boolean): { bottles: number; sources: number; vessel: 'cask' | 'tank' } | null => {
+    const mix = blended ? p.restockMix!.filter((m) => m.share > 0) : null;
+    const src = autoRestockSources(s, p, { policy: skipPolicy }).filter((x) => x.lot.volumeL >= 0.5 && (!mix || mix.some((m) => m.recipeId === x.lot.recipeId)));
+    if (!src.length) return null;
+    const sum = (list: typeof src, f: (l: SpiritLot) => number) => list.reduce((t, x) => t + f(x.lot), 0);
+    // 캐스크 스트렝스 — 물을 타지 않으므로 병 수는 원액 부피로 센다. 그 밖에는 LPA ÷ 병 LPA
+    const amount = isCaskStrength(p) ? (l: SpiritLot) => l.volumeL : (l: SpiritLot) => l.volumeL * l.abv;
+    const perBottle = isCaskStrength(p) ? p.bottleMl / 1000 : (p.bottleMl / 1000) * p.abv;
+    const total = mix ? Math.min(...mix.map((m) => sum(src.filter((x) => x.lot.recipeId === m.recipeId), amount) / m.share)) : sum(src, amount);
+    const bottles = Math.floor(total / perBottle);
+    return bottles >= 1 ? { bottles, sources: src.length, vessel: src[0]!.comp.source === 'cask' ? 'cask' : 'tank' } : null;
+  };
+  const auto = count(false);
+  if (auto) return auto;
+  const hand = count(true);
+  return hand ? { ...hand, byHand: true } : null;
 }
 
 /** 이번 달 자동 납품 계획 — 채울 병 수만큼 원액을 고른다. 필요 없거나 원액이 없으면 null */
