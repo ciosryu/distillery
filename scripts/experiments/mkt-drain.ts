@@ -35,7 +35,7 @@ function run(s0: GameState, names: string[], drain: boolean) {
       const sug = currentSuggested(s, p);
       const con = sold > 0 ? rev - sold * (p.price - bottleMargin(p, outboundLogistics(s)).perBottle) : 0; // 병당 비용 = 값 − 병당 공헌(그달 값 기준 · 어림)
       tot[n]!.sold += sold; tot[n]!.rev += rev; tot[n]!.con += con; tot[n]!.so += so; if (so > 0 || (p.stockBottles <= 0 && sold === 0)) tot[n]!.stockout++;
-      rows[n]!.push(`${k(p.price)}(×${(p.price / sug).toFixed(2)}) 판${sold} 재${p.stockBottles} 원${matchingCaskBottles(s, p)}${so ? ` 품절${so}` : ''}`);
+      rows[n]!.push(`${k(p.price)}(×${(p.price / sug).toFixed(2)}) 판${sold} 재${p.stockBottles} 원${matchingCaskBottles(s, p, H)}${so ? ` 품절${so}` : ''}`);
     }
   }
   return { rows, tot };
@@ -46,7 +46,7 @@ for (const c of CASES) {
   console.log(`\n=== 10차 ${c.label} · D 기간 ${H}개월 · ${N}개월 진행 ===`);
   for (const n of c.names) {
     const p = s0.commerce.products.find((x) => x.name === n)!;
-    console.log(`  ${n}: 시작 ${k(p.price)}(×${(p.price / currentSuggested(s0, p)).toFixed(2)}) · 병 ${p.stockBottles} · 맞는 원액 ${matchingCaskBottles(s0, p)}병 · 자동 납품 ${p.autoRestock ? '켬' : '끔'}`);
+    console.log(`  ${n}: 시작 ${k(p.price)}(×${(p.price / currentSuggested(s0, p)).toFixed(2)}) · 병 ${p.stockBottles} · 맞는 원액 ${matchingCaskBottles(s0, p, H)}병 · 자동 납품 ${p.autoRestock ? '켬' : '끔'}`);
   }
   const base = run(s0, c.names, false), d = run(s0, c.names, true);
   for (const n of c.names) {

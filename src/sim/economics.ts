@@ -7,10 +7,11 @@ import { CASK_COST_SHARE_PER_FILL, CASK_STORAGE, CASKS } from './content/catalog
 import { stillStyleOf } from './stillShape'; // [결정 #422] 자동 납품 스타일 가름
 import { regionOf, siteOf, traditionalTaxFactor } from './content/regions';
 import { defaultPolicyPrice } from './content/market'; // 기본 정책 가격 (B1-4, MKT)
-import { agedWhiteLabel, agedWhiteLabelMonths, executeBlend, isCaskStrength, isWhiskyCategory, previewBlend, restockFinishOff, suggestedPrice, whiskyMinMonths, type BlendComponent, type BottleOptions } from './blending';
+import { agedWhiteLabel, agedWhiteLabelMonths, executeBlend, productAgeLabel, restockLabelChange, isCaskStrength, isWhiskyCategory, previewBlend, restockFinishOff, suggestedPrice, whiskyMinMonths, type BlendComponent, type BottleOptions } from './blending';
 import { finishOf, matureCask, vesselMaterial } from './maturation';
 import { capacityReport, orderPlan, steadyBatch } from './production';
-import { demandFor, distributionCostPerBottle, domesticDemands, priceOptions } from './market';
+import { demandFor, distributionCostPerBottle, domesticDemands, knownState, priceOptions } from './market';
+import { labelShift, labelShiftParts, labelShiftText, type LabelShift } from './labelShift'; // [결정 #451] 표기가 내려가면 값을 함께 (MKT 셈 한 곳 — 순환은 labelShift가 함수 안에서만 써서 안전)
 import { outboundLogistics } from './sites';
 import { calendar, slotsUsed, warehouseCapacity } from './util';
 import { FLAGSHIP_RESERVE_TAG, preferredCaskIds, protectedCaskIds, reserveCaskIds, tagDef } from './tags';
@@ -1162,7 +1163,13 @@ export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar
     const byRecipe = p.restockMix!.map((m) => ({ m, list: src.filter((x) => x.lot.recipeId === m.recipeId), avail: src.filter((x) => x.lot.recipeId === m.recipeId).reduce((t, x) => t + x.lot.volumeL * x.lot.abv, 0) }));
     const f = Math.min(1, ...byRecipe.map((r) => (r.m.share > 0 ? r.avail / (lpaNeed * r.m.share) : Infinity)));
     if (!(f > 0) || f * lpaNeed < (p.bottleMl / 1000) * p.abv) return null;
-    for (const r of byRecipe) take(r.list, lpaNeed * r.m.share * f);
+    for (const r of byRecipe) {
+      const before = components.length;
+      take(r.list, lpaNeed * r.m.share * f);
+      // [11차 판 71개월] 모자란 양이 1 ~ 2병이면 작은 몫의 레시피가 통당 0.5L 미만이라 빠지고(`take`), 남은 레시피만으로 계획이 섰다 —
+      // 그레인만 남으면 병입이 「싱글 그레인이라 보충할 수 없다」로 거절해 「건너뜀」 메모가 떴다. 비율이 깨지는 달은 계획을 세우지 않는다(다음 달 모자란 양이 커지면 채운다 · 메모 없음 — 위 9차 뉴본 그레인과 같은 길)
+      if (r.m.share > 0 && components.length === before) return null;
+    }
   } else take(autoRestockSources(s, p), lpaNeed);
   if (!components.length) return null;
   const opts: BottleOptions = { name: '', targetAbv: isCaskStrength(p) ? 'cask' : p.abv, bottleMl: p.bottleMl, chillFilter: p.chillFiltered, packagingId: p.packagingId, restockId: p.id , ...(p.packaging ? { packaging: p.packaging } : {}) };
@@ -1210,6 +1217,113 @@ export function autoRestockStarvedMonths(s: GameState, p: Product): number {
   return n;
 }
 
+// ───────────── [결정 #456] 되풀이 자동 납품 메모 접기 — 「못 채웠다」 · 「목표의 n%까지만」 ─────────────
+// 11차 163개월: 자동 납품 메모가 달 평균 9.3줄 — 「쓸 원액이 없어 못 채웠다」 132건 · 「원액이 모자라 목표의 n%까지만」 43건이 같은 제품에서 몇 달씩 되풀이됐다.
+// #452 통 다툼 메모와 같은 방식: 같은 까닭이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 짧은 한 줄로 접는다. 머리말은 그대로라 머리말로 세는 함수(`autoRestockStarvedMonths` ·
+// `handRestockCount`)는 그대로 센다. 까닭(메모 전문)이 바뀌면 다시 편다 — 그 뒤 `AUTO_RESTOCK_NOTE_FOLD`달은 전문.
+
+/** 같은 까닭의 「못 채웠다」 · 「목표의 n%까지만」 메모가 이만큼 이어지면 그 뒤로 접는다 `[튜닝]` — #452 통 다툼과 같은 3달 */
+export const AUTO_RESTOCK_NOTE_FOLD = 3;
+const STARVED_FOLD_TAIL = ' · 같은 까닭 — 할 일 참고)';
+const SHORT_MARK = ' — 원액이 모자라 목표의 ';
+
+/**
+ * 「못 채웠다」 전문 `full`과 같은 까닭이 바로 앞 결산부터 이어진 달 수(이번 달 빼고). 접힌 메모는 그 앞(더 이른 달)의 전문과 같은 까닭으로 본다 —
+ * 뒤에서부터 걸으며 접힌 달은 「보류」로 두었다가 전문을 만나 같으면 더하고, 다르면 버리고 멈춘다
+ */
+export function autoRestockStarvedRun(s: GameState, p: Pick<Product, 'name'>, full: string): number {
+  const head = starvedNote(p);
+  const reps = s.history.reports;
+  let n = 0;
+  let pending = 0;
+  for (let i = reps.length - 1; i >= 0; i--) {
+    const note = reps[i]!.notes.find((x) => x.startsWith(head));
+    if (note == null) break;
+    if (note.endsWith(STARVED_FOLD_TAIL)) { pending++; continue; }
+    if (note !== full) break;
+    n += pending + 1;
+    pending = 0;
+  }
+  return n;
+}
+
+/**
+ * 「못 채웠다」 메모 — 같은 까닭이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 「… 못 채웠다 (n달째 · 같은 까닭 — 할 일 참고)」. ARCH 할 일 `restock-starved`는 3달부터 떠 있다.
+ * 접은 줄이 전문보다 짧지 않으면(「(탱크 원액 필요)」처럼 까닭이 짧은 메모) 전문 그대로
+ */
+export function autoRestockStarvedNote(s: GameState, p: Pick<Product, 'name'>, full: string): string {
+  const n = autoRestockStarvedRun(s, p, full) + 1;
+  const folded = `${starvedNote(p)} (${n}달째${STARVED_FOLD_TAIL}`;
+  return n > AUTO_RESTOCK_NOTE_FOLD && folded.length < full.length ? folded : full;
+}
+
+/** 「목표의 n%까지만」이 이 제품 보충 메모에 바로 앞 결산부터 이어진 달 수(이번 달 빼고 · 접힌 메모 포함) */
+export function autoRestockShortRun(s: GameState, p: Pick<Product, 'name'>): number {
+  const head = restockNote(p);
+  const reps = s.history.reports;
+  let n = 0;
+  for (let i = reps.length - 1; i >= 0 && reps[i]!.notes.some((x) => x.startsWith(head) && x.includes(SHORT_MARK)); i--) n++;
+  return n;
+}
+
+/**
+ * 보충 메모 — 모자란 달이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 「목표 …병 = n개월분」 풀이를 빼고 「(n달째)」를 붙인다.
+ * 원액(통 번호)은 남긴다 — 플래그십 후보 메모(`tags.ts noteCandidateUse`)가 그 번호로 제품을 찾는다. 표기가 바뀐 달(`relabel`)은 접지 않는다
+ */
+export function autoRestockFillNote(s: GameState, p: Pick<Product, 'name'>, a: { added: number; target: number; months: number; used: string; pct: number | null; relabel: string }): string {
+  const head = `${restockNote(p)}${a.added.toLocaleString()}병`;
+  const short = a.pct != null ? `${SHORT_MARK}${a.pct}%까지만` : '';
+  const n = a.pct != null && !a.relabel ? autoRestockShortRun(s, p) + 1 : 0;
+  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (원액 ${a.used})${short} (${n}달째)`;
+  return `${head} (목표 ${a.target.toLocaleString()}병 = ${a.months}개월분, 원액 ${a.used})${short}${a.relabel}`;
+}
+
+// ───────────── [결정 #452] 통 다툼 메모 — 권고 셋 · 되풀이면 접기 ─────────────
+
+/** 같은 통 다툼 메모가 이만큼 이어지면 메모를 접고 할 일(ARCH alerts `restock-contest`)로 한 번 올린다 `[튜닝]` — ARCH 안 3달 */
+export const AUTO_RESTOCK_CONTEST_FOLD = 3;
+const contestNotePrefix = (p: Pick<Product, 'name'>) => `자동 납품 「${p.name}」이 어린 통 `;
+
+/** 통 다툼 메모가 연달아 나온 달 수 — 가장 최근 결산부터 이 제품의 다툼 메모가 이어진 만큼(접힌 메모 포함). 자동 납품이 꺼져 있으면 0. ARCH 할 일이 읽는다 */
+export function autoRestockContestMonths(s: GameState, p: Product): number {
+  if (!p.autoRestock) return 0;
+  const reps = s.history.reports;
+  let n = 0;
+  for (let i = reps.length - 1; i >= 0 && reps[i]!.notes.some((x) => x.startsWith(contestNotePrefix(p))); i--) n++;
+  return n;
+}
+
+/**
+ * 통 다툼 메모 한 줄 ([결정 #452]) — `n`은 이번 달을 넣은 연속 달 수.
+ * `AUTO_RESTOCK_CONTEST_FOLD`달까지는 권고 셋을 적는다: (1) 어린 통을 가져가는 제품의 하한을 올린다 (2) 못 채우는 제품의 하한을 내린다 — 표기가 내려가니 값 확인
+ * (3) 아껴 둘 통에 「보호」 태그. 11차: 같은 메모가 21번 나왔고 오너는 (2)를 골라 271,100원 제품이 1년 표기가 됐다(`prod.md` 11절). 그 뒤는 짧게 접는다(머리말이 같아 계속 센다)
+ */
+export function autoRestockContestNote(s: GameState, p: Product, c: { rival: Product; rivalFloor: number; youngCasks: number }, n: number): string {
+  const head = `${contestNotePrefix(p)}${c.youngCasks}개를 가져간다 — 「${c.rival.name}」(${Math.floor(c.rivalFloor / 12)}년 이상 통)은 통이 모자라 못 채우는 중`;
+  if (n > AUTO_RESTOCK_CONTEST_FOLD) return `${head} (${n}달째 — 할 일 참고)`;
+  return `${head}. 고르기: ${autoRestockContestChoices(s, p, c)}`;
+}
+
+/** 통 다툼 권고 셋 ([결정 #452]) — 결산 메모 · 할 일(ARCH) · 판매 화면 다툼 줄(MKT)이 같은 문구를 쓰게 한 곳에 둔다 */
+export function autoRestockContestChoices(s: GameState, p: Product, c: { rival: Product; rivalFloor: number }): string {
+  const myYears = Math.floor(autoRestockFloor(s, p) / 12);
+  const rivalLabel = c.rival.ageYears ?? Math.floor(c.rivalFloor / 12);
+  const drop = myYears < rivalLabel ? ` — 표기가 ${rivalLabel}년 → ${myYears >= 1 ? `${myYears}년` : '1년 미만'}으로 내려가니 값을 확인` : '';
+  return `(1) 「${p.name}」 통 하한을 ${Math.floor(c.rivalFloor / 12)}년으로 올린다 (2) 「${c.rival.name}」 통 하한을 내린다${drop} (3) 아껴 둘 통에 「보호」 태그(자동 납품이 쓰지 않는다)`;
+}
+
+// ───────────── [결정 #451] 표기가 내려가면 값을 함께 — 눈에 띄게 할 문턱 ─────────────
+
+/** 보충 뒤 지금 값이 새 기준가의 이 배수 이상이면(값이 앞 표기에 맞춘 그대로) 눈에 띄게 알린다 `[튜닝]` — 11차 넷은 × 5.9 ~ 6.9였다 */
+export const LABEL_SHIFT_LOUD_MULTIPLE = 1.5;
+
+/** 결산 메모 · 병입 화면 보충 줄이 「⚠」(주황)로 보일까 — 표기를 아예 잃거나, 지금 값이 새 기준가 × `LABEL_SHIFT_LOUD_MULTIPLE` 이상 */
+export function labelShiftLoud(sh: Pick<LabelShift, 'change' | 'demandNow' | 'demandAfter' | 'price' | 'suggestedAfter'>): boolean {
+  if (sh.change.lost) return true;
+  const { multiple } = labelShiftParts(sh);
+  return multiple != null && multiple >= LABEL_SHIFT_LOUD_MULTIPLE;
+}
+
 /** 용기 통이 필요한 제품의 "못 채웠다" 사유 (#369) — 탱크로 대신하지 않는다 */
 const vesselNeedText = (s: GameState, p: Product): string | null => {
   const vn = autoRestockVesselNeed(s, p);
@@ -1234,11 +1348,11 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     if (!p) continue;
     // 통 다툼 (#297 ①) — 하한이 더 긴 제품이 굶는 달에 이 제품이 어린 통을 가져가면 알린다(가져가는 것은 그대로 — 판단은 플레이어)
     const contest = autoRestockContest(s, p, monthOfYear);
-    if (contest) report.notes.push(`자동 납품 「${p.name}」이 어린 통 ${contest.youngCasks}개를 가져간다 — 「${contest.rival.name}」(${Math.floor(contest.rivalFloor / 12)}년 이상 통)은 통이 모자라 못 채우는 중. 이 제품의 통 하한을 ${Math.floor(contest.rivalFloor / 12)}년으로 올리거나 자동 납품을 끄세요`);
+    if (contest) report.notes.push(autoRestockContestNote(s, p, contest, autoRestockContestMonths(s, p) + 1));
     const plan = autoRestockPlan(s, p, monthOfYear);
     if (!plan) {
       // 원액이 있는데 계획이 빈 달(모자란 양이 1병 안팎이라 원액 0.5L 미만 — 9차 판 65개월째 뉴본 그레인)은 「원액이 없다」가 틀린 안내라 메모하지 않는다(채우는 양은 그대로)
-      if (p.stockBottles < Math.ceil(productMonthlyPace(s, p, monthOfYear) * (p.autoRestock ?? 0)) && (!autoRestockSources(s, p).length || (blendedRestock(p, s) && autoRestockShortReason(s, p)))) report.notes.push(`자동 납품 「${p.name}」 — 쓸 원액이 없어 못 채웠다${isWhiskyCategory(p.category) ? whiskyShortText(s, p) : vesselNeedText(s, p) ?? ' (탱크 원액 필요)'}`);
+      if (p.stockBottles < Math.ceil(productMonthlyPace(s, p, monthOfYear) * (p.autoRestock ?? 0)) && (!autoRestockSources(s, p).length || (blendedRestock(p, s) && autoRestockShortReason(s, p)))) report.notes.push(autoRestockStarvedNote(s, p, `${starvedNote(p)}${isWhiskyCategory(p.category) ? whiskyShortText(s, p) : vesselNeedText(s, p) ?? ' (탱크 원액 필요)'}`));
       continue;
     }
     const pv = previewBlend(s, plan.components, plan.opts);
@@ -1248,12 +1362,20 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     const cost = Math.max(0, Math.round(pv.unitCost * pv.bottles - spirit));
     if (s.finance.cash < cost) { report.notes.push(`자동 납품 「${p.name}」 건너뜀 — 현금 부족(병입비 약 ${cost.toLocaleString()}원)`); continue; }
     const before = p.stockBottles;
+    const labelBefore = productAgeLabel(p); // [P-MKT-59 · #444 ⑤] 표기가 바뀐 달만 메모에 덧붙인다(11차: 「오크소주」가 1개월 통으로 표기를 잃었는데 기록이 없었다)
     const finishOff = restockFinishOff(p, pv.finishMonths); // [결정 #362] 이 보충으로 피니시 표기 효과가 꺼지면 알린다(채우는 것은 그대로 — 판단은 플레이어)
+    // [결정 #451] 표기가 바뀌면 수요 · 값 배수를 함께 — 보충 전 상태(아는 품질)로 센다(보충 뒤로 세면 「지금 = 새」가 된다). 표기가 그대로인 달은 셈하지 않는다
+    const batchAge = { ageYears: pv.ageYears, oakMonths: pv.minOakMonths, restMonths: pv.minRestMonths };
+    const shift = restockLabelChange(p, batchAge) ? labelShift(knownState(s), p, monthOfYear, batchAge) : null;
     const res = executeBlend(s, plan.components, plan.opts);
     if (res.error || !res.product) { report.notes.push(`자동 납품 「${p.name}」 실패 — ${res.error ?? ''}`); continue; }
     const used = plan.components.map((c) => c.source === 'cask' ? c.id : '탱크').filter((v, i, a) => a.indexOf(v) === i).join(', ');
-    const short = res.product.stockBottles < plan.target ? ` — 원액이 모자라 목표의 ${Math.round((res.product.stockBottles / plan.target) * 100)}%까지만` : '';
-    report.notes.push(`자동 납품 「${res.product.name}」 +${(res.product.stockBottles - before).toLocaleString()}병 (목표 ${plan.target.toLocaleString()}병 = ${p0.autoRestock}개월분, 원액 ${used})${short}`);
+    const pct = res.product.stockBottles < plan.target ? Math.round((res.product.stockBottles / plan.target) * 100) : null;
+    const labelAfter = productAgeLabel(res.product);
+    const relabel = labelBefore && labelAfter !== labelBefore
+      ? shift ? ` — ${labelShiftLoud(shift) ? '⚠ ' : ''}${labelShiftText(shift)}` : ` — 표기 「${labelBefore}」 → ${labelAfter ? `「${labelAfter}」` : '없음'}`
+      : '';
+    report.notes.push(autoRestockFillNote(s, res.product, { added: res.product.stockBottles - before, target: plan.target, months: p0.autoRestock ?? 0, used, pct, relabel }));
     if (finishOff) report.notes.push(`자동 납품 「${res.product.name}」 — 피니시 ${finishOff.after}개월 원액이 섞여 피니시 표기 효과가 꺼졌다(${finishOff.min}개월 이상이어야 켜진다 · 전 ${finishOff.before}개월)`);
     // 결산표에 보이게 — 현금은 executeBlend가 이미 뺐다(리포트 표시용)
     report.expenses[AUTO_RESTOCK_EXPENSE] = (report.expenses[AUTO_RESTOCK_EXPENSE] ?? 0) + cost;

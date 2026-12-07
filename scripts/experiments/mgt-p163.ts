@@ -1,0 +1,183 @@
+// 11차 판 163개월(완료) 기록 MGT 분석 (docs/playtest/11/mgt.md 「163개월」) — 읽기 전용. 원본 세이브 · 게임 규칙 불변.
+//   npx tsx scripts/experiments/mgt-p163.ts <163개월 기록.json> [what=bridge|retail|bids|tour] [72개월 기록.json(bridge의 봇 갈래)] [시드 수]
+// bridge — PM 물음 1: 연차별 순자산 다리(Δ순자산 = 영업 현금 + 투자 현금 + 재무 현금 + 재고 · 설비 평가 변화)와 매출 구성(소주 · 위스키 병당 값 띠 · 관광 · 원액)을
+//          사람 판(163개월 결산)과 72개월 세이브에서 돌린 흉내 봇 HD(3년 · 5년 출시 + 위스키 전부 정책 D — mgt-p11.ts와 같은 갈래, 시드 평균)로 나란히 본다.
+// retail — PM 물음 5: 소매 처리 역량(케이스) 대비 판매 · 넘침 · 놓친 병 — 영업 전문가(123개월) 앞뒤
+// bids  — PM 물음 4: IB 통 입찰 11건의 값 대 같은 원액을 병으로 팔았을 때의 순수입 어림(그해 위스키 실현 단가)
+// tour  — PM 물음 5: 관광 매출 · 방문객 — VIP 라운지(117개월 발주 · 123 가동) 앞뒤
+import { readFileSync } from 'node:fs';
+import { advanceMonth, applyAction, migrateSave, type GameState } from '../../src/sim';
+import { netWorth } from '../../src/sim/progress';
+import { liquorTaxPerBottle, regionOf } from '../../src/sim/content/regions';
+import type { Action } from '../../src/sim/actions';
+import type { Cask, MonthReport } from '../../src/sim/types';
+
+const file = process.argv[2];
+if (!file) throw new Error('기록 파일 경로가 필요하다');
+const what = process.argv[3] ?? 'bridge';
+const raw = JSON.parse(readFileSync(file, 'utf8'));
+const S = migrateSave(raw.save) as GameState;
+const eok = (v: number) => (v / 1e8).toFixed(2);
+const yearOf = (m: number) => Math.floor(m / 12) + 1; // 결산 달 m(0부터) → 연차
+const WHISKY = new Set(['whisky', 'blended_whisky', 'grain_whisky']);
+
+type Year = { nwEnd?: number; rev: number; soju: number; wLow: number; wMid: number; wHigh: number; spirit: number; tour: number; bulk: number; exp: number; op: number; inv: number; fin: number; wBottles: number; sojuBottles: number };
+const blank = (): Year => ({ rev: 0, soju: 0, wLow: 0, wMid: 0, wHigh: 0, spirit: 0, tour: 0, bulk: 0, exp: 0, op: 0, inv: 0, fin: 0, wBottles: 0, sojuBottles: 0 });
+/** 결산 기록 → 연차별 묶음. 제품 범주는 지금 제품 + 접은 제품 기록에서 */
+function byYear(s: GameState, reports: MonthReport[]): Map<number, Year> {
+  const cat = new Map<string, string>();
+  for (const p of s.commerce.products) cat.set(p.id, p.category);
+  for (const p of s.commerce.productArchive ?? []) if (!cat.has(p.id)) cat.set(p.id, p.category);
+  const out = new Map<number, Year>();
+  for (const r of reports) {
+    const y = out.get(yearOf(r.month)) ?? blank();
+    out.set(yearOf(r.month), y);
+    y.rev += r.revenue;
+    for (const x of r.sales) {
+      const c = cat.get(x.productId) ?? '?';
+      if (c === 'soju_distilled') { y.soju += x.revenue; y.sojuBottles += x.bottles; }
+      else if (WHISKY.has(c)) {
+        y.wBottles += x.bottles;
+        const unit = x.bottles ? x.revenue / x.bottles : 0;
+        if (unit >= 200_000) y.wHigh += x.revenue; else if (unit >= 100_000) y.wMid += x.revenue; else y.wLow += x.revenue;
+      } else y.spirit += x.revenue;
+    }
+    y.tour += r.tourismRevenue ?? 0;
+    y.bulk += r.bulkRevenue + (r.spotBulkRevenue ?? 0);
+    y.exp += Object.values(r.expenses).reduce((a, b) => a + b, 0);
+    y.op += r.operatingCash ?? 0; y.inv += r.investingCash ?? 0; y.fin += r.financingCash ?? 0;
+    if (r.netWorth != null) y.nwEnd = r.netWorth;
+  }
+  return out;
+}
+
+if (what === 'bridge') {
+  const human = byYear(S, S.history.reports);
+  console.log(`# 연차별 순자산 다리 — 사람(${file.split('/').at(-1)})\n`);
+  console.log('| 연차 | 연말 순자산 | Δ순자산 | 영업 현금 | 투자 현금 | 재무 현금 | 재고 · 설비 평가 변화 | 제품 매출 | 소주 | 위스키 <10만 | 10 ~ 20만 | ≥20만 | 뉴메이크 등 | 관광 | 위스키 병 | 소주 병 |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  let prev: number | undefined;
+  for (const [y, v] of [...human].sort((a, b) => a[0] - b[0])) {
+    const d = prev != null && v.nwEnd != null ? v.nwEnd - prev : NaN;
+    const stock = d - (v.op + v.inv + v.fin);
+    if (prev != null) console.log(`| ${y} | ${eok(v.nwEnd ?? NaN)} | ${eok(d)} | ${eok(v.op)} | ${eok(v.inv)} | ${eok(v.fin)} | ${eok(stock)} | ${eok(v.rev)} | ${eok(v.soju)} | ${eok(v.wLow)} | ${eok(v.wMid)} | ${eok(v.wHigh)} | ${eok(v.spirit)} | ${eok(v.tour)} | ${v.wBottles.toLocaleString()} | ${v.sojuBottles.toLocaleString()} |`);
+    prev = v.nwEnd;
+  }
+  const f72 = process.argv[4];
+  const N = Number(process.argv[5] ?? 10);
+  if (f72) {
+    const raw72 = JSON.parse(readFileSync(f72, 'utf8'));
+    const act = (s: GameState, a: Action): GameState => { const r = applyAction(s, a); if (r.error) throw new Error(`${a.type}: ${r.error}`); return r.state; };
+    const parts = (s: GameState, ids: string[]) => ids.map((id) => s.inventory.casks.find((c) => c.id === id)).filter((c): c is Cask => !!c?.contents && !c.contaminationKnown).map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
+    const sum = new Map<number, Year & { n: number; nw: number }>();
+    for (let k = 0; k < N; k++) {
+      let s = migrateSave(structuredClone(raw72.save)) as GameState;
+      s.seed = (raw72.save.seed as number) + k * 7919; // mgt-p11.ts와 같은 시드 갈래
+      s = act(s, { type: 'tagCasks', caskIds: ['K60', 'K64', 'K78', 'K191', 'K277', 'K279', 'K281'], add: ['flagship_reserve'] });
+      for (const [name, casks, minMonths, packagingId] of [['김포 싱글몰트 3년', ['K319', 'K320', 'K363', 'K326'], 36, 'standard'], ['김포 싱글몰트 5년', ['K10', 'K15', 'K16', 'K18', 'K19'], 60, 'premium']] as const) {
+        const before = new Set(s.commerce.products.map((p) => p.id));
+        s = act(s, { type: 'bottle', components: parts(s, [...casks]), options: { name, targetAbv: 0.46, bottleMl: 700, chillFilter: false, packagingId } });
+        const p = s.commerce.products.find((x) => !before.has(x.id))!;
+        s = act(s, { type: 'setAutoRestock', productId: p.id, months: 2, minMonths });
+      }
+      for (const p of s.commerce.products.filter((x) => !x.dutyFreeOnly && WHISKY.has(x.category))) s = act(s, { type: 'setPricePolicy', productId: p.id, mode: 'drain' });
+      const from = s.month;
+      while (s.month < 163 && s.status === 'running') s = advanceMonth(s);
+      const ys = byYear(s, s.history.reports.filter((r) => r.month >= from));
+      for (const [y, v] of ys) {
+        const t = sum.get(y) ?? { ...blank(), n: 0, nw: 0 };
+        sum.set(y, t);
+        for (const key of Object.keys(blank()) as (keyof Year)[]) if (key !== 'nwEnd') (t[key] as number) += v[key] as number;
+        t.nw += v.nwEnd ?? 0; t.n++;
+      }
+    }
+    console.log(`\n# 흉내 봇 HD(72개월 세이브 · 3년 · 5년 출시 + 위스키 전부 D · ${N}시드 평균)\n`);
+    console.log('| 연차 | 연말 순자산 | 제품 매출 | 소주 | 위스키 <10만 | 10 ~ 20만 | ≥20만 | 뉴메이크 등 | 관광 | 지출 | 영업 현금 | 위스키 병 | 소주 병 |');
+    console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    for (const [y, t] of [...sum].sort((a, b) => a[0] - b[0])) {
+      const m = (x: number) => eok(x / t.n);
+      console.log(`| ${y} | ${m(t.nw)} | ${m(t.rev)} | ${m(t.soju)} | ${m(t.wLow)} | ${m(t.wMid)} | ${m(t.wHigh)} | ${m(t.spirit)} | ${m(t.tour)} | ${m(t.exp)} | ${m(t.op)} | ${Math.round(t.wBottles / t.n).toLocaleString()} | ${Math.round(t.sojuBottles / t.n).toLocaleString()} |`);
+    }
+  }
+}
+
+if (what === 'retail') {
+  console.log('# 소매 처리 역량(케이스/월) · 판매 · 넘침 · 놓친 병 — 연차별\n');
+  console.log('| 연차 | 역량(평균) | 판매 케이스(평균) | 역량 찬 달 | 넘친 케이스 합 | 놓친 병 합 | 품절 수요 병(stockoutDemand) |');
+  console.log('|---|---|---|---|---|---|---|');
+  const g = new Map<number, MonthReport[]>();
+  for (const r of S.history.reports) { const y = yearOf(r.month); g.set(y, [...(g.get(y) ?? []), r]); }
+  for (const [y, rs] of [...g].sort((a, b) => a[0] - b[0])) {
+    const cap = rs.map((r) => r.retailCapacityCases ?? 0), sold = rs.map((r) => r.retailSoldCases ?? 0);
+    const full = rs.filter((r) => (r.retailCapacityCases ?? 0) > 0 && (r.retailSoldCases ?? 0) >= (r.retailCapacityCases ?? 0) - 0.5).length;
+    console.log(`| ${y} | ${(cap.reduce((a, b) => a + b, 0) / rs.length).toFixed(0)} | ${(sold.reduce((a, b) => a + b, 0) / rs.length).toFixed(0)} | ${full}/${rs.length} | ${rs.reduce((a, r) => a + (r.overflowCases ?? 0), 0).toFixed(0)} | ${rs.reduce((a, r) => a + (r.lostSalesBottles ?? 0), 0).toLocaleString()} | ${rs.reduce((a, r) => a + (r.stockoutDemand ?? []).reduce((q, x) => q + x.bottles, 0), 0).toLocaleString()} |`);
+  }
+}
+
+if (what === 'tour') {
+  console.log('# 관광 매출 · 방문객 — 연차별(VIP 라운지 117 발주 · 123 가동)\n');
+  console.log('| 연차 | 관광 매출 | 방문객 | 1인 매출 | 유지비(maintenance) 합 |');
+  console.log('|---|---|---|---|---|');
+  const g = new Map<number, MonthReport[]>();
+  for (const r of S.history.reports) { const y = yearOf(r.month); g.set(y, [...(g.get(y) ?? []), r]); }
+  for (const [y, rs] of [...g].sort((a, b) => a[0] - b[0])) {
+    const t = rs.reduce((a, r) => a + (r.tourismRevenue ?? 0), 0), v = rs.reduce((a, r) => a + (r.visitors ?? 0), 0);
+    console.log(`| ${y} | ${eok(t)} | ${v.toLocaleString()} | ${v ? Math.round(t / v).toLocaleString() : '—'} | ${eok(rs.reduce((a, r) => a + (r.expenses.maintenance ?? 0), 0))} |`);
+  }
+}
+
+if (what === 'bids') {
+  // 그해 위스키 실현 순수입 = 매출(세전 출고가 — 주세는 소비자가에 얹혀 그대로 내므로 비용이 아니다, sales.ts) − 유통비(매출 비례 몫) − 병당 원가(제품 unitCost) — LPA당 `[추정]`.
+  // 주세 열은 참고(소비자가에 얹힌 몫)
+  const g = new Map<number, { rev: number; tax: number; dist: number; cost: number; lpa: number }>();
+  const meta = new Map<string, { category: string; abv: number; bottleMl: number; unitCost: number }>();
+  for (const p of S.commerce.products) meta.set(p.id, p);
+  const region = regionOf(S);
+  for (const r of S.history.reports) {
+    const y = yearOf(r.month); const t = g.get(y) ?? { rev: 0, tax: 0, dist: 0, cost: 0, lpa: 0 }; g.set(y, t);
+    for (const x of r.sales) {
+      const p = meta.get(x.productId);
+      if (!p || !WHISKY.has(p.category) || !x.bottles) continue;
+      t.rev += x.revenue;
+      t.tax += x.bottles * liquorTaxPerBottle(region, x.revenue / x.bottles, p.bottleMl, p.abv);
+      t.dist += r.revenue ? (r.expenses.distribution ?? 0) * (x.revenue / r.revenue) : 0;
+      t.cost += x.bottles * p.unitCost;
+      t.lpa += x.bottles * (p.bottleMl / 1000) * p.abv;
+    }
+  }
+  console.log('# IB 통 입찰 11건 — 값 대 병으로 팔았을 때 어림(지금 진열 위스키 제품의 판매만 — 접은 제품은 원가를 몰라 뺀다)\n');
+  console.log('| 연차 | 위스키 매출 | (주세 — 비용 아님) | 유통 몫 | 병당 원가 합 | 팔린 LPA | 순수입/LPA | 700ml 46% 병 환산 매출 |');
+  console.log('|---|---|---|---|---|---|---|---|');
+  for (const [y, t] of [...g].sort((a, b) => a[0] - b[0])) if (y >= 9 && t.lpa) console.log(`| ${y} | ${eok(t.rev)} | ${eok(t.tax)} | ${eok(t.dist)} | ${eok(t.cost)} | ${t.lpa.toFixed(0)} | ${Math.round((t.rev - t.dist - t.cost) / t.lpa).toLocaleString()} | ${Math.round(t.rev / (t.lpa / 0.322)).toLocaleString()} |`);
+  const bids = S.history.reports.flatMap((r) => r.notes.filter((n) => n.startsWith('IB 입찰 제안')).map((n) => ({ m: r.month, n })));
+  console.log('\n| 달 | 통 | 숙성 | 입찰가 | 지금 그 통 |');
+  console.log('|---|---|---|---|---|');
+  for (const b of bids) {
+    const id = /통 (K\d+)/.exec(b.n)?.[1] ?? '?';
+    const c = S.inventory.casks.find((x) => x.id === id);
+    console.log(`| ${b.m} | ${id} | ${/숙성 ([^)]+)\)/.exec(b.n)?.[1]} | ${/를 ([\d,]+)원/.exec(b.n)?.[1]} | ${c?.contents ? `${c.contents.volumeL.toFixed(0)}L · ${(c.contents.abv * 100).toFixed(1)}% · ${(c.contents.volumeL * c.contents.abv).toFixed(1)} LPA` : '비었음(병입 · 판매)'} |`);
+  }
+  console.log(`\n- 지금 순자산 ${eok(netWorth(S))}억`);
+}
+
+// spec — PM 물음 5: 영업 전문가(신수아 · 123개월)의 값 — 163개월 세이브에서 그 사람을 뺀 갈래(급여도 빠짐) 대 그대로, 같은 시드 짝으로 12개월.
+//        사람 손 가격은 그대로라 「같은 값에서 더 팔린 병」만 본다(값을 올려 받을 몫은 빠진다 — 아래 coverage로 따로 본다)
+if (what === 'spec') {
+  const { coverage } = await import('../../src/sim/market');
+  const { retailCapacityCases } = await import('../../src/sim/retail');
+  const N = Number(process.argv[4] ?? 10);
+  const id = S.hr.staff.find((x) => x.role === 'sales' && x.hiredMonth > 0)?.id;
+  if (!id) throw new Error('영업 전문가가 없다');
+  const strip = (s: GameState) => { const g = structuredClone(s); g.hr.staff = g.hr.staff.filter((x) => x.id !== id); return g; };
+  console.log(`# 영업 전문가 값 — ${S.month}개월 세이브 · 커버리지 ${coverage(S).toFixed(3)} → 빼면 ${coverage(strip(S)).toFixed(3)} · 소매 역량 ${retailCapacityCases(S)} → ${retailCapacityCases(strip(S))}케이스\n`);
+  console.log('| 시드 | 12개월 매출 그대로 | 빼면 | 순자산 차(그대로 − 빼면) | 판매 병 그대로 | 빼면 |');
+  console.log('|---|---|---|---|---|---|');
+  const d: number[] = [];
+  for (let k = 0; k < N; k++) {
+    const run = (g: GameState) => { let s = structuredClone(g); s.seed = S.seed + k * 7919; const nw0 = netWorth(s); let rev = 0, b = 0; for (let m = 0; m < 12; m++) { s = advanceMonth(s); const r = s.history.reports.at(-1)!; rev += r.revenue; b += r.sales.reduce((q, x) => q + x.bottles, 0); } return { rev, b, dNw: netWorth(s) - nw0 }; };
+    const a = run(S), z = run(strip(S));
+    d.push(a.dNw - z.dNw);
+    console.log(`| ${k} | ${eok(a.rev)} | ${eok(z.rev)} | ${eok(a.dNw - z.dNw)} | ${a.b.toLocaleString()} | ${z.b.toLocaleString()} |`);
+  }
+  console.log(`\n- 순자산 차 평균 ${eok(d.reduce((x, y) => x + y, 0) / N)}억 / 12개월`);
+}

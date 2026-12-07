@@ -1,5 +1,6 @@
 // 위기 경고·이번 달 할 일·지난달 현금 흐름·대출 상환 예정 — 화면 (코어 UI, 1차 MVP 플레이테스트 대응 ①~④, 계산은 alerts.ts)
 // 파일 이름이 alerts.ts와 대소문자만 다르면 대소문자를 가리지 않는 파일 시스템(macOS·Windows 기본)에서 './Alerts'가 alerts.ts로 풀릴 수 있어 AlertsView로 둔다
+import { useEffect, useState } from 'react';
 import { BANKRUPT_AFTER_MONTHS, lateGoalProgress, visibleLateGoals, midGoalProgress, midGoalsOf, monthLabel, whiskySkipCheck, stagesOf, difficultyOf, rulesVersionOf } from '../sim';
 import { DIFFICULTY_DOMAINS } from '../sim/content/difficulty';
 import { LOCKED_DOMAINS, difficultyLabel, domainLevelLabel } from './difficultyLabel';
@@ -139,13 +140,21 @@ function ProductionTruth({ s }: { s: Parameters<typeof productionValue>[0] }) {
   );
 }
 
+// [결정 #448] 닫은 할 일 id — 판(시드)별 브라우저 저장. 상태 밖이라 시뮬레이션 · 세이브에 닿지 않는다. 막히면 이번 화면에서만 닫힌다
+const TODO_CLOSED_KEY = 'distillery-tycoon/todo-closed';
+export const readClosedTodos = (seed: number): string[] => { try { const v = JSON.parse(localStorage.getItem(TODO_CLOSED_KEY) ?? 'null') as { seed: number; ids: string[] } | null; return v && v.seed === seed && Array.isArray(v.ids) ? v.ids : []; } catch { return []; } };
+const writeClosedTodos = (seed: number, ids: string[]) => { try { localStorage.setItem(TODO_CLOSED_KEY, JSON.stringify({ seed, ids })); } catch { /* 저장 막힘 */ } };
+
 /** ③ 이번 달 할 일 — 증류소 탭 맨 위. 놓치기 쉬운 신호(통입 대기·병입 시기·샘플 시기·대출 거치 종료)를 급한 순서로 */
 export function MonthTodo() {
   const s = useGame((g) => g.state);
   const dispatch = useGame((g) => g.dispatch);
   const go = useGo();
+  const [closed, setClosed] = useState<string[]>(() => readClosedTodos(s.seed));
+  useEffect(() => { setClosed(readClosedTodos(s.seed)); }, [s.seed]);
   if (s.status !== 'running') return null;
-  const todos = monthTodos(s);
+  const todos = monthTodos(s).filter((t) => !(t.closable && closed.includes(t.id)));
+  const close = (id: string) => { const ids = [...closed, id]; setClosed(ids); writeClosedTodos(s.seed, ids); };
   const tone = { danger: 'text-rose-700 dark:text-rose-400', warn: 'text-amber-800 dark:text-amber-300', info: 'text-stone-700 dark:text-stone-300' } as const;
   // [결정 #373] warn · danger 줄은 크게 · 옅은 배경 · 왼쪽 굵은 테두리, 요약(첫 「 — 」 앞)은 굵게 · 설명은 아랫줄 작은 글자 — 9차 판 오너가 할 일 첫 줄 warn을 "못 봤다"(모든 줄이 12px · 색만 달랐다)
   const box = { danger: 'rounded-md border-l-4 border-rose-500 bg-rose-50 px-2 py-1.5 dark:bg-rose-950/40', warn: 'rounded-md border-l-4 border-amber-500 bg-amber-50 px-2 py-1.5 dark:bg-amber-950/40', info: '' } as const;
@@ -164,6 +173,7 @@ export function MonthTodo() {
                 <span className="flex gap-1">
                   {t.quick && <Button small variant="primary" onClick={() => dispatch(t.quick!.action)} title={t.quick.done}>{t.quick.label}</Button>}
                   <Button small variant="ghost" onClick={() => go(t.target)}>{t.action} →</Button>
+                  {t.closable && <Button small variant="ghost" onClick={() => close(t.id)} title="이 안내를 닫는다 — 이 판에서 다시 뜨지 않는다">닫기</Button>}
                 </span>
               </li>
             ))}

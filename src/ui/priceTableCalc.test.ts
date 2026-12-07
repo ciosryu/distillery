@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parsePlayFile } from '../store/playlog';
 import { applyAction, calendar, domesticDemands, knownState, sellThroughPrice, type GameState } from '../sim';
-import { priceTableRows, priceTableTotals } from './priceTableCalc';
+import { priceTableRows, priceTableTotals, SUPPLY_GAP_RATIO } from './priceTableCalc';
 
 const load = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/10/distillery-mvp-standard-y13m10-202611270816.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
 const idOf = (s: GameState, n: string) => s.commerce.products.find((p) => p.name === n)!.id;
@@ -97,5 +97,38 @@ describe('[#438 ③] 한 화면 가격표', () => {
     const r = priceTableRows(s, ks, moy, {}, 6, 'bottles').find((x) => x.name === '김포 싱글몰트 12년')!;
     expect(r.last3.map((x) => x.sold)).toEqual([224, 106, 52]);
     expect(r.last3.map((x) => x.price)).toEqual([200_000, 250_000, 250_000]);
+  });
+});
+
+describe('[P-MKT-56] 기본 공급 = 판매 카드와 같게 · 두 셈이 2배 넘게 다르면 다른 쪽 값', () => {
+  it('「판매 카드와 같게」는 자동 납품 제품에 병 + 맞는 원액, 아니면 병만 — 그 공급으로 고른 줄과 같은 값', () => {
+    const s = load();
+    const { ks, moy } = ctx(s);
+    const card = priceTableRows(s, ks, moy, {}, 6, 'card');
+    const bottles = priceTableRows(s, ks, moy, {}, 6, 'bottles');
+    const withCasks = priceTableRows(s, ks, moy, {}, 6, 'withCasks');
+    expect(card.some((r) => r.autoRestock) && card.some((r) => !r.autoRestock)).toBe(true);
+    for (const r of card) {
+      const same = (r.autoRestock ? withCasks : bottles).find((x) => x.id === r.id)!;
+      expect(r.supplyUsed).toBe(r.autoRestock ? 'withCasks' : 'bottles');
+      expect([r.sellThrough, r.edge]).toEqual([same.sellThrough, same.edge]);
+    }
+  });
+
+  it('11차 72개월 「더 퍼스트」 — 카드 셈(병 + 원액)은 바닥 · 병만 셈은 그 2배 넘게 높아 다른 쪽 값을 싣는다', () => {
+    const r = parsePlayFile(readFileSync('docs/playtest/11/distillery-mvp-standard-y7m1-202612040614.json', 'utf8'));
+    if ('error' in r) throw new Error(r.error);
+    const s = r.save;
+    const { ks, moy } = ctx(s);
+    const rows = priceTableRows(s, ks, moy, {}, 6, 'card');
+    const first = rows.find((x) => x.name === '김포 더 퍼스트')!;
+    expect(first.supplyUsed).toBe('withCasks');
+    expect(first.edge).toBe('floor');
+    expect(first.alt?.supply).toBe('bottles');
+    expect(first.alt!.price).toBeGreaterThan(first.sellThrough! * SUPPLY_GAP_RATIO);
+    const b = priceTableRows(s, ks, moy, {}, 6, 'bottles').find((x) => x.name === '김포 더 퍼스트')!;
+    expect(first.alt!.price).toBe(b.sellThrough);
+    // 맞는 원액이 없는 제품 · 두 셈이 가까운 제품에는 싣지 않는다
+    for (const x of rows) if (x.caskBottles <= 0) expect(x.alt).toBeNull();
   });
 });

@@ -11,7 +11,7 @@ import { autoRestockExcluded, newmakeRestock, productMonthlyPace, recipeFilter, 
 import { finishOf, vesselMaterial } from './maturation';
 import { knownState } from './market';
 import { knownProductQuality } from './productView';
-import { preferredCaskIds } from './tags';
+import { preferredCaskIds, protectedCaskIds, reserveCaskIds } from './tags';
 import type { Cask, GameState, Product, SpiritKind, SpiritLot } from './types';
 
 /** 향미 방향 — (B) 지금 제품 맛 유지 · (A) 통 계열(계열 안에서도 지금 맛에 가깝게 — 오너 「권장안대로」) */
@@ -208,4 +208,26 @@ export function restockFamilyNote(p: Pick<Product, 'caskMix'>, family: CaskFamil
   if (share >= RESTOCK_FAMILY_NOTE_SHARE) return null;
   const [tf, ts] = [...m].sort((a, b) => b[1] - a[1])[0]!;
   return { share, top: { family: tf, label: CASK_FAMILY_LABEL[tf], share: ts } };
+}
+
+// ───────────── [P-PROD-87 · 결정 #444 ②] 제품 사다리 — 표기는 보충으로 오르지 않는다 ─────────────
+
+/**
+ * 보충할 제품보다 한 해 높은 표기를 낼 통이 있나 — 11차 판: 3년 통이 38개월부터 있었는데 「싱글몰트 2년」을 보충하며 3년 제품은 71개월에야 냈다
+ * (오너 「까먹었다」). 보충하면 표기 = min(남은 재고, 새 병)이라 더 오래된 통을 넣어도 표기는 그대로다(`blending.ts` 합치기).
+ * 제품 범주의 원액(몰트 · 그레인 · 블렌디드는 둘 다)으로 목재 (표기 + 1)년 이상인 통 — 보호 태그 · 플래그십 예비 · 아는 오염 · 고객 통 · 핸드필 통은 뺀다.
+ * 공개 값(통 개월 · 종류 · 양)만 읽는다. 없으면 null. 상태를 바꾸지 않는다
+ */
+export function labelLadder(s: GameState, p: Product): { label: number; next: number; casks: number; bottles: number } | null {
+  if (!restockAutoPickSupported(s, p)) return null;
+  const label = p.ageYears ?? 0;
+  const next = label + 1;
+  const kind = RESTOCK_KIND[p.category];
+  const kindOk = (k: SpiritKind) => (kind ? k === kind : k === 'malt' || k === 'grain');
+  const guard = new Set([...protectedCaskIds(s), ...reserveCaskIds(s)]);
+  const casks = s.inventory.casks.filter((c): c is Filled => !!c.contents && !c.owner && !c.handfill && !c.contaminationKnown && vesselMaterial(c) === 'wood'
+    && kindOk(c.contents.kind) && !c.contents.sourced && c.contents.oakMonths >= next * 12 && !guard.has(c.id));
+  if (!casks.length) return null;
+  const bottles = Math.floor(casks.reduce((t, c) => t + lpaOf(c), 0) / ((p.bottleMl / 1000) * p.abv));
+  return { label, next, casks: casks.length, bottles };
 }
