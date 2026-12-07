@@ -498,6 +498,20 @@ export function restockLabelChange(
   return after === before ? null : { before, after, lost: after == null };
 }
 
+/** 보충 원액이 지금 병보다 이만큼(목재 개월) 넘게 어리면 보충 줄에 알린다 `[튜닝]` — 1년 */
+export const RESTOCK_YOUNGER_MIN_MONTHS = 12;
+
+/**
+ * [결정 #453 → #462 S2] 보충 원액(가장 어린 목재 개월)이 지금 병(제품 `oakMonths` — 매대 병 중 짧은 쪽 · 재고 0이면 앞 배치)보다 얼마나 어린가.
+ * 같은 레시피 보충은 그 제품의 아는 품질을 잇는다([결정 #346] `restockPrior`) — 원액이 훨씬 어리면 화면 품질이 실제보다 높게 남는다
+ * (11차: 20개월 원액으로 보충한 제품이 화면 83 · 참 62). 규칙은 그대로 두고 화면이 그 사실만 말한다. 문턱 미만 · 어느 쪽이든 목재 개월을 모르면 null
+ */
+export function restockYounger(old: Pick<Product, 'oakMonths'>, batchOakMonths: number | undefined): { months: number; years: number; from: number; to: number } | null {
+  if (old.oakMonths == null || batchOakMonths == null) return null;
+  const months = old.oakMonths - batchOakMonths;
+  return months >= RESTOCK_YOUNGER_MIN_MONTHS ? { months, years: Math.floor(months / 12), from: old.oakMonths, to: batchOakMonths } : null;
+}
+
 /**
  * [결정 #362 · PROD 새 제품 안내] 새 제품으로 병입할 때 피니시 표기는 붙지만 피니시 통에 머문 개월이 문턱(`FINISH_EFFECT_MIN_MONTHS`) 미만이라 표기 효과가 없는가.
  * v16 판만(옛 판은 `finishMonths`를 남기지 않아 효과가 늘 중립 — 알릴 것이 없다). 피니시가 없으면 null
