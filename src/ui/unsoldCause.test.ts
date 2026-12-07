@@ -86,7 +86,7 @@ describe('③ 형제에 손님이 쏠림 — 같은 범주 나눔 몫', () => {
 });
 
 describe('까닭 후보 — ① · ②는 지금 할 일과 같은 문구, ③만 바뀐다', () => {
-  it('문턱이 ARCH 상수와 같다(ARCH가 이 함수로 바꾸기 전까지 둘이 따로 있다)', () => {
+  it('문턱이 ARCH 상수와 같다(ARCH 상수는 이제 이 값의 별칭이다)', () => {
     expect(UNSOLD_CAUSE.priceOver).toBe(UNSOLD_PRICE_OVER);
   });
   it('11차 163: 네 제품 모두 ② 값(판매 카드 「내릴 값」) + ③ 형제 — 지금 할 일의 ② 문구와 글자까지 같다', () => {
@@ -99,8 +99,9 @@ describe('까닭 후보 — ① · ②는 지금 할 일과 같은 문구, ③�
       expect(cs[0]!.text, u.p.name).toBe(u.reasons.find((r) => r.startsWith('값이 기준가의'))!);
       expect(cs[0]!.text, u.p.name).toContain('판매 카드 「내릴 값」');
     }
-    // 옛 ③은 「스위트」 · 「싱글그레인 셰리캐스크」에 아무 말도 하지 않았다(지난달 「싱글그레인」이 진열에 없었다) — 새 ③은 넷 다 짚는다
-    expect(todo.filter((u) => u.reasons.some((r) => r.startsWith('같은 종류'))).map((u) => u.p.name).sort()).toEqual(['김포 마스터스초이스', '김포 포트캐스크']);
+    // 옛 ③은 「스위트」 · 「싱글그레인 셰리캐스크」에 아무 말도 하지 않았다(지난달 「싱글그레인」이 진열에 없었다) — 새 ③은 넷 다 짚는다.
+    // 할 일(`unsoldStock`)이 이 함수를 부르게 된 뒤(ARCH 2026-12-07)에는 할 일도 넷 다 짚는다
+    expect(todo.filter((u) => u.reasons.some((r) => r.startsWith('같은 종류'))).map((u) => u.p.name).sort()).toEqual(['김포 마스터스초이스', '김포 스위트', '김포 싱글그레인 셰리캐스크', '김포 포트캐스크']);
   });
   it('① 표기 — 0병 구간의 자동 납품 메모에서 읽는다', () => {
     const s0 = p163(), p = byName(s0, '김포 마스터스초이스');

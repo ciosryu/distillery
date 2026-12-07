@@ -7,8 +7,8 @@ import { caskOutlookQuality, refillOutlookQuality } from '../sim/agedOutlook'; /
 import { regionOf } from '../sim/content/regions';
 import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
+import { siblingCrowding, UNSOLD_CAUSE, unsoldCauses } from './unsoldCause'; // [결정 #455] 까닭 ① ~ ③ — 판정 · 문구는 MKT 한 곳(#1449)
 import { CATEGORY } from '../sim/content/categories';
-import { CARD_SELL_THROUGH_MONTHS, sellThroughView } from './SellThroughNote'; // [결정 #455] 「내릴 값」 — 판매 카드와 같은 숫자(MKT)
 import { EQUIPMENT } from '../sim/content/catalog';
 import { isLocked } from '../sim/scenario';
 import { FINISH_LABEL } from '../sim/content/market'; // [결정 #448] 피니시 표기 효과 문턱 · 배수(MKT 규칙 값 — 화면은 읽기만)
@@ -26,7 +26,7 @@ import { specialistOffers, SPECIALIST_STAGE } from '../sim/hr';
 import { bestEligibleMaltQuality } from './sGrade'; // [결정 #439] ⏳ 줄의 품질 조건
 import { TASK_VALUES, onTask } from '../sim/staffTaskRules'; // U1(10차 70) — 「숙성 점검」 맛볼 통(MGT 값)
 import { agingCheckPicks } from '../sim/staffTasks';
-import { AUTO_RESTOCK_EXPENSE, caskRunway, currentSuggested, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
+import { AUTO_RESTOCK_EXPENSE, caskRunway, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
 import { monthlyFixedCost } from '../sim/loans';
 import { capacityReport } from '../sim/production';
 import { FINISH, finishCount, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
@@ -363,7 +363,7 @@ const todoKey = (t: Todo) => (t.level === 'danger' && !t.id.startsWith('stage-')
 /** [결정 #455] 재고가 있는데 연달아 0병인 달이 이만큼이면 할 일 `[튜닝]` (ARCH 안 3달) */
 export const UNSOLD_TODO_MONTHS = 3;
 /** [결정 #455] 「값이 기준가보다 높다」로 꼽는 배수 `[튜닝]` — 기준가 근처의 손 값은 까닭으로 치지 않는다 */
-export const UNSOLD_PRICE_OVER = 1.1;
+export const UNSOLD_PRICE_OVER = UNSOLD_CAUSE.priceOver;
 
 /**
  * [결정 #455] 이 제품이 재고가 있는데 연달아 한 병도 안 나간 달 수(가장 최근 결산부터).
@@ -385,42 +385,24 @@ export function unsoldMonths(s: GameState, p: Product): number {
 
 /**
  * [결정 #455] 안 팔리는 재고와 까닭 후보 — 순서: ① 숙성 표기가 내려감(자동 납품 메모 「표기 … →」 — 그 0병 구간 안) ② 값이 기준가보다 높음(기준가로 내린 이번 달 국내 수요 어림)
- * ③ 같은 종류에 더 싼 제품이 팔림(같은 범주는 수요를 나눈다). 기준가 · 수요는 아는 품질(`knownState` — I2). 손 보충으로 표기가 내려간 것은 기록이 없어 ①로 못 짚는다 `[한계]` — ②가 같은 까닭을 값으로 말한다
+ * ③ 같은 종류에서 손님이 다른 제품으로 쏠림(같은 범주 나눔 몫 — MKT `siblingCrowding` · #1449. 옛 ③ 「더 싼 형제가 지난달 팔렸다」를 바꿈). 기준가 · 수요는 아는 품질(`knownState` — I2). 손 보충으로 표기가 내려간 것은 기록이 없어 ①로 못 짚는다 `[한계]` — ②가 같은 까닭을 값으로 말한다
  */
 export function unsoldStock(s: GameState): { p: Product; months: number; reasons: string[] }[] {
   if (!s.scenario) return [];
   const ks = knownState(s);
   const moy = calendar(s).monthOfYear;
-  const last = s.history.reports.at(-1);
   const out: { p: Product; months: number; reasons: string[] }[] = [];
   for (const p of s.commerce.products) {
     if (p.stockBottles <= 0 || p.dutyFreeOnly) continue;
     const months = unsoldMonths(s, p);
     if (months < UNSOLD_TODO_MONTHS) continue;
+    // 까닭 ① 표기 ② 값 ③ 같은 범주 몫 — 판정 · 문구는 MKT `unsoldCauses` 한 곳(#1449 · 판매 화면과 같은 셈)
+    // ③은 할 일 줄에서만 짧게(MKT 문구는 약 110자 — 줄 전체가 270자를 넘는다 · `ui-volume.md`: 할 일은 이미 길다). 숫자는 같은 `siblingCrowding`
     const kp = ks.commerce.products.find((x) => x.id === p.id);
-    const reasons: string[] = [];
-    // ① 표기 — 0병 구간과 그 직전 달의 자동 납품 메모(PROD [결정 #451] 꼴: 「자동 납품 「이름」 +n병 … — … → … 표기」)
-    const relabel = s.history.reports.slice(-(months + 1)).flatMap((r) => r.notes).filter((x) => x.startsWith(`자동 납품 「${p.name}」 +`) && x.includes('→') && x.includes('표기')).at(-1);
-    const m = relabel?.match(/「([^」]+)」 → (「([^」]+)」|표기 없음|없음)/);
-    if (m) reasons.push(`보충으로 숙성 표기가 내려갔다(「${m[1]}」 → ${m[3] ? `「${m[3]}」` : '표기 없음'})`);
-    // ② 값 — 아는 품질 기준가 · 그 값으로 내린 이번 달 국내 수요(같은 진열 · 어림)
-    if (kp) {
-      const sug = currentSuggested(ks, kp);
-      if (sug > 0 && p.price > sug * UNSOLD_PRICE_OVER) {
-        // 「얼마까지」는 판매 카드 「내릴 값」과 같은 숫자로(MKT `sellThroughView` · #441 「같은 이름의 숫자는 같은 값」) — 기준가 수요 어림만 보이면 「기준가까지 내려라」로 읽혀
-        // 재고를 한 달에 싸게 비운다(MKT: 11차 포트캐스크 588병 × (214,000 − 53,500)원 ≈ 0.9억 덜 받음). 카드가 내릴 값을 안 보이면(손 병입 · ±5% 안 · D) 기준가 수요 어림 그대로
-        const v = sellThroughView(s, ks, p, moy);
-        if (v?.kind === 'down') reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배 — 판매 카드 「내릴 값」 ≈ ${v.price.toLocaleString()}원(공급 ${v.supply.toLocaleString()}병을 ${CARD_SELL_THROUGH_MONTHS}개월에 다 팔 값)`);
-        else {
-          const at = { ...ks, commerce: { ...ks.commerce, products: ks.commerce.products.map((x) => (x.id === p.id ? { ...x, price: sug } : x)) } };
-          const d = Math.round(domesticDemands(at, moy).get(p.id)?.demandBottles ?? 0);
-          reasons.push(`값이 기준가의 ${(p.price / sug).toFixed(1)}배(기준가 ${sug.toLocaleString()}원${d > 0 ? ` — 그 값이면 이번 달 국내 수요 약 ${d.toLocaleString()}병(어림)` : ''})`);
-        }
-      }
-    }
-    // ③ 같은 종류에 더 싼 제품 — 지난달 팔린 것 가운데 가장 싼 것
-    const cheaper = s.commerce.products.filter((q) => q.id !== p.id && q.category === p.category && !q.dutyFreeOnly && q.price < p.price && (last?.sales.some((x) => x.productId === q.id && x.bottles > 0) ?? false)).sort((a, b) => a.price - b.price)[0];
-    if (cheaper) reasons.push(`같은 종류(${CATEGORY[p.category].nameKo})에서 더 싼 「${cheaper.name}」(${cheaper.price.toLocaleString()}원) 쪽이 팔린다(같은 종류는 수요를 나눠 싼 쪽으로 쏠린다)`);
+    const reasons = unsoldCauses(s, ks, p, moy, months).map((c) => {
+      const sc = c.kind === 'sibling' && kp ? siblingCrowding(ks, kp, moy) : null;
+      return sc ? `같은 종류(${CATEGORY[p.category].nameKo})는 수요를 나눈다 — ${sc.siblingOut ? `「${sc.sibling.name}」(지금 품절)이 다시 진열되면 손님이 그쪽으로` : `손님이 「${sc.sibling.name}」 쪽으로`} 쏠려 이 제품은 월 약 ${Math.round(sc.together).toLocaleString()}병(혼자면 약 ${Math.round(sc.alone).toLocaleString()}병 · 어림)` : c.text;
+    });
     out.push({ p, months, reasons });
   }
   return out.sort((a, b) => b.p.stockBottles * b.p.price - a.p.stockBottles * a.p.price || a.p.id.localeCompare(b.p.id));
