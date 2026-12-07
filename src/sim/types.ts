@@ -993,6 +993,22 @@ export interface AutoFillSettings {
   prefer?: 'new' | 'used';
   /** 통입 도수 — 없으면 0.635 (원액이 더 낮으면 원액 그대로) */
   entryAbv?: number;
+  /**
+   * [결정 #462 R3 · P-PROD-86 (가)] 원액별 통 고르기 — 원액마다 쓸 나무 통 종류 · 빈 통 순서. 없으면 지금대로(몰트 · 그레인은 아무 나무 통 · 순서는 `prefer` / 소주는 나무 통에 넣지 않음).
+   * `soju` 키는 [결정 #470 R8 · P-PROD-95] 「소주 → 나무 통」 — 키가 있어야 동작한다(기본 끔 · [결정 #425] 「소주 → 옹기」(`kinds`의 'soju')와 따로).
+   * v16만 읽는다(PROD `autoFill.ts`). 선택 필드(#187) — 마이그레이션 · 스키마 번호 그대로
+   */
+  casksFor?: Partial<Record<'malt' | 'grain' | 'soju', AutoFillCaskPick>>;
+}
+
+/** [결정 #462 R3 · #470 R8] 자동 통입이 한 원액에 쓸 통 — 비운 칸은 「아무 나무 통 · 설정 순서」 */
+export interface AutoFillCaskPick {
+  /** 쓸 나무 통 종류 — 없으면 아무 나무 통 */
+  types?: CaskTypeId[];
+  /** 빈 통 순서 — 없으면 설정의 `prefer` */
+  prefer?: 'new' | 'used';
+  /** [결정 #470 R8] 한 번 통입에 채울 통 수 상한 — 소주(`casksFor.soju`)에서만 읽는다. 없으면 PROD 기본값(`autoFill.ts`) */
+  maxCasks?: number;
 }
 
 /** 자동 샘플이 고를 원액 묶음 — 위스키 표기 가능 통 / 숙성 중 몰트·그레인 스피릿 / 소주·진·고량주(옹기 등) */
