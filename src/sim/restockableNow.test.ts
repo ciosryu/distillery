@@ -55,6 +55,18 @@ describe('[결정 #462 S3] restockableNow — 품절 제품을 지금 몇 병 �
     expect(restockableNow(s11, byName(s11, '김포 싱글그레인 익셉셔널'))).toMatchObject({ byHand: true, vessel: 'cask' });
   });
 
+  it('I2 — 통 · 탱크 원액의 실제 맛, 제품 참 품질 · 참 향미를 바꿔도 값이 같다(부피 · 도수 · 개월 · 레시피만 읽는다)', () => {
+    for (const s0 of [s10, s11]) {
+      const s = structuredClone(s0);
+      const before = s.commerce.products.map((p) => restockableNow(s, p));
+      for (const c of s.inventory.casks) if (c.contents) c.contents = { ...c.contents, flavor: { musty: 30, oak_tannin: 99 } };
+      for (const l of s.inventory.lots) l.flavor = { musty: 30 } as typeof l.flavor;
+      for (const p of s.commerce.products) { p.quality = 99; p.flavor = { musty: 50 } as Product['flavor']; }
+      expect(s.commerce.products.map((p) => restockableNow(s, p))).toEqual(before);
+      expect(before.some((x) => x != null)).toBe(true);
+    }
+  });
+
   it('상태를 바꾸지 않는다 · 면세 전용처럼 자동 납품 대상이 아닌 제품은 null', () => {
     const before = JSON.stringify(s10);
     for (const p of s10.commerce.products) restockableNow(s10, p);
