@@ -1,18 +1,18 @@
-# 아트 바이블 — 초안 v0.4 `[제안]`
+# 아트 바이블 — 초안 v0.5 `[제안]`
 
 > **이 문서는 제안이고 초안이다. 그대로 쓰지 않는다**(오너 2026-12-07 — 「개선점이 있기에 그대로 사용하지는 않는다」). 화풍은 §11의 1~3-2번 시험을 통과한 뒤 오너가 정한다. 그때까지 [결정 #31](../DECISIONS.md)(귀여운 도트 그래픽)은 그대로다.
 
 | 항목 | 내용 |
 |---|---|
 | 상태 | `[제안 P-PM-10]` 화풍 · `[제안 P-PM-11]` 외형 묶음(국가별) — 임시 ID. `[제안 P-REV-6]`([review-2026-12-02.md](review-2026-12-02.md))의 ③ 「아트 바이블 한 장」을 구체화한 것이다 |
-| 근거 | [결정 #442](../DECISIONS.md)(아트는 AI 생성 · ChatGPT · 첫 시장 한국), 2026-12-07 시험 3장(증류동 장면 · 직원 부품 · 동아시아계 머리) |
+| 근거 | [결정 #442](../DECISIONS.md)(아트는 AI 생성 · ChatGPT · 첫 시장 한국), 2026-12-07 시험 9장(1차: 증류동 장면 · 직원 부품 · 동아시아계 머리 / 2차: 빈 방 · 증류기 · 부품 9개 · 숙성고 · 통 · 여성 머리) |
 | 시점 | 아트는 5단계(Godot 이식 · 아트)의 일이다([결정 #458]). 지금 하는 것은 **그림과 규격의 시험**이고, 게임 코드는 건드리지 않는다 |
 | 오너 의견(이 세션, 2026-12-02 ~ 12-07) | 첫인상은 **고급스러움** · 직원과 방문객이 **걸어 다닌다** · 손보는 방법은 AI 수정 · **숙성고는 증류동과 다른 건물** · **직원 외형을 국가별로 고른다**(국가마다 기본 묶음, 판 시작 때 바꿀 수 있다) — 기본 외형은 영미권(영국 · 미국 등) · 동아시아계(한국 · 일본 등) 두 종류만 먼저 만든다 · 시험판은 저장소에 보관하지 않는다 |
-| 시험판 | 시험 그림 3장으로 걷기 · 조명 · 낮밤 · 외형 바꾸기를 코드로만 만든 한 장짜리 HTML이 있다. **저장소에는 보관하지 않는다**(오너 2026-12-07 — 오너에게 파일로 전달) |
+| 시험판 | 시험 그림 9장으로 걷기 · 조명 · 낮밤 · 외형 바꾸기 · **증류기 36조합 조립 · 통 격자 쌓기**를 코드로만 만든 한 장짜리 HTML이 있다. **저장소에는 보관하지 않는다**(오너 2026-12-07 — 오너에게 파일로 전달) |
 | 쓰는 법 | 그림을 뽑기 전에 §2 · §3 · §8을 보고, 뽑은 뒤에 §9로 합격 여부를 본다 |
 
 **아직 고쳐야 할 것(이 초안의 개선점)**
-- 일관성을 캐릭터 한 벌 + 머리 1개 · 장면 1장으로만 확인했다 → §11의 1~3-2번
+- 화풍 합격선은 넘었다(§10.2). 남은 것은 치수 · 구조 보완(§8.4)과, 그림체가 사실적으로 흐르는 위험이다
 - 팔레트는 시험 장면 한 장에서 뽑은 근사값이다. 장면이 늘면 다시 맞춘다
 - 해상도 · 확대 방법이 정해지지 않았다(§5)
 - 화면(UI) 색 3개는 근거 없는 제안값이다(§3)
@@ -77,6 +77,7 @@
 - **설비를 따로 그리는 이유:** 증류기 형태는 36조합이고, 2번째 증류기는 나중에 산다(#432). 숙성고 통은 90~150개가 들어오고 나간다. 건물 그림에 그려 넣으면 플레이어의 선택이 화면에 보이지 않는다
 - 증류기는 **부품 4종을 겹친다** — 본체 3(숏 · 스탠다드 · 톨) · 라인 암 3(하향 · 수평 · 상향) · 보일 볼(있음/없음) · 응축기 2(쉘 앤 튜브 · 웜 텁) `[결정 #417]`. **그림 9장으로 36조합**이 된다. 조합마다 그리지 않는다
 - 통은 **격자**에 놓는다(P-REV-7). 통 그림은 종류마다 1장이고 크기 · 각도가 같아야 한다
+- **증류실은 두 층 높이로 둔다**(2차 시험 — 톨 본체 조합이 1층 천장을 뚫는다, §8.4 A). 발효조는 오른쪽 1 · 2층에 둔다 `[제안]`
 - **건물은 따로따로 그린다**(오너 2026-12-07) — 증류동 · 숙성고 · 병입실 · 비지터 센터. 숙성고는 증류동의 2층이 아니라 **다른 건물**이다. 증류동에는 통을 두지 않는다
 - 건물 사이를 옮겨 보는 방법(옆으로 밀기 · 건물 고르기)은 5단계에서 정한다 `[미결]`
 
@@ -341,6 +342,49 @@ Transparent background, no floor, no cast shadow. [공통 꼬리말]
 - 증류동 2층은 통이 빠진 자리에 **발효조**(설비 종류: 증류기 · 발효조 · 숙성고)를 두는 것을 제안한다 `[제안]`
 - 보일 볼을 따로 뗀 부품(7)이 본체에 자연스럽게 끼워지지 않으면, 본체를 「보일 볼 있음 / 없음」 6장으로 뽑는다(그림 9장 → 11장)
 
+### 8.4 2차 보완 프롬프트 (2026-12-07 2차 시험에서 나온 치수 · 구조 문제)
+
+화풍은 그대로 두고 **치수와 이음만** 고친다. 근거는 §10의 2차 시험 표다.
+
+**A. 증류동 — 증류실을 두 층 높이로.** 1-가로 만든 빈 방 그림을 첨부해 고친다. 톨 본체 + 보일 볼 + 상향 라인 암이 1층 천장을 뚫기 때문이다.
+```
+Edit the attached image. Keep the building, roof, walls, windows, lamps, sky, camera and painterly style
+exactly as they are. Change only this: in the left two thirds of the building (from the left wall to the
+second main post), remove the upper floor, its floor beam and its railing, so that this part becomes ONE
+double-height still hall open from the stone floor up to the roof beams. Continue the plaster wall and the
+timber posts naturally up the full height. The right third keeps its upper gallery and railing as it is.
+Do not add any objects, people or text.
+```
+
+**B. 증류기 부품 2차 — 굽은 라인 암 3개 + 보일 볼 달린 본체 3개.** 1차 부품 그림과 증류기 한 대 그림을 함께 첨부한다.
+```
+Using the attached parts sheet and the attached complete pot still as the exact style, scale and color
+reference, draw six more parts for the same modular pot still. Two rows, not touching, SAME scale as the
+attached parts sheet, flat side view, transparent background, no shadows, no labels:
+Row 1 - three lyne arm pieces. Each piece starts on the left with a collar facing DOWN (it sits on top of
+a still neck), rises and bends over like a swan neck exactly as in the complete still, then runs to the
+right: (1) sloping downward; (2) level; (3) sloping upward. Each piece ends on the right with an elbow
+turning DOWN and a collar facing down. Same pipe thickness and collar size as the attached parts.
+Row 2 - the same three still bodies as in the attached sheet (short and fat, standard, tall and slim),
+each on the same stone plinth, but each with a boil ball: a round copper bulge between the pot and the neck.
+All three necks must end in the SAME size collar as the standard body in the attached sheet.
+[공통 꼬리말]
+```
+
+**C. 숙성고 — 더 높게, 뒷벽을 비운다.** 숙성고 그림을 첨부해 고친다. 지금 높이로는 사람 키 165px에서 통이 4단(76통)만 들어간다.
+```
+Edit the attached image. Keep the same building style, stone walls, green slate roof, timber trusses,
+lamps, landscape, sky, camera and painterly style. Change only this:
+make the hall about one and a half times taller by raising the roof and trusses, so the plain whitewashed
+back wall is much taller; remove the double door and all windows from the back wall so the whole back wall
+is one clean empty surface from the left wall to the right wall; put a wide wooden double door in the
+left end wall instead. Keep the hanging lamps just under the trusses. Keep the hall completely empty.
+Do not add any objects, people or text.
+```
+
+- 세 가지 모두 「바꿀 것 하나」만 요청한다. 결과가 흔들리면 §8.3의 1-나 · 3번처럼 새로 뽑는다
+- B의 본체 3개가 1차 본체와 크기가 다르게 나오면, 코드에서 받침돌 폭을 기준으로 배율을 맞춘다
+
 ## 9. 합격 기준
 
 그림을 한 장 뽑을 때마다 본다. 하나라도 「아니오」면 쓰지 않고 다시 뽑는다.
@@ -356,7 +400,9 @@ Transparent background, no floor, no cast shadow. [공통 꼬리말]
 
 **화풍 전체의 합격선 `[제안]`:** 장면 3장(증류동 · 숙성고 · 비지터 센터) + 설비 3개 + 캐릭터 2명을 뽑아, 위 표를 한 번에 통과하는 비율이 **절반 이상**이면 이 화풍으로 간다. 그보다 낮으면 손이 너무 많이 가는 것이다.
 
-## 10. 2026-12-07 시험 3장의 평가
+## 10. 시험 그림의 평가
+
+### 10.1 1차 시험 — 3장 (2026-12-07)
 
 | | 잘 된 것 | 고칠 것 |
 |---|---|---|
@@ -367,14 +413,32 @@ Transparent background, no floor, no cast shadow. [공통 꼬리말]
 - **시험판의 결론:** 그림을 그대로 써서 코드 약 80줄로 걷는 모습이 자연스럽게 나왔다. 부품 방식은 된다. **머리만 바꾸는 방식도 된다**(1개로 확인)
 - **아직 모르는 것:** 머리를 8개까지 늘려도 크기 · 그림체가 유지되는가(1개만 시험했다) · 여성 몸 한 벌이 남성 한 벌과 맞는가 · 숙성고 · 비지터 센터 장면이 증류동과 맞는가
 
+### 10.2 2차 시험 — 6장 (2026-12-07, §8.2 · §8.3의 프롬프트로 뽑음)
+
+시험판에 그대로 얹어 확인했다 — 빈 방 위에 부품으로 조립한 증류기(36조합), 숙성고 벽에 격자로 쌓은 통, 머리 3종.
+
+| 그림 | 결과 | 잘 된 것 | 고칠 것 |
+|---|---|---|---|
+| 증류동 빈 방(1-가 수정) | **통과** | 건물이 처음 장면과 같다(지붕 · 창 · 램프 자리 그대로). 지운 자리에 얼룩이 없다. 설비를 얹으면 자연스럽다 | 1층 천장이 낮다(약 320px). 톨 본체 + 보일 볼 + 상향 라인 암은 배율 0.5에서도 385px라 2층 바닥을 뚫는다 → §8.4 A |
+| 증류기 한 대(2-가) | **통과** | 투명 배경 · 물건만 · 목이 백조 목처럼 굽은 모양이 좋다. 부품의 기준 그림으로 쓸 수 있다 | — |
+| 증류기 부품 9개(2-나) | **쓸 수 있으나 보완** | 9개가 떨어져 같은 배율로 나왔다. 이음 크기가 거의 같다(라인 암 56 · 쉘 56 · 웜 57 · 보일 볼 70 · 스탠다드 목 77 · 톨 목 68px). **코드로 36조합이 모두 조립된다** | ① 굽은 목이 없어 라인 암이 목 끝에서 T자로 나간다 — 한 대 그림보다 밋밋하다 ② 보일 볼이 본체와 목 사이가 아니라 목 위에만 얹힌다 ③ 숏 본체의 목 끝이 넓다(139px) ④ 응축기로 내려가는 관은 코드가 그렸다 → §8.4 B |
+| 숙성고 건물(3) | **화풍 통과 · 치수 미달** | 증류동과 한 증류소로 보인다. 안이 비어 있다 | ① 뒷벽 높이 276px — 사람 키 165px(통 지름 61px)에서 **4단 × 19열 = 76통**뿐이다(소규모 90통에 못 미침). 150통은 사람 키를 124px로 줄여야 들어간다(6단 × 26열) ② 문과 창이 뒷벽에 있어 통에 가려진다 → §8.4 C |
+| 통(4) | **통과** | 투명 배경 · 글자 없음 · 격자로 쌓아도 보기 좋다 | 마구리가 정원이 아니다(606 × 638, 살짝 기울어짐) — 61px에서는 눈에 띄지 않는다. 장면보다 붓 자국이 적고 매끈하다 |
+| 동아시아계 여성 머리 | **통과** | 같은 몸에 맞는다. 피부색이 맞는다 | 몸은 남성 한 벌을 임시로 썼다. 첫 머리보다 사실적이다 |
+
+- **화풍 합격선(§9 — 절반 이상)을 넘었다.** 6장 가운데 4장이 그대로 통과했고, 나머지 2장의 문제는 화풍이 아니라 **치수 · 구조**다. 프롬프트에 치수를 더 분명히 적으면 된다
+- **새로 보인 위험 — 그림체가 조금씩 사실적으로 흐른다.** 처음 장면은 붓 자국이 굵은데, 나중에 뽑은 통 · 머리는 매끈하고 사진에 가깝다. 수가 늘면 차이가 눈에 띌 수 있다 `[추정]` → 모든 프롬프트에 처음 장면을 첨부하고, 「붓 자국이 굵게 보일 것」을 꼬리말에서 강조한다
+- **화면 설계에 넘길 사실:** 숙성고는 한 화면에 통 150개가 한계에 가깝다(증축하면 넘친다) → 옆으로 밀어 보기나 건물 추가가 필요하다 `[5단계에서 정함]`
+
 ## 11. 만들 것과 순서
 
 | 순서 | 만들 것 | 수량 | 확인하는 것 |
 |---|---|---|---|
-| 1 | 증류동 **빈 방** + 증류기 1대(부품 4종) | 1 + 4 | 설비를 따로 뽑아 얹어도 어울리는가 |
-| 2 | **숙성고 건물(별도)** 빈 방 + 통 1종 | 1 + 1 | 증류동과 한 게임처럼 보이는가. 통을 격자로 수십 개 놓아도 보기 좋은가 |
+| 1 | ~~증류동 빈 방 + 증류기(한 대 · 부품 9개)~~ | 1 + 10 | **통과**(§10.2) — 설비를 따로 뽑아 얹어도 어울린다. 보완: §8.4 A · B |
+| 2 | ~~숙성고 건물(별도) 빈 방 + 통 1종~~ | 1 + 1 | **화풍 통과 · 치수 미달**(§10.2) — 높이를 키워 다시 뽑는다: §8.4 C |
 | 3 | ~~두 번째 캐릭터 — 동아시아계 머리(§8.2)~~ | 머리 1 | **통과**(2026-12-07, §10) |
-| 3-2 | 여성 한 벌(§8.2 (나)) + 묶음마다 머리 채우기 | 몸 1벌 + 머리 6 | 성별 · 나이가 달라도 같은 그림체인가 |
+| 3-2 | 여성 한 벌(§8.2 (나)) + 묶음마다 머리 채우기 | 몸 1벌 + 머리 5 | 성별 · 나이가 달라도 같은 그림체인가. 여성 머리 1개는 통과(§10.2) |
+| 3-3 | 2차 보완 3건(§8.4 A · B · C) | 3 | 치수 · 이음이 맞는가 |
 | 4 | 비지터 센터 · 병입실 | 2 | 장면 4장이 한 게임처럼 보이는가 |
 | 5 | 병 3 · 마개 · 라벨 3 · 상자(판화풍) | 약 10 | 라벨 색 6종은 코드로 칠한다 |
 | 6 | 통 9종, 증류기 나머지 부품, 고비 장면 4장 | — | 화풍 확정 뒤 |
