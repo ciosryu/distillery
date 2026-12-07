@@ -32,6 +32,7 @@ import { applyAction } from '../../src/sim/actions';
 import { EQUIPMENT } from '../../src/sim/content/catalog';
 import { STILL_SHAPE_PRESETS } from '../../src/sim/stillShape';
 import { boughtMonthOf } from '../../src/sim/valuation';
+import { orderPlan } from '../../src/sim/production';
 import { netWorth, sNetWorthTarget } from '../../src/sim/progress';
 import { awarenessOf } from '../../src/sim/brands';
 import { campaignWon, caskEligibility } from '../../src/sim/ledger';
@@ -289,14 +290,19 @@ const inHoldSet = (c: Cask) => c.contents?.kind === 'malt' && holdRank(c) < HOLD
 const heldCask = (s: GameState, c: Cask) => HOLD && s.month >= HOLD_FROM && inHoldSet(c) && (c.contents?.oakMonths ?? 0) >= HOLD_MIN;
 // ── [결정 #463] R1 · R2 측정(stage1-backlog.md 2절 · 2026-12-07) — 규칙을 넣기 전에 봇 판에서 「열렸다면」을 흉내 낸다(게임 코드 불변 · 꺼 두면 출력 바이트 동일) ──
 // XR_VIP=<달>      그 달에 VIP 라운지 잠금(`facility:visitor_vip` — 지금 단계 y10 = 108개월)을 풀고, 현금이 값 + 고정비 6개월치를 넘는 첫 달에 산다(X0는 원래 VIP를 사지 않는다)
-// XR_STILL2=<달>   그 달에 단식 증류기 잠금(`facility:pot_onion_1000` — MVP 내내 잠김)을 풀고, 같은 현금 조건으로 증류기 1기 + 발효조 2기를 산다
-// XR_ORDERS=<달>:<몰트 배치>:<소주 배치>   그 달부터 생산 지시를 바꾼다(X0 기본 = 몰트 4 · 소주 1 — 증류기 1대 한도 10배치의 절반). 증류기를 샀으면 가동되는 달부터 적용
+// XR_STILL2=<달>   그 달에 단식 증류기 잠금(`facility:pot_onion_1000` — MVP 내내 잠김)을 풀고, 같은 현금 조건(증류기 + 발효조 2기 값)으로 증류기 1기를 산다.
+//                  레시피는 증류기에 묶여 있다(`Recipe.stillId`) — 새 증류기가 가동되는 달에 켜진 레시피를 새 증류기 것으로 하나씩 베껴(`saveRecipe` — 사람이 레시피 화면에서 하는 일) 지시를 두 대에 나눈다
+// XR_ORDERS=<달>:<몰트 배치>:<소주 배치>   그 달부터 생산 지시 합계를 바꾼다(X0 기본 = 몰트 4 · 소주 1 = 월 9회 가동 — 증류기 1대 한도 20회 · 디스틸러 1명 한도 20 + 공정/5회).
+//                  증류기를 샀으면 가동되는 달부터. 지시를 바꾼 달 발효조가 모자라면(`orderPlan` 「발효조 부족」) 스테인리스 2,000L를 모자라지 않을 때까지 산다(최대 12기)
+// XR_ORDERS0=<달>:<몰트>:<소주>  XR_STILL2와 함께 — 새 증류기가 오기 전, 있는 1대의 지시부터 올린다(「1대를 먼저 채우고 2기를 산다」)
 // XR_RACK=<달>     그 달부터 숙성고 칸이 모자라면(빈 칸 < 20) 랙 숙성고(+100통)를 산다 — 증산 갈래가 통을 못 채워 막히지 않게
+// #G `r1` = { vip · still · orders(달) · racks · ferms(산 수) · plan: [지시 가동 수, 되는 가동 수, 막힌 까닭…](지시를 바꾼 달 · 설비가 다 들어온 것으로 본 값) · planEnd(판 끝 달 실제) }
 const R_VIP = process.env.XR_VIP ? Number(process.env.XR_VIP) : null;
 const R_STILL2 = process.env.XR_STILL2 ? Number(process.env.XR_STILL2) : null;
 const R_ORDERS = process.env.XR_ORDERS ? process.env.XR_ORDERS.split(':').map(Number) as [number, number, number] : null;
+const R_ORDERS0 = process.env.XR_ORDERS0 ? process.env.XR_ORDERS0.split(':').map(Number) as [number, number, number] : null;
 const R_RACK = process.env.XR_RACK ? Number(process.env.XR_RACK) : null;
-const R_ON = R_VIP != null || R_STILL2 != null || R_ORDERS != null || R_RACK != null;
+const R_ON = R_VIP != null || R_STILL2 != null || R_ORDERS != null || R_ORDERS0 != null || R_RACK != null;
 // XR_YEARS=1 — 연차별 연말 순자산 · 제품 매출 · 병당 20만 원↑ 매출 · 관광을 #G 줄의 `years`에 더한다(쟁였다 풀기 대조용). 꺼 두면 출력은 바이트 동일
 const YEARS = process.env.XR_YEARS === '1';
 // XR_PROBE=1 — 사람 판을 대신하는 봇 지표(probe.ts — PROCESS §2.1 ③ · [결정 #458]): 새 결정 간격 · 쓸 곳 없는 현금 달 수 · 병목 · 이상 징후를 판마다 #G 줄의 `probe`에 더한다. 꺼 두면 출력은 바이트 동일
@@ -308,36 +314,60 @@ if (process.env.DRAIN_MAX && 'drainMax' in PRICE_POLICY) (PRICE_POLICY as unknow
 if (process.env.NEAR && 'profitNearShare' in PRICE_POLICY) (PRICE_POLICY as unknown as Record<string, number>).profitNearShare = Number(process.env.NEAR);
 /** 판(시드)마다 제품별 지난 출고가 · 지난 방향 */
 const lastPrice = new Map<number, Map<string, { price: number; dir: number }>>();
+type R1 = { vip?: number; still?: number; stillId?: string; orders0?: number; orders?: number; racks?: number; ferms?: number; plan?: (number | string)[]; planEnd?: (number | string)[]; err?: string };
+/** 생산 지시가 실제로 도는 가동 수 — [지시, 되는 것, 막힌 까닭…]. allReady면 주문해 둔 설비가 다 들어온 것으로 본다 */
+function runPlan(s: GameState, allReady: boolean): (number | string)[] {
+  const v = allReady ? { ...s, production: { ...s.production, equipment: s.production.equipment.map((e) => ({ ...e, readyMonth: Math.min(e.readyMonth, s.month) })) } } : s;
+  const rows = orderPlan(v, { steady: true });
+  const runs = (id: string) => s.production.recipes.find((r) => r.id === id)?.runs ?? 0;
+  return [rows.reduce((a, x) => a + x.ordered * runs(x.recipeId), 0), rows.reduce((a, x) => a + x.feasible * runs(x.recipeId), 0), ...new Set(rows.flatMap((x) => (x.blocker ? [x.blocker] : [])))];
+}
 /** R1 · R2 흉내 — 잠금 풀기 · 사기 · 생산 지시(달마다 afterFill에서). 못 산 달은 다음 달에 다시 본다 */
 function r1r2(s: GameState, m: number, run: Run): GameState {
-  const rr = run as Run & { r1?: { vip?: number; still?: number; orders?: number; racks?: number } };
-  rr.r1 ??= {};
+  const rr = run as Run & { r1?: R1 };
+  const r1 = (rr.r1 ??= {});
   const unlock = (key: string) => { if (s.scenario?.locked.includes(key)) s = { ...s, scenario: { ...s.scenario!, locked: s.scenario!.locked.filter((k) => k !== key) } }; };
   const buy = (id: string) => { const a = applyAction(s, { type: 'buyEquipment', catalogId: id }); if (a.error) return false; s = a.state; return true; };
   const spare = (cost: number) => s.finance.cash >= cost + 6 * monthlyFixedCost(s);
   const cost = (id: string) => (EQUIPMENT as Record<string, { cost?: number }>)[id]?.cost ?? 0;
-  if (R_VIP != null && m >= R_VIP && rr.r1.vip == null) { unlock('facility:visitor_vip'); if (spare(cost('visitor_vip')) && buy('visitor_vip')) rr.r1.vip = m; }
-  if (R_STILL2 != null && m >= R_STILL2 && rr.r1.still == null) {
+  if (R_VIP != null && m >= R_VIP && r1.vip == null) { unlock('facility:visitor_vip'); if (spare(cost('visitor_vip')) && buy('visitor_vip')) r1.vip = m; }
+  if (R_STILL2 != null && m >= R_STILL2 && r1.still == null) {
     unlock('facility:pot_onion_1000');
-    if (spare(cost('pot_onion_1000') + 2 * cost('ferm_steel_2000')) && buy('pot_onion_1000')) { buy('ferm_steel_2000'); buy('ferm_steel_2000'); rr.r1.still = m; }
+    const before = new Set(s.production.equipment.map((e) => e.id));
+    if (spare(cost('pot_onion_1000') + 2 * cost('ferm_steel_2000')) && buy('pot_onion_1000')) { r1.still = m; r1.stillId = s.production.equipment.find((e) => !before.has(e.id))?.id; }
   }
-  if (R_ORDERS && m >= R_ORDERS[0] && rr.r1.orders == null) {
-    // 증류기 갈래면 새 증류기가 가동된 뒤에(그 전에 지시를 올리면 한도에 걸려 줄어든 채 돈다 — 결과는 같지만 달을 맞춘다)
-    const stillReady = R_STILL2 == null || s.production.equipment.filter((e) => e.catalogId === 'pot_onion_1000' && e.readyMonth <= s.month).length >= 2;
-    if (stillReady) {
-      const kindOf = (id: string) => s.production.recipes.find((r) => r.id === id)?.kind;
-      for (const o of s.production.orders) {
-        const k = kindOf(o.recipeId);
-        const n = k === 'malt' ? R_ORDERS[1] : k === 'soju' ? R_ORDERS[2] : null;
-        if (n != null && o.batchesPerMonth > 0) { const a = applyAction(s, { type: 'setOrder', recipeId: o.recipeId, batchesPerMonth: n }); if (!a.error) s = a.state; }
+  const setOrder = (recipeId: string, n: number) => { const a = applyAction(s, { type: 'setOrder', recipeId, batchesPerMonth: n }); if (a.error) r1.err = a.error; else s = a.state; };
+  const activeRecipes = () => s.production.orders.flatMap((o) => { const r = s.production.recipes.find((x) => x.id === o.recipeId); return r && o.batchesPerMonth > 0 ? [r] : []; });
+  const buyFermenters = () => { for (let k = 0; k < 12 && runPlan(s, true).includes('발효조 부족'); k++) { if (!buy('ferm_steel_2000')) break; r1.ferms = (r1.ferms ?? 0) + 1; } };
+  if (R_ORDERS0 && m >= R_ORDERS0[0] && r1.orders0 == null && r1.orders == null) {
+    for (const [kind, total] of [['malt', R_ORDERS0[1]], ['soju', R_ORDERS0[2]]] as const) { const r = activeRecipes().find((x) => x.kind === kind); if (r) setOrder(r.id, total); }
+    buyFermenters(); r1.orders0 = m;
+  }
+  if (R_ORDERS && m >= R_ORDERS[0] && r1.orders == null) {
+    const still2 = r1.stillId ? s.production.equipment.find((e) => e.id === r1.stillId) : undefined;
+    if (R_STILL2 == null || (still2 && still2.readyMonth <= s.month)) {
+      const active = activeRecipes();
+      for (const [kind, total] of [['malt', R_ORDERS[1]], ['soju', R_ORDERS[2]]] as const) {
+        const r = active.find((x) => x.kind === kind);
+        if (!r) continue;
+        if (!still2) { setOrder(r.id, total); continue; }
+        const have = new Set(s.production.recipes.map((x) => x.id));
+        const { id: _id, ...copy } = structuredClone(r);
+        const a = applyAction(s, { type: 'saveRecipe', recipe: { ...copy, name: `${r.name} 2호`, stillId: still2.id } });
+        if (a.error) { r1.err = a.error; setOrder(r.id, total); continue; }
+        s = a.state;
+        const twin = s.production.recipes.find((x) => !have.has(x.id))!;
+        setOrder(r.id, Math.ceil(total / 2)); setOrder(twin.id, Math.floor(total / 2));
       }
-      rr.r1.orders = m;
+      buyFermenters();
+      r1.orders = m; r1.plan = runPlan(s, true);
     }
   }
+  if (r1.orders != null || r1.orders0 != null) r1.planEnd = runPlan(s, false);
   if (R_RACK != null && m >= R_RACK) {
     const free = s.inventory.casks.filter((c) => !c.contents && !c.owner).length;
     const cap = warehouseCapacity(s), used = s.inventory.casks.length;
-    if (cap - used < 20 && free < 20 && spare(cost('warehouse_rack_100')) && buy('warehouse_rack_100')) rr.r1.racks = (rr.r1.racks ?? 0) + 1;
+    if (cap - used < 20 && free < 20 && spare(cost('warehouse_rack_100')) && buy('warehouse_rack_100')) r1.racks = (r1.racks ?? 0) + 1;
   }
   return s;
 }
