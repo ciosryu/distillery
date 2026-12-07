@@ -45,6 +45,8 @@ async function closeDialogs(p) {
   const brief = p.getByRole('dialog', { name: '이번 달 소식' });
   for (let i = 0; i < 4 && await brief.count(); i++) { await brief.getByRole('button', { name: '확인' }).click().catch(() => {}); await p.waitForTimeout(150); }
   const ack = p.getByRole('button', { name: '이 빌드로 계속' }); if (await ack.count()) await ack.click();
+  const heritage = p.getByRole('dialog', { name: '헤리티지 병입' }); // 12년 첫 병입(캠페인 승리) 뒤 축하 화면 — 머리글을 덮는다
+  if (await heritage.count()) { await heritage.getByRole('button', { name: '판매 목록으로' }).click(); await p.waitForTimeout(400); }
   const cont = p.getByRole('button', { name: '계속 운영 (목표 없이)' }); if (await cont.count()) { await cont.click(); await p.waitForTimeout(400); }
 }
 async function exportSave(p, name) {
@@ -77,6 +79,7 @@ const PATHS = [
   const rows = [];
   const open = async () => {
     const p = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+    p.setDefaultTimeout(15000); // 버튼이 가려지거나 사라지면 기다리지 않고 실패로 적는다(시간 제한이 없으면 한 길에서 멈춘다)
     const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
     await p.goto(url); await p.waitForTimeout(600);
     return { p, errs };
