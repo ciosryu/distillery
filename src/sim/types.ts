@@ -436,6 +436,12 @@ export interface Product {
      * 참 품질 · 원액 맛은 읽지 않는다(I2). 없으면 품질 조건 없음(지금 동작)
      */
     minKnownQuality?: number;
+    /**
+     * [결정 #437 ②] 위스키만 · v16만 — 향미 방향. 없으면 지금처럼 어린 통부터(바이트 그대로).
+     * keep = 제품 병입 때 추정 향미에 가깝게(통 구성 기록의 계열 안에서) · family = 그 계열 통만, 그 안에서 지금 맛에 가깝게.
+     * 읽는 곳은 PROD `economics.ts autoRestockPlan` · 꼴은 PROD `restockFlavor.ts RestockFlavor`와 같다. 선택 필드(#187) — 마이그레이션 · 스키마 번호 그대로
+     */
+    flavor?: { kind: 'keep' } | { kind: 'family'; family: 'bourbon' | 'sherry' | 'wine' };
   };
   /** 수출 안 함 (#266) — 켜면 이 제품은 수출 시장(공항 면세점 포함)에 내지 않는다. 국내·지정면세점(제주) 판매는 그대로. 옛 세이브에는 없다 = 수출에 낸다 */
   noExport?: boolean;
