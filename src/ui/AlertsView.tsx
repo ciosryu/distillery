@@ -10,7 +10,7 @@ import { won } from './format';
 import { useGame } from '../store/game';
 import { useUi } from '../store/ui';
 import { sGradeNow, sGradeRowText } from './sGrade';
-import { cashAlert, contamNote, winDelayNote, fmtWon, lastMonthFlow, loanSchedule, monthTodos, paymentJump, reserveCandidateCasks, spotSaleStake, type TodoTarget } from './alerts';
+import { cashAlert, contamNote, winDelayNote, fmtWon, foldedSummary, lastMonthFlow, loanSchedule, monthTodos, paymentJump, reserveCandidateCasks, splitTodos, spotSaleStake, type TodoTarget } from './alerts';
 import { Button } from './kit';
 import { masterpieceLine } from './Verdict'; // [결정 #433] 「명작」 한 줄(결과 화면과 같은 문구)
 import { PolicySwitchHint } from './PricePolicyPicker'; // 자동 가격 정책 정보 한 줄 (#291 ⑥, MKT)
@@ -151,9 +151,11 @@ export function MonthTodo() {
   const dispatch = useGame((g) => g.dispatch);
   const go = useGo();
   const [closed, setClosed] = useState<string[]>(() => readClosedTodos(s.seed));
+  const [more, setMore] = useState(false);
   useEffect(() => { setClosed(readClosedTodos(s.seed)); }, [s.seed]);
   if (s.status !== 'running') return null;
   const todos = monthTodos(s).filter((t) => !(t.closable && closed.includes(t.id)));
+  const { shown, folded } = splitTodos(todos); // [결정 #462 S3] 길면 6줄만 펼치고 나머지는 「외 n줄」 — danger · 기한 이번 달은 늘 보인다
   const close = (id: string) => { const ids = [...closed, id]; setClosed(ids); writeClosedTodos(s.seed, ids); };
   const tone = { danger: 'text-rose-700 dark:text-rose-400', warn: 'text-amber-800 dark:text-amber-300', info: 'text-stone-700 dark:text-stone-300' } as const;
   // [결정 #373] warn · danger 줄은 크게 · 옅은 배경 · 왼쪽 굵은 테두리, 요약(첫 「 — 」 앞)은 굵게 · 설명은 아랫줄 작은 글자 — 9차 판 오너가 할 일 첫 줄 warn을 "못 봤다"(모든 줄이 12px · 색만 달랐다)
@@ -165,7 +167,7 @@ export function MonthTodo() {
         ? <p className="text-xs text-stone-500">급한 일이 없습니다 — 생산 지시·가격을 확인하고 한 달 진행하세요.</p>
         : (
           <ul className="grid gap-1">
-            {todos.map((t) => (
+            {(more ? todos : shown).map((t) => (
               <li key={t.id} className={`flex flex-wrap items-center justify-between gap-2 ${box[t.level]}`}>
                 {t.level === 'info'
                   ? <span className={`min-w-0 text-xs ${tone.info}`}>• {t.text}</span>
@@ -177,6 +179,12 @@ export function MonthTodo() {
                 </span>
               </li>
             ))}
+            {folded.length > 0 && (
+              <li className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                <span className="min-w-0">{more ? `모두 펼침 — ${todos.length}줄` : `외 ${folded.length}줄 — ${foldedSummary(folded)}`}</span>
+                <Button small variant="ghost" onClick={() => setMore((v) => !v)} title="덜 급한 줄은 접어 둔다 — 위험(빨강) · 기한이 이번 달인 줄은 늘 보인다">{more ? '접기' : `외 ${folded.length}줄 더 보기`}</Button>
+              </li>
+            )}
           </ul>
         )}
     </div>
