@@ -292,13 +292,16 @@ const heldCask = (s: GameState, c: Cask) => HOLD && s.month >= HOLD_FROM && inHo
 // XR_VIP=<달>      그 달에 VIP 라운지 잠금(`facility:visitor_vip` — 지금 단계 y10 = 108개월)을 풀고, 현금이 값 + 고정비 6개월치를 넘는 첫 달에 산다(X0는 원래 VIP를 사지 않는다)
 // XR_STILL2=<달>   그 달에 단식 증류기 잠금(`facility:pot_onion_1000` — MVP 내내 잠김)을 풀고, 같은 현금 조건(증류기 + 발효조 2기 값)으로 증류기 1기를 산다.
 //                  레시피는 증류기에 묶여 있다(`Recipe.stillId`) — 새 증류기가 가동되는 달에 켜진 레시피를 새 증류기 것으로 하나씩 베껴(`saveRecipe` — 사람이 레시피 화면에서 하는 일) 지시를 두 대에 나눈다
+//                  XR_STILL2=win이면 달 대신 12년 승리 뒤에 연다(대안 (다) — 등급이 정해진 뒤라 S를 건드리지 않는다)
 // XR_ORDERS=<달>:<몰트 배치>:<소주 배치>   그 달부터 생산 지시 합계를 바꾼다(X0 기본 = 몰트 4 · 소주 1 = 월 9회 가동 — 증류기 1대 한도 20회 · 디스틸러 1명 한도 20 + 공정/5회).
 //                  증류기를 샀으면 가동되는 달부터. 지시를 바꾼 달 발효조가 모자라면(`orderPlan` 「발효조 부족」) 스테인리스 2,000L를 모자라지 않을 때까지 산다(최대 12기)
 // XR_ORDERS0=<달>:<몰트>:<소주>  XR_STILL2와 함께 — 새 증류기가 오기 전, 있는 1대의 지시부터 올린다(「1대를 먼저 채우고 2기를 산다」)
 // XR_RACK=<달>     그 달부터 숙성고 칸이 모자라면(빈 칸 < 20) 랙 숙성고(+100통)를 산다 — 증산 갈래가 통을 못 채워 막히지 않게
 // #G `r1` = { vip · still · orders(달) · racks · ferms(산 수) · plan: [지시 가동 수, 되는 가동 수, 막힌 까닭…](지시를 바꾼 달 · 설비가 다 들어온 것으로 본 값) · planEnd(판 끝 달 실제) }
 const R_VIP = process.env.XR_VIP ? Number(process.env.XR_VIP) : null;
-const R_STILL2 = process.env.XR_STILL2 ? Number(process.env.XR_STILL2) : null;
+/** XR_STILL2=win — 「12년 승리 뒤에만 연다」(mgt-r1r2.md 5절 대안 (다)): 달 대신 승리(`campaignWon`)한 다음 달부터 */
+const R_STILL2_WIN = process.env.XR_STILL2 === 'win';
+const R_STILL2 = process.env.XR_STILL2 ? (R_STILL2_WIN ? 0 : Number(process.env.XR_STILL2)) : null;
 const R_ORDERS = process.env.XR_ORDERS ? process.env.XR_ORDERS.split(':').map(Number) as [number, number, number] : null;
 const R_ORDERS0 = process.env.XR_ORDERS0 ? process.env.XR_ORDERS0.split(':').map(Number) as [number, number, number] : null;
 const R_RACK = process.env.XR_RACK ? Number(process.env.XR_RACK) : null;
@@ -331,7 +334,7 @@ function r1r2(s: GameState, m: number, run: Run): GameState {
   const spare = (cost: number) => s.finance.cash >= cost + 6 * monthlyFixedCost(s);
   const cost = (id: string) => (EQUIPMENT as Record<string, { cost?: number }>)[id]?.cost ?? 0;
   if (R_VIP != null && m >= R_VIP && r1.vip == null) { unlock('facility:visitor_vip'); if (spare(cost('visitor_vip')) && buy('visitor_vip')) r1.vip = m; }
-  if (R_STILL2 != null && m >= R_STILL2 && r1.still == null) {
+  if (R_STILL2 != null && m >= R_STILL2 && (!R_STILL2_WIN || campaignWon(s)) && r1.still == null) {
     unlock('facility:pot_onion_1000');
     const before = new Set(s.production.equipment.map((e) => e.id));
     if (spare(cost('pot_onion_1000') + 2 * cost('ferm_steel_2000')) && buy('pot_onion_1000')) { r1.still = m; r1.stillId = s.production.equipment.find((e) => !before.has(e.id))?.id; }
