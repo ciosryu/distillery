@@ -89,7 +89,7 @@ export function newScenarioGame(plan: BusinessPlan): GameState {
   if (locked.includes('system:hr')) s.hr.candidates = [];
   if (locked.includes('system:broker')) s.b2b.brokerOffers = [];
   if (locked.includes('system:contracts')) s.b2b.contractOffers = [];
-  // 시작 대출 — 기존 대출 상품을 그대로 실행한다. 같은 상품은 게임 중에 다시 받을 수 없으므로 한도가 겹치지 않는다
+  // 시작 대출 — 기존 대출 상품을 그대로 실행한다. 같은 상품은 이용 중에는 게임 중에 더 받을 수 없으므로 한도가 겹치지 않는다(다 갚으면 다시 받을 수 있다 — [결정 #475])
   for (const f of allocateFunding(tier, plan.loanAmount)) {
     const r = applyAction(s, { type: 'takeLoan', offerId: f.offerId, amount: f.amount });
     if (r.error) throw new Error(`시작 대출 실패 (${f.offerId}): ${r.error}`);
