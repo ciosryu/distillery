@@ -1,6 +1,7 @@
 // [결정 #443 · #458] 「길잡이 따라가기」 측정 (MKT · 읽기 실험 — 게임 규칙 아님 · 봇 출력과 무관)
 // 물음: 판매 카드 · 한 화면 가격표의 길잡이(12개월에 다 팔 값)를 **그대로 따르기만 해도** 값을 몇 번 · 몇 달 손대야 하나.
-//   [결정 #443]의 통과선은 「턴 71 ~ 90의 20달에 손댄 달 7달 이하 · `setPrice` 51번 이하」(기준선 10차 17달 · 102번 · 11차 19달 · 73번 — 옛 화면).
+//   [결정 #443]의 통과선은 [결정 #474]로 「길잡이를 ±15%로 따를 때 20달에 `setPrice` 51번 이하」 하나다(「손댄 달 7달 이하」는 뺐다 — 손댄 달은 참고로 센다).
+//   기준선(옛 화면): 10차 17달 · 102번 · 11차 19달 · 73번.
 //   사람 판 없이는 「넣어 보고 되돌리기」와 재미를 잴 수 없다. 이 스크립트는 **꼭 필요한 손질의 아래쪽 어림**만 잰다.
 // 방법: 사람 판 세이브를 N달(기본 20) 이어 돌린다(사람 행동 없음 — 생산 지시 · 자동 납품 · 자동 통입은 세이브 그대로). 달마다 진행 **전에**
 //   재고가 있고 자동 가격이 꺼진 국내 제품의 길잡이를 뽑아, 지금 값과 τ 넘게 벌어졌으면 길잡이 값으로 고친다(한 달에 제품마다 한 번 · 가격표 「이 값으로」와 같은 손질).
@@ -188,7 +189,7 @@ function followSettled(s0: GameState, tau: number): { sets: number; months: numb
 const binOf = (x: Touch): number => { const d = Math.abs(x.to / x.from - 1); return d < 0.05 ? 0 : d <= 0.15 ? 1 : d <= 0.3 ? 2 : 3; };
 
 const eok = (v: number) => (v / 1e8).toFixed(2);
-console.log(`길잡이 따라가기 — ${N}달 · 길잡이 = ${H}개월에 다 팔 값 · 통과선([결정 #443]) 20달에 손댄 달 ≤ 7 · setPrice ≤ 51`);
+console.log(`길잡이 따라가기 — ${N}달 · 길잡이 = ${H}개월에 다 팔 값 · 통과선([결정 #474]) 20달에 setPrice ≤ 51 (손댄 달은 참고)`);
 for (const f of SAVES) {
   const r = parsePlayFile(readFileSync(f, 'utf8')); if ('error' in r) throw new Error(`${f}: ${r.error}`);
   const s0 = r.save;
@@ -204,7 +205,7 @@ for (const f of SAVES) {
       const k = Math.min(a.nw.length, b.nw.length); // 두 갈래가 모두 돌던 마지막 달
       ended.push(`    ${shelf === 'now' ? '지금' : '평소'} ±${Math.round(tau * 100)}%: 안 손댐 ${a.ended != null ? `${a.ended}개월에 끝` : '끝까지'} · 따라감 ${b.ended != null ? `${b.ended}개월에 끝` : '끝까지'}${k > 0 ? ` · 같은 달(${s0.month + k}개월) 순자산 ${eok(a.nw[k - 1]!)} → ${eok(b.nw[k - 1]!)}억` : ''}`);
     }
-    const pass = b.monthsTouched <= 7 && b.setPrice <= 51 ? '둘 다 통과' : b.monthsTouched <= 7 || b.setPrice <= 51 ? '하나만' : '둘 다 넘음';
+    const pass = b.setPrice <= 51 ? '통과' : '넘음'; // [결정 #474] — 판정은 ±15%로 따를 때만 뜻이 있다(다른 τ 줄은 참고)
     if (process.env.DETAIL && shelf === 'now' && tau === 0.15) detail.push(...[...b.by.entries()].map(([id, e]) => { const l = a.by.get(id)!; return `    ${e.name}: 값 ${e.first.toLocaleString()} → ${e.last.toLocaleString()}원(${e.sets}번) · 판매 ${l.bottles.toLocaleString()} → ${e.bottles.toLocaleString()}병 · 매출 ${eok(l.revenue)} → ${eok(e.revenue)}억`; }));
     console.log(`| ${shelf === 'now' ? '지금' : '평소'} | ±${Math.round(tau * 100)}% | ${a.gaps} / ${a.stocked} | ${a.churn} / ${a.churnPairs} | ${b.setPrice}번 · ${b.monthsTouched}달 | ${pass} | ${a.bottles.toLocaleString()} → ${b.bottles.toLocaleString()} | ${eok(a.contribution)} → ${eok(b.contribution)} | ${eok(a.cash)} → ${eok(b.cash)} | ${eok(a.netWorth)} → ${eok(b.netWorth)} | ${a.stock.toLocaleString()} → ${b.stock.toLocaleString()} |`);
   }
