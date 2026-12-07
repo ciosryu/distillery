@@ -1,4 +1,4 @@
-import { PROD_HANDLERS } from './actions.prod';
+import { PROD_HANDLERS, SOJU_WOOD } from './actions.prod';
 import { usesObservedValuation } from './valuation';
 import { vesselMaterial } from './maturation';
 import { rulesVersionOf } from './rules';
@@ -88,11 +88,24 @@ export function autoFillCasksFor(s: GameState, cfg: AutoFillSettings, kind: stri
 export const onggiAutoFillOn = (s: GameState, cfg: AutoFillSettings | null = autoFillOn(s)): boolean =>
   rulesVersionOf(s) !== 'legacy-v15' && !!cfg?.kinds?.includes('soju');
 
-/** 자동 통입이 넣을 탱크 원액 — 자사 몰트·그레인(설정), [결정 #425] 켜면 자사 소주도. 오래된 것부터 */
+export { SOJU_WOOD }; // 값은 actions.prod.ts(이 파일이 그쪽을 들여오므로 — 순환 피하기)
+
+/**
+ * [결정 #470 R8 · P-PROD-95] 「소주 → 나무 통」 자동 통입 설정 — `casksFor.soju` 키가 있어야 동작한다(기본 끔 · v16만).
+ * [결정 #425] 「소주 → 옹기」(`kinds`의 'soju')와 따로 켜고 끈다. 돌려주는 값: 쓸 통 종류(없으면 아무 나무 통) · 순서 · 한 번에 채울 통 수
+ */
+export function sojuWoodPick(s: GameState, cfg: AutoFillSettings | null = autoFillOn(s)): { types: CaskTypeId[] | null; prefer: AutoFillSettings['prefer']; maxCasks: number } | null {
+  const p = cfg?.casksFor?.soju;
+  if (!p || rulesVersionOf(s) === 'legacy-v15') return null;
+  const max = Math.floor(p.maxCasks ?? SOJU_WOOD.defaultMaxCasks);
+  return { types: p.types?.length ? p.types : null, prefer: p.prefer ?? cfg!.prefer, maxCasks: Math.max(1, Math.min(SOJU_WOOD.maxCasksLimit, Number.isFinite(max) ? max : SOJU_WOOD.defaultMaxCasks)) };
+}
+
+/** 자동 통입이 넣을 탱크 원액 — 자사 몰트·그레인(설정), [결정 #425] 켜면 자사 소주도([결정 #470] 「소주 → 나무 통」을 켜도). 오래된 것부터 */
 export function autoFillLots(s: GameState, cfg: AutoFillSettings): SpiritLot[] {
   const whisky = (cfg.kinds ?? []).filter((k) => k === 'malt' || k === 'grain');
   const kinds: string[] = cfg.kinds?.length ? [...whisky] : ['malt', 'grain'];
-  if (onggiAutoFillOn(s, cfg)) kinds.push('soju');
+  if (onggiAutoFillOn(s, cfg) || sojuWoodPick(s, cfg)) kinds.push('soju');
   return s.inventory.lots.filter((l) => kinds.includes(l.kind) && !l.sourced && l.volumeL >= AUTO_FILL.minLotL && l.abv >= 0.4)
     .sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id));
 }
@@ -148,9 +161,11 @@ export function autoFillPlan(s: GameState, cfg: AutoFillSettings): AutoFillPlanR
     return list;
   };
   const lots = autoFillLots(s, cfg);
-  // [결정 #425] 소주는 옹기에만 · 탱크 소주 제품 몫은 남긴다(켰을 때만 셈 — 꺼져 있으면 소주 원액이 목록에 없다)
-  const onggi = lots.some((l) => l.kind === 'soju') ? autoFillCasks(s, cfg, 'onggi') : [];
-  const reserve = onggi.length ? onggiTankReserve(s, lots) : new Map<string, number>();
+  // [결정 #425] 소주 → 옹기 · 탱크 소주 제품 몫은 남긴다(켰을 때만 셈 — 꺼져 있으면 소주 원액이 목록에 없다)
+  // [결정 #470 R8] 「소주 → 나무 통」을 켰으면 옹기에 넣고 남은 소주를 나무 통에(아래 둘째 단계) — 탱크 소주 제품 몫은 똑같이 남긴다
+  const sojuWood = sojuWoodPick(s, cfg);
+  const onggi = onggiAutoFillOn(s, cfg) && lots.some((l) => l.kind === 'soju') ? autoFillCasks(s, cfg, 'onggi') : [];
+  const reserve = onggi.length || (sojuWood && lots.some((l) => l.kind === 'soju')) ? onggiTankReserve(s, lots) : new Map<string, number>();
   const used = new Set<string>();
   const fillOne = (l: SpiritLot): AutoFillPlanRow => {
     const casks = l.kind === 'soju' ? onggi : woodFor(l.kind);
@@ -192,6 +207,34 @@ export function autoFillPlan(s: GameState, cfg: AutoFillSettings): AutoFillPlanR
   const narrow = (l: SpiritLot) => (autoFillPick(s, cfg, l.kind)?.types?.length ? 0 : 1);
   const rows = new Map<string, AutoFillPlanRow>();
   for (const l of [...lots].sort((a, b) => narrow(a) - narrow(b))) rows.set(l.id, fillOne(l));
+  // [결정 #470 R8] 둘째 단계 — 소주 → 나무 통. 몰트 · 그레인이 통을 다 잡은 **뒤** 남은 빈 나무 통에, 오래된 소주부터, 꽉 차는 통만, 한 번에 `maxCasks`통까지.
+  // 옹기에 넣고(켰으면) · 탱크 소주 제품 몫을 남긴 나머지에서만 떠낸다. 옹기가 꺼져 있으면 「빈 옹기가 모자라」 몫(leftL)은 없다(0)
+  if (sojuWood) {
+    const onggiOn = onggiAutoFillOn(s, cfg);
+    const types = sojuWood.types ? new Set<string>(sojuWood.types) : null;
+    const casks = sortCasks(emptyVessels(s, 'wood').filter((c) => !types || types.has(c.typeId)), sojuWood.prefer);
+    let budget = sojuWood.maxCasks;
+    for (const l of lots) {
+      if (l.kind !== 'soju') continue;
+      const r = rows.get(l.id)!;
+      const entry = Math.min(entryCap, l.abv);
+      let freeL = r.heldL + r.leftL;
+      const woodIds: string[] = [];
+      for (const c of casks) {
+        if (budget <= 0 || freeL < 1) break;
+        if (used.has(c.id)) continue;
+        const needL = (c.sizeL * entry) / l.abv;
+        if (freeL < needL * AUTO_FILL.minLastFill) continue;
+        woodIds.push(c.id);
+        used.add(c.id);
+        freeL -= needL;
+        budget--;
+      }
+      const took = r.heldL + r.leftL - Math.max(0, freeL);
+      const fromLeft = Math.min(r.leftL, took);
+      rows.set(l.id, { ...r, caskIds: [...r.caskIds, ...woodIds], leftL: onggiOn ? r.leftL - fromLeft : 0, heldL: onggiOn ? r.heldL - (took - fromLeft) : 0, ...(woodIds.length ? { woodCasks: woodIds.length } : {}) });
+    }
+  }
   // 「쓰지 않은 다른 빈 통」은 모든 원액이 통을 잡은 뒤에 센다 — 뒤 원액이 다 가져갔으면 여느 「빈 통이 모자라」다
   const spare = wood.filter((c) => !used.has(c.id)).length;
   return lots.map((l) => {
@@ -202,15 +245,17 @@ export function autoFillPlan(s: GameState, cfg: AutoFillSettings): AutoFillPlanR
   });
 }
 
-/** 통입 계획 한 줄 — `pickShort`: 남은 몫(`leftL`)이 「고른 통 종류가 없어서」이고 다른 빈 나무 통이 `otherEmpty`개 있다(R3) */
-export interface AutoFillPlanRow { lot: SpiritLot; caskIds: string[]; heldL: number; leftL: number; reservedL?: number; pickShort?: { otherEmpty: number } }
+/** 통입 계획 한 줄 — `pickShort`: 남은 몫(`leftL`)이 「고른 통 종류가 없어서」이고 다른 빈 나무 통이 `otherEmpty`개 있다(R3). 소주 줄의 `heldL` · `leftL`은 옹기 쪽 몫이다(옹기가 꺼져 있으면 0) */
+export interface AutoFillPlanRow { lot: SpiritLot; caskIds: string[]; heldL: number; leftL: number; reservedL?: number; pickShort?: { otherEmpty: number };
+  /** [결정 #470 R8] 소주 줄만 — `caskIds` 가운데 나무 통 수(뒤쪽 n개). 없으면 0 */
+  woodCasks?: number }
 
 /** [결정 #462 R3] 고른 통 종류를 사람 말로 — 「ex-버번 배럴 · 올로로소 벗」 · 고른 종류가 없으면(순서만 정함) 「아무 통」 */
 export const pickTypesLabel = (types: readonly CaskTypeId[] | undefined): string =>
   types?.length ? types.map((t) => CASKS[t]?.nameKo ?? t).join(' · ') : '아무 통';
 
 /** 미리 보기 — 지금 넣으면 몇 통, 빈 통이 모자라 남는 원액(L · 고른 통이 없어 남는 몫 `pickLeftL` 포함), 덜 찰 끝자리라 탱크에 두는 원액(L). 상태를 바꾸지 않는다 */
-export function autoFillPreview(s: GameState, cfg: AutoFillSettings): { casks: number; leftL: number; heldL: number; tankL: number; pickLeftL?: number; onggi?: { casks: number; tankL: number; reservedL: number; leftL: number; emptyJars: number } } {
+export function autoFillPreview(s: GameState, cfg: AutoFillSettings): { casks: number; leftL: number; heldL: number; tankL: number; pickLeftL?: number; onggi?: { casks: number; tankL: number; reservedL: number; leftL: number; emptyJars: number }; sojuWood?: { casks: number; maxCasks: number; tankL: number; reservedL: number } } {
   const plan = autoFillPlan(s, cfg);
   const w = plan.filter((x) => x.lot.kind !== 'soju');
   const so = plan.filter((x) => x.lot.kind === 'soju');
@@ -223,11 +268,18 @@ export function autoFillPreview(s: GameState, cfg: AutoFillSettings): { casks: n
     ...(w.some((x) => x.pickShort) ? { pickLeftL: w.reduce((t, x) => t + (x.pickShort ? x.leftL : 0), 0) } : {}),
     // [결정 #425] 소주 → 옹기(켰을 때만) — 넣을 옹기 수 · 탱크 소주 · 탱크 소주 제품 몫으로 남길 L · 빈 옹기가 모자라 남는 L
     ...(onggiAutoFillOn(s, cfg) ? { onggi: {
-      casks: so.reduce((n, x) => n + x.caskIds.length, 0),
+      casks: so.reduce((n, x) => n + x.caskIds.length - (x.woodCasks ?? 0), 0),
       tankL: so.reduce((t, x) => t + x.lot.volumeL, 0),
       reservedL: so.reduce((t, x) => t + (x.reservedL ?? 0), 0),
       leftL: so.reduce((t, x) => t + x.leftL, 0),
       emptyJars: autoFillCasks(s, cfg, 'onggi').length,
+    } } : {}),
+    // [결정 #470 R8] 소주 → 나무 통(켰을 때만) — 이번에 넣을 나무 통 수 · 한 번 상한 · 탱크 소주 · 탱크 소주 제품 몫으로 남길 L
+    ...(sojuWoodPick(s, cfg) ? { sojuWood: {
+      casks: so.reduce((n, x) => n + (x.woodCasks ?? 0), 0),
+      maxCasks: sojuWoodPick(s, cfg)!.maxCasks,
+      tankL: so.reduce((t, x) => t + x.lot.volumeL, 0),
+      reservedL: so.reduce((t, x) => t + (x.reservedL ?? 0), 0),
     } } : {}),
   };
 }
@@ -261,6 +313,9 @@ export function handFilledSince(s: GameState, cfg: AutoFillSettings): number {
   }).length;
 }
 
+/** [결정 #425 · #470] 소주 자동 통입 메모의 머리말 — 「자동 통입 — 소주 → 옹기 2개」 · 「… 나무 통 1개」 · 「… 옹기 2개 · 나무 통 1개」 */
+export const AUTO_FILL_SOJU_HEAD = '자동 통입 — 소주 → ';
+
 /** [결정 #462 R3] 「고른 통 없음」 메모의 머리말 — `자동 통입 n통` · `자동 통입 못 함` · `자동 통입 쉼` · `자동 통입 — 소주 → 옹기`와 겹치지 않는다 */
 export const AUTO_FILL_PICK_HEAD = '자동 통입 — 고른 통 없음: ';
 
@@ -291,21 +346,28 @@ export function applyAutoFill(s: GameState, report: MonthReport): void {
   const entryAbv = cfg.entryAbv ?? AUTO_FILL.defaultEntryAbv;
   let filled = 0;
   let jars = 0;
+  let sojuWoodN = 0;
   for (const x of plan) {
     if (!x.caskIds.length) continue;
-    const before = s.inventory.casks.filter((c) => c.contents).length;
+    const full = (ids: readonly string[]) => s.inventory.casks.filter((c) => c.contents && ids.includes(c.id)).length;
+    const woodIds = x.woodCasks ? x.caskIds.slice(-x.woodCasks) : [];
+    const before = full(x.caskIds);
+    const woodBefore = full(woodIds);
     const r = PROD_HANDLERS.fillCasks(s, s, { type: 'fillCasks', lotId: x.lot.id, caskIds: x.caskIds, entryAbv });
     if (r.error) continue;
-    const n = s.inventory.casks.filter((c) => c.contents).length - before;
-    if (x.lot.kind === 'soju') jars += n;
+    const n = full(x.caskIds) - before;
+    const w = full(woodIds) - woodBefore;
+    if (x.lot.kind === 'soju') { jars += n - w; sojuWoodN += w; }
     else filled += n;
   }
-  // [결정 #425] 소주 → 옹기 — 메모 따로(나무 통 메모 · 「통을 사라」는 몰트 · 그레인 몫만)
+  // [결정 #425] 소주 → 옹기 — 메모 따로(나무 통 메모 · 「통을 사라」는 몰트 · 그레인 몫만). [결정 #470 R8] 소주 → 나무 통도 같은 줄에(새 줄을 늘리지 않는다)
   const sojuPlan = plan.filter((x) => x.lot.kind === 'soju');
   if (sojuPlan.length) {
     const kept = sojuPlan.reduce((t, x) => t + (x.reservedL ?? 0), 0);
     const left = sojuPlan.reduce((t, x) => t + x.leftL, 0);
-    if (jars || left >= 1) report.notes.push(`자동 통입 — 소주 → 옹기 ${jars}개${kept >= 1 ? ` · 탱크 소주 제품 몫 ${Math.round(kept).toLocaleString()}L는 탱크에 남김` : ''}${left >= 1 ? ` · 빈 옹기가 모자라 ${Math.round(left).toLocaleString()}L 대기` : ''}`);
+    const onggiOn = onggiAutoFillOn(s, cfg);
+    const to = [onggiOn && (jars || left >= 1 || !sojuWoodN) ? `옹기 ${jars}개` : '', sojuWoodN ? `나무 통 ${sojuWoodN}개` : ''].filter(Boolean).join(' · ');
+    if (jars || sojuWoodN || left >= 1) report.notes.push(`${AUTO_FILL_SOJU_HEAD}${to}${kept >= 1 ? ` · 탱크 소주 제품 몫 ${Math.round(kept).toLocaleString()}L는 탱크에 남김` : ''}${left >= 1 ? ` · 빈 옹기가 모자라 ${Math.round(left).toLocaleString()}L 대기` : ''}`);
   }
   // [결정 #462 R3] 고른 통 종류가 없어 남은 몫 — 원액(주종)마다 한 줄. 「빈 통이 모자라」 메모와 겹치지 않게 그 몫은 아래 leftL에서 뺀다
   const short = plan.filter((x) => x.pickShort);
