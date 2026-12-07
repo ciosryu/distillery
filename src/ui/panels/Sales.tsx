@@ -92,7 +92,7 @@ function qualityText(s: GameState, p: Product): string {
 }
 
 /** 권장가 — F5d(#338 ①): 화면이 부를 때는 아는 품질(`knownView`)로 넘긴다 */
-function currentSuggestedPrice(s: GameState, p: Product): number {
+export function currentSuggestedPrice(s: GameState, p: Product): number {
   const region = regionOf(s);
   const oak = isWhiskyCategory(p.category) ? p.oakMonths ?? (p.ageYears ?? 0) * 12 : null;
   return suggestedPrice(region, p.category, p.bottleMl, p.quality, oak, p.abv, traditionalTaxFactor(region, p.traditional, s.commerce.traditionalReleasedL, s.commerce.traditionalPrevYearL), { oakMonths: p.oakMonths, restMonths: p.restMonths });

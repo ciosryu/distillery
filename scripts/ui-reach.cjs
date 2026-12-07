@@ -8,6 +8,8 @@
 //   npm run build && npx vite preview --port 4317 --strictPort &
 //   node scripts/ui-reach.cjs http://localhost:4317/ <세이브.json> [<세이브.json> …] [--advance] [--widths 1280,1920]
 // --advance: 불러온 뒤 「1개월 진행」을 한 번 누른다(단계 해금 뒤 화면 — 예: 60개월 피니싱).
+// --shots <폴더>: 사람 세이브 재생(1단계 통합 목록 「마 ④」) — 첫 폭에서 탭마다 전체 화면 그림(<세이브>-<탭>.png)과 화면 글(<…>.txt)을 남기고, 끝에 탭별 글자 수 · 조작 요소 수 표를 낸다.
+//   글 파일은 두 빌드 사이에 `diff -r`로 견줄 수 있다(같은 세이브에서 화면 문구가 어떻게 달라졌나). 검사 결과(종료 코드)는 바꾸지 않는다.
 // 증류소 탭은 「숙성 중인 캐스크」를 펼치고 "나머지 n통 더 보기"까지 누른다. 판매 탭은 「한 화면 가격표」를 펼친다. 걸린 것이 하나라도 있으면 종료 코드 1.
 const { chromium } = require('playwright');
 
@@ -16,7 +18,11 @@ const url = args[0];
 const advance = args.includes('--advance');
 const wi = args.indexOf('--widths');
 const widths = wi >= 0 ? args[wi + 1].split(',').map(Number) : [1280, 1920];
-const saves = args.slice(1).filter((a, i, arr) => !a.startsWith('--') && arr[i - 1] !== '--widths');
+const si = args.indexOf('--shots');
+const shots = si >= 0 ? args[si + 1] : null;
+if (shots) require('fs').mkdirSync(shots, { recursive: true });
+const saves = args.slice(1).filter((a, i, arr) => !a.startsWith('--') && arr[i - 1] !== '--widths' && arr[i - 1] !== '--shots');
+const sizes = [];
 if (!url || !saves.length) { console.error('쓰는 법: node scripts/ui-reach.cjs <url> <세이브.json> … [--advance] [--widths 1280,1920]'); process.exit(2); }
 
 /** 페이지 안에서 — 넘치는 칸 안의 손닿지 않는 조작 요소 */
@@ -64,6 +70,13 @@ function hiddenControls() {
           if (await pt.count()) { await pt.first().click().catch(() => {}); await p.waitForTimeout(400); }
         }
         const hid = await p.evaluate(hiddenControls);
+        if (shots && w === widths[0]) {
+          const base = `${shots}/${f.split('/').pop().replace(/\.json$/, '').replace(/^distillery-mvp-/, '').replace(/-\d{12}$/, '')}-${name}`;
+          const text = await p.locator('main').innerText();
+          require('fs').writeFileSync(`${base}.txt`, text + '\n');
+          await p.screenshot({ path: `${base}.png`, fullPage: true });
+          sizes.push({ save: base.split('/').pop(), chars: text.replace(/\s+/g, '').length, lines: text.split('\n').filter((l) => l.trim()).length, controls: await p.locator('main button:visible, main select:visible, main input:visible').count(), height: await p.evaluate(() => document.documentElement.scrollHeight) });
+        }
         const docW = await p.evaluate(() => document.documentElement.scrollWidth);
         if (hid.length || docW > w) row[name] = { hidden: hid.length, sample: [...new Set(hid)].slice(0, 4), ...(docW > w ? { docOverflow: docW } : {}) };
         total += hid.length + (docW > w ? 1 : 0);
@@ -74,6 +87,10 @@ function hiddenControls() {
     }
   }
   await browser.close();
+  if (shots) {
+    console.log('| 세이브-탭 | 글자 | 줄 | 조작 요소 | 화면 높이(px) |\n|---|---|---|---|---|');
+    for (const z of sizes) console.log(`| ${z.save} | ${z.chars.toLocaleString()} | ${z.lines} | ${z.controls} | ${z.height.toLocaleString()} |`);
+  }
   console.log(total ? `걸림 ${total}` : 'REACH_OK');
   process.exit(total ? 1 : 0);
 })();

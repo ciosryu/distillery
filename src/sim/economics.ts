@@ -1219,7 +1219,7 @@ export function autoRestockStarvedMonths(s: GameState, p: Product): number {
 
 // ───────────── [결정 #456] 되풀이 자동 납품 메모 접기 — 「못 채웠다」 · 「목표의 n%까지만」 ─────────────
 // 11차 163개월: 자동 납품 메모가 달 평균 9.3줄 — 「쓸 원액이 없어 못 채웠다」 132건 · 「원액이 모자라 목표의 n%까지만」 43건이 같은 제품에서 몇 달씩 되풀이됐다.
-// #452 통 다툼 메모와 같은 방식: 같은 까닭이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 짧은 한 줄로 접는다. 머리말은 그대로라 머리말로 세는 함수(`autoRestockStarvedMonths` ·
+// #452 통 다툼 메모와 같은 방식: 같은 까닭이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 짧은 한 줄로 접는다(「목표의 n%까지만」은 [P-PROD-94]부터 「최근 12달에 3번」). 머리말은 그대로라 머리말로 세는 함수(`autoRestockStarvedMonths` ·
 // `handRestockCount`)는 그대로 센다. 까닭(메모 전문)이 바뀌면 다시 편다 — 그 뒤 `AUTO_RESTOCK_NOTE_FOLD`달은 전문.
 
 /** 같은 까닭의 「못 채웠다」 · 「목표의 n%까지만」 메모가 이만큼 이어지면 그 뒤로 접는다 `[튜닝]` — #452 통 다툼과 같은 3달 */
@@ -1257,24 +1257,27 @@ export function autoRestockStarvedNote(s: GameState, p: Pick<Product, 'name'>, f
   return n > AUTO_RESTOCK_NOTE_FOLD && folded.length < full.length ? folded : full;
 }
 
-/** 「목표의 n%까지만」이 이 제품 보충 메모에 바로 앞 결산부터 이어진 달 수(이번 달 빼고 · 접힌 메모 포함) */
-export function autoRestockShortRun(s: GameState, p: Pick<Product, 'name'>): number {
+/** 「목표의 n%까지만」 메모를 접을 때 돌아보는 달 수 `[튜닝]` — 모자람은 띄엄띄엄 온다(11차: 옹기소주 116 · 119 · 122 · 123개월) */
+export const AUTO_RESTOCK_SHORT_WINDOW = 12;
+
+/**
+ * [P-PROD-94] 최근 `AUTO_RESTOCK_SHORT_WINDOW`달 결산(이번 달 빼고) 가운데 이 제품 보충 메모에 「목표의 n%까지만」이 있던 달 수(접힌 메모 포함).
+ * 처음([결정 #456])에는 「연달아」 셌는데 11차 163 세이브에서 46건 중 2건만 접혔다. 모자람이 석 달에 한 번꼴이라 6달 창도 3건뿐 — 12달 창이면 13건(prod-restock-blend.md §13)
+ */
+export function autoRestockShortRecent(s: GameState, p: Pick<Product, 'name'>): number {
   const head = restockNote(p);
-  const reps = s.history.reports;
-  let n = 0;
-  for (let i = reps.length - 1; i >= 0 && reps[i]!.notes.some((x) => x.startsWith(head) && x.includes(SHORT_MARK)); i--) n++;
-  return n;
+  return s.history.reports.slice(-AUTO_RESTOCK_SHORT_WINDOW).filter((r) => r.notes.some((x) => x.startsWith(head) && x.includes(SHORT_MARK))).length;
 }
 
 /**
- * 보충 메모 — 모자란 달이 `AUTO_RESTOCK_NOTE_FOLD`달 넘게 이어지면 「목표 …병 = n개월분」 풀이를 빼고 「(n달째)」를 붙인다.
+ * 보충 메모 — 최근 `AUTO_RESTOCK_SHORT_WINDOW`달에 모자란 달이 `AUTO_RESTOCK_NOTE_FOLD`번 있었으면 「목표 …병 = n개월분」 풀이를 빼고 「(최근 12달 n번째)」를 붙인다.
  * 원액(통 번호)은 남긴다 — 플래그십 후보 메모(`tags.ts noteCandidateUse`)가 그 번호로 제품을 찾는다. 표기가 바뀐 달(`relabel`)은 접지 않는다
  */
 export function autoRestockFillNote(s: GameState, p: Pick<Product, 'name'>, a: { added: number; target: number; months: number; used: string; pct: number | null; relabel: string }): string {
   const head = `${restockNote(p)}${a.added.toLocaleString()}병`;
   const short = a.pct != null ? `${SHORT_MARK}${a.pct}%까지만` : '';
-  const n = a.pct != null && !a.relabel ? autoRestockShortRun(s, p) + 1 : 0;
-  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (원액 ${a.used})${short} (${n}달째)`;
+  const n = a.pct != null && !a.relabel ? autoRestockShortRecent(s, p) + 1 : 0;
+  if (n > AUTO_RESTOCK_NOTE_FOLD) return `${head} (원액 ${a.used})${short} (최근 ${AUTO_RESTOCK_SHORT_WINDOW}달 ${n}번째)`;
   return `${head} (목표 ${a.target.toLocaleString()}병 = ${a.months}개월분, 원액 ${a.used})${short}${a.relabel}`;
 }
 
