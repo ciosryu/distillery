@@ -3,6 +3,7 @@ import { ExportShortfallNote } from '../ExportShortfallNote'; // #257
 import { useGame } from '../../store/game';
 import { num, pct, won, wonFull } from '../format';
 import { Badge, Button, Card, ConfirmButton, Empty, Stat, Table, Td } from '../kit';
+import { offerExpiryText } from '../offerExpiry';
 
 /** 수출 시장 (#95, 확장 #100~#109): 수입사 제안·계약·해지, 수출가 조정, 시장 조건, 제품별 현지 소비자가와 판매 */
 export function Exports() {
@@ -73,7 +74,7 @@ export function Exports() {
             {offer && !entry && (
               <div className="mb-3 rounded-md border border-sky-200 bg-sky-50 p-2 text-xs dark:border-sky-900 dark:bg-sky-950/40">
                 <b>{offer.partner}</b> 제안 — 수출가 출고가의 <b>{pct(offer.priceFactor, 0)}</b>(계약 뒤 조정 가능) · 마케팅 분담 월 <b>{won(offer.marketingPerMonth)}</b> · {offer.termMonths}개월 · 연 최소 <b>{num(offer.minBottlesPerYear)}병</b> · 대금 {offer.paymentDelay}개월 뒤
-                {offer.entryCost > 0 && <> · 시장 개척비 <b>{won(offer.entryCost)}</b> ({m.entryMonths}개월 준비)</>} · {offer.expiresMonth - s.month}개월 후 만료
+                {offer.entryCost > 0 && <> · 시장 개척비 <b>{won(offer.entryCost)}</b> ({m.entryMonths}개월 준비)</>} · {offerExpiryText(offer.expiresMonth, s.month)}
                 <div className="mt-1">{offer.entryCost > 0
                   ? <ConfirmButton small variant="primary" disabled={s.finance.cash < offer.entryCost} armKey={`exportoffer-${offer.id}@${s.month}`} armedLabel="한 번 더 누르면 계약" onConfirm={() => dispatch({ type: 'acceptExportOffer', offerId: offer.id })}
                       preview={() => <>{offer.partner}와 {offer.termMonths}개월 계약한다 — 시장 개척비({won(offer.entryCost)})를 지금 낸다(현금 {won(s.finance.cash)} → {won(s.finance.cash - offer.entryCost)}, 해지해도 돌려받지 못한다) · 마케팅 분담 월 {won(offer.marketingPerMonth)} · 연 최소 {num(offer.minBottlesPerYear)}병, 못 채우면 위약금</>}>계약</ConfirmButton>
