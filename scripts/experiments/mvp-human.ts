@@ -80,10 +80,14 @@ const DUMP_MONTHS = [59, 83, 107, 119, 179];
 /** 래퍼 끼움 자리(p8Hooks.ts) — 등록이 없으면 빈 객체라 모든 자리가 아무 일도 하지 않는다 */
 const H = p8Hooks<Policy, Row>();
 import { isBulkKind, spotBidPerLPA } from '../../src/sim/bulk';
+import { printVolume, VolumeTracker } from './uiVolume';
 
 const SEEDS = Number(process.argv[2] ?? 10);
 // METRICS=1 이면 판정 지표 표(MGT-D — 생존·순자산 목표·플래그십·등급·하위 시드)와 자본·유동성 표(MGT-C)를 더 낸다
 const METRICS = process.env.METRICS === '1';
+// UIVOL=1 이면 화면 「양」 표(ARCH — uiVolume.ts: 달마다 할 일 · 결산 메모 줄 수 · 죽은 길)를 더 낸다. 없으면 출력은 그대로다
+const UIVOL = process.env.UIVOL === '1';
+const VOL = new Map<string, VolumeTracker[]>();
 // GAME_TAGS=1 이면 병입·핸드필이 게임의 보호 태그(protectedCaskIds — 플래그십 예비 4통 #260·#300 + 플레이어 보호 태그)를 읽는다(P8 자기 규칙 protect 대신).
 // 기본은 끔 — 지금 P8 결과가 시장·가치 식 v1의 "변경 전 기준"이라(#281, balance-spec.md §7) 재보정(B1-MGT-1) 때 켠다
 const GAME_TAGS = process.env.GAME_TAGS === '1';
@@ -637,7 +641,10 @@ function play(p: Policy, seed: number): Row {
   let bankrupt3 = -1, bankrupt6 = -1, neg = 0, cut = false, cutMonth = -1, minCash = s.finance.cash, minCashMonth = 0, loansMax = 0, whiskyY6to9 = 0;
   const years: Year[] = [];
   const cats = () => new Map([...s.commerce.products, ...s.commerce.productArchive].map((x) => [x.id, x.category]));
+  const vol = UIVOL ? new VolumeTracker() : null;
+  if (vol) VOL.set(p.name, [...(VOL.get(p.name) ?? []), vol]);
   for (let m = 0; m < MONTHS; m++) {
+    vol?.observe(s); // 달 처음 — 사람이 그 달 화면을 여는 때(봇이 움직이기 전)
     for (const [mm, amt] of p.mkt ?? []) if (m === mm) s = act(s, { type: 'setMarketing', amount: amt });
     if (p.maltOff && (m === p.maltOff[0] || m === p.maltOff[1])) s = setOrders(s, sojuBatches(p), m === p.maltOff[0] ? 0 : maltBatches(p));
     // 증산 시점(P8, 오너 답 2026-11-11 "늘려봐야 기다리려면 한참 걸려 소용없다고 판단(오판)"): maltFrom = [그 달, 배치] — 그 달부터 몰트 배치를 바꾼다
@@ -954,3 +961,5 @@ if (CALIB) {
   }
 }
 H.atEnd?.(ALL); // @hook:at-end
+
+if (UIVOL) for (const [name, runs] of VOL) printVolume(`${name} · ${TIER}`, runs);

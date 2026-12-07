@@ -178,13 +178,45 @@ export function onggiIdleNote(s: GameState, report: MonthReport): void {
     report.notes.push(`빈 옹기 ${jars}개가 ${n}개월째 놀고 있다 — 자동 통입에서 「소주 → 옹기」를 켜면 진행할 때 탱크 소주를 옹기에 넣는다(탱크 소주로 파는 제품의 몫은 탱크에 남긴다)`);
 }
 
+/**
+ * [P-PROD-86 (나)] 지난 자동 통입 뒤 손으로 채운 나무 통 수 — 통입한 달(`filledMonth`)이 이번 간격 안(매달이면 이번 달)인 자사 몰트 · 그레인 통.
+ * 틱은 달을 끝에서 넘기므로 진행 전 손 통입은 `filledMonth === s.month`, 지난 자동 통입은 `s.month - 간격`이라 섞이지 않는다.
+ * 옮겨 담은 통(`transferCask`도 `filledMonth`를 적는다)은 통입 뒤 지난 달보다 숙성이 길어 빠진다. 상태 불변
+ */
+export function handFilledSince(s: GameState, cfg: AutoFillSettings): number {
+  const every = Math.max(1, cfg.everyMonths ?? 1);
+  return s.inventory.casks.filter((c) => {
+    const l = c.contents;
+    if (!l || l.sourced || (l.kind !== 'malt' && l.kind !== 'grain') || vesselMaterial(c) !== 'wood' || c.filledMonth == null) return false;
+    const ago = s.month - c.filledMonth;
+    return ago >= 0 && ago < every && l.oakMonths <= ago;
+  }).length;
+}
+
+/** 자동 통입 빈손 메모의 머리말 — `자동 통입 n통` · `자동 통입 못 함`(TurnBrief · playlog-report가 읽는다)과 겹치지 않는다 */
+export const AUTO_FILL_IDLE_HEAD = '자동 통입 쉼 — ';
+
+/**
+ * [P-PROD-86 (나)] 자동 통입이 정한 달에 한 통도 못 넣은 까닭 — **손 통입이 탱크를 먼저 비운 달만** 한 줄(11차 판: 54 ~ 162개월에 손으로 159통을 채웠고,
+ * 자동 통입이 빈손이던 통입 달 69 · 144개월은 아무 말이 없었다 — 둘 다 간격 안에 손 통입 14통 · 8통). 손 통입이 없던 빈손(탱크가 비었거나 끝자리만 남은 달)은
+ * 정상 운영이라 적지 않는다 — 1배치/월 · 200L 통이면 한 달 걸러 끝자리만 남는데 그때마다 적으면 소음이다(끝자리는 통입 칸 미리 보기 · 할 일 줄이 이미 말한다)
+ */
+function autoFillIdleNote(report: MonthReport, cfg: AutoFillSettings, hand: number, heldL: number): void {
+  if (!hand) return;
+  const every = Math.max(1, cfg.everyMonths ?? 1);
+  const when = every === 1 ? '이번 달' : `최근 ${every}개월`;
+  report.notes.push(`${AUTO_FILL_IDLE_HEAD}${when} 손 통입 ${hand}통이 탱크를 먼저 비워 ${heldL >= 1 ? `남은 원액 ${Math.round(heldL).toLocaleString()}L가 한 통을 꽉 채우지 못했다(탱크에 두고 다음 통입 때 합친다)` : '넣을 원액이 없었다'}`);
+}
+
 /** 틱 맨 앞(2단계 생산 전): 켜져 있고 정한 달이면 탱크 원액을 빈 통에 넣는다 */
 export function applyAutoFill(s: GameState, report: MonthReport): void {
   onggiIdleNote(s, report); // [결정 #425] 자동 통입이 꺼져 있어도 매달 본다
   const cfg = autoFillOn(s);
   if (!cfg || !autoFillDue(s, cfg)) return;
+  // [P-PROD-86 (나)] 손 통입 수는 자동 통입이 통을 채우기 전에 센다(아래에서 채우는 통이 섞이지 않게)
+  const hand = handFilledSince(s, cfg);
   const plan = autoFillPlan(s, cfg);
-  if (!plan.length) return;
+  if (!plan.length) { autoFillIdleNote(report, cfg, hand, 0); return; }
   const entryAbv = cfg.entryAbv ?? AUTO_FILL.defaultEntryAbv;
   let filled = 0;
   let jars = 0;
@@ -208,4 +240,5 @@ export function applyAutoFill(s: GameState, report: MonthReport): void {
   const leftL = plan.filter((x) => x.lot.kind !== 'soju').reduce((t, x) => t + x.leftL, 0);
   if (filled) report.notes.push(`자동 통입 ${filled}통 (${(Math.min(entryAbv, 1) * 100).toFixed(1)}%)${leftL >= 1 ? ` — 빈 통이 모자라 탱크 원액 ${Math.round(leftL).toLocaleString()}L가 남았다. 통을 사거나 숙성고를 늘리세요` : ''}`);
   else if (leftL >= 1) report.notes.push(`자동 통입 못 함 — 빈 나무 통이 없다(탱크 원액 ${Math.round(leftL).toLocaleString()}L 대기). 통을 사거나 숙성고를 늘리세요`);
+  else autoFillIdleNote(report, cfg, hand, plan.filter((x) => x.lot.kind !== 'soju').reduce((t, x) => t + x.heldL, 0));
 }
