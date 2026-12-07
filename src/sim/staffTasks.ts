@@ -13,6 +13,8 @@ import { rngFor } from './rng';
 import { FLAGSHIP_RESERVE_TAG } from './tags';
 import { onTask, TASK_VALUES, TASTING_EVERY_MONTHS, tastingEventMonth } from './staffTaskRules';
 import { tanninOutlook } from './warehouse';
+import { vesselMaterial } from './maturation';
+import { rulesVersionOf } from './rules';
 import type { Cask, GameState, MonthReport, Product, Staff } from './types';
 
 /** 소식 창이 읽는 메모 머리 — TurnBrief.tsx turnNews 정규식에 들어 있어야 창에 뜬다 */
@@ -31,6 +33,21 @@ export function agingCheckPicks(s: GameState, n = TASK_VALUES.agingCheck.perMont
     .map((c) => ({ c, reserve: (c.contents!.tagIds ?? []).includes(FLAGSHIP_RESERVE_TAG) ? 1 : 0, pen: pen(c), last: last(c) }))
     .sort((a, b) => b.reserve - a.reserve || b.pen - a.pen || a.last - b.last || a.c.id.localeCompare(b.c.id))
     .slice(0, n).map((x) => x.c);
+}
+
+/**
+ * [결정 #462 S5 · P-MGT-75] 「숙성 점검」을 맡길 수 없는 까닭 — 맛볼 통(목재 기준↑ · `agingCheckPicks`)이 하나도 없을 때. 있으면 null.
+ * 10차 36달 · 11차 2달: 맡겼는데 맛볼 통이 0이라 하는 일이 없었다(대가도 0 — 평소 업무의 작은 덤만 잃는다). 기다릴 개월은 나무 통의 가장 긴 목재로 센다(화면 `agingCheckReach`와 같은 셈)
+ */
+export function agingCheckBlocker(s: GameState): string | null {
+  if (agingCheckPicks(s, 1).length > 0) return null;
+  const min = TASK_VALUES.agingCheck.minOakMonths;
+  const oldest = s.inventory.casks
+    .filter((c) => c.contents && !c.owner && !c.handfill && !c.contaminationKnown && vesselMaterial(c) === 'wood')
+    .reduce((m, c) => Math.max(m, c.contents!.oakMonths), -1);
+  return oldest < 0
+    ? `목재 ${min / 12}년 넘은 통이 없습니다 — 기준에 닿을 나무 통도 없습니다`
+    : `목재 ${min / 12}년 넘은 통이 아직 없습니다 — 가장 오래된 통 ${Math.floor(oldest)}개월 · 첫 통은 ${Math.ceil(min - oldest)}개월 뒤`;
 }
 
 /** 디스틸러 「숙성 점검」 — 대신 맛보기(돈 · 월 샘플 여력 안 씀) · 숨은 오염 찾기 · 분기마다 12년 감점 큰 통 알림 */
@@ -120,7 +137,16 @@ export function runStaffTasks(s: GameState, report: MonthReport): void {
   const held: { tasting?: boolean } = {};
   for (const x of s.hr.staff) {
     if (!x.task) continue;
-    if (x.role === 'distiller' && onTask(x, 'aging_check')) runAgingCheck(s, report, x);
+    if (x.role === 'distiller' && onTask(x, 'aging_check')) {
+      // [결정 #462 S5 · P-MGT-75] 맡긴 채 맛볼 통이 0개가 됐으면(다 병입했거나 · 이 규칙 전에 맡긴 세이브) 분기 첫 달에 평소 업무로 돌린다 — 새 판만.
+      // `taskMonth`는 그대로 둔다(분기에 한 번 바꾸기는 사람이 고른 달로 센다 — 분기 첫 달이라 바로 다시 고를 수 있다)
+      if (rulesVersionOf(s) !== 'legacy-v15' && s.month % 3 === 0 && (x.taskMonth ?? -1) < s.month && agingCheckPicks(s, 1).length === 0) {
+        delete x.task;
+        report.notes.push(`${TASK_NOTE} 숙성 점검(${x.name}): 목재 ${TASK_VALUES.agingCheck.minOakMonths / 12}년 넘은 통이 없어 평소 업무로 돌렸다`);
+        continue;
+      }
+      runAgingCheck(s, report, x);
+    }
     else if (x.role === 'sales' && onTask(x, 'tasting')) runTasting(s, report, x, held);
     else if (x.role === 'warehouse' && onTask(x, 'patrol')) runPatrol(s, report, x);
     else report.notes.push(`${TASK_NOTE} ${x.name}(${ROLE_INFO[x.role].nameKo})에게 맡긴 일을 이 직군은 할 수 없다 — 평소 업무로 본다`);

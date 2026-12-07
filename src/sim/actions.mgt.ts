@@ -13,6 +13,8 @@ import { resolvePending } from './events';
 import { bankScreening, currentLoanPayment, effectiveOffer, inventoryLoanRoom, inventoryLtv } from './loans';
 import { annuityPayment, nid, staffOf } from './util';
 import { rulesVersionOf } from './rules';
+import { agingCheckBlocker } from './staffTasks';
+import { staffTaskOf } from './staffTaskRules';
 import type { StaffStats, StaffTaskId } from './types';
 
 /** 능력치 키 → ROLE_INFO.stats 자리 */
@@ -186,6 +188,9 @@ export const MGT_HANDLERS: Handlers<MgtAction> = {
   },
   assignStaffTask: (s, prev, a) => {
     const x = s.hr.staff.find((y) => y.id === a.staffId);
+    // [결정 #462 S5 · P-MGT-75] 「숙성 점검」은 맛볼 통(목재 7년↑)이 하나도 없으면 맡길 수 없다 — 맡겨도 하는 일이 없다
+    const idle = a.task === 'aging_check' && x?.role === 'distiller' && staffActionsOpen(s) && staffTaskOf(x) !== 'aging_check' ? agingCheckBlocker(s) : null;
+    if (idle) return fail(prev, idle);
     const why = assignStaffTask(s, a.staffId, a.task);
     if (why) return fail(prev, why);
     const def = STAFF_TASKS.find((t) => t.id === a.task)!;

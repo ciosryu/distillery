@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, type GameState, type MonthReport } from './index';
 import { newScenarioGame } from './newScenario';
 import { STAFF_TASKS, staffTasksFor } from './hr';
-import { agingCheckPicks, runStaffTasks, TASK_NOTE, taskEventMonth, tastingProduct } from './staffTasks';
+import { agingCheckBlocker, agingCheckPicks, runStaffTasks, TASK_NOTE, taskEventMonth, tastingProduct } from './staffTasks';
 import { coverageShare, effectiveProcess, monthsToTasting, patrolDetect, TASK_VALUES, tastingEventMonth } from './staffTaskRules';
 import { coverage } from './market';
 import { houseBrand } from './brands';
@@ -89,6 +89,43 @@ describe('[결정 #412] 디스틸러 「숙성 점검」', () => {
     expect(old.filter((c) => (s.inventory.casks.find((x) => x.id === c.id)!.sampleLog?.length ?? 0) > 0)).toHaveLength(4); // 자동 샘플과 같은 읽기 — 손 샘플 횟수(samples)는 늘지 않는다
     expect(old.every((c) => !(s.inventory.casks.find((x) => x.id === c.id)!.samples))).toBe(true);
     expect(r.notes.some((n) => n.startsWith(`${TASK_NOTE} 숙성 점검`))).toBe(true);
+  });
+  it('[결정 #462 S5 · P-MGT-75] 맛볼 통(목재 7년↑)이 0개면 맡길 수 없다 — 까닭에 가장 오래된 통 · 첫 통까지 개월', () => {
+    const s = game();
+    for (const c of s.inventory.casks) delete c.contents; // 통을 다 비운 꼴
+    agedCask(s, 70);
+    const d = role(s, 'distiller');
+    expect(agingCheckBlocker(s)).toBe('목재 7년 넘은 통이 아직 없습니다 — 가장 오래된 통 70개월 · 첫 통은 14개월 뒤');
+    const no = applyAction(s, { type: 'assignStaffTask', staffId: d.id, task: 'aging_check' });
+    expect(no.error).toContain('목재 7년 넘은 통이 아직 없습니다');
+    expect(role(no.state, 'distiller').task).toBeUndefined();
+    agedCask(s, 84); // 기준에 닿은 통 하나
+    expect(agingCheckBlocker(s)).toBeNull();
+    const ok = applyAction(s, { type: 'assignStaffTask', staffId: d.id, task: 'aging_check' });
+    expect(ok.error).toBeUndefined();
+    expect(role(ok.state, 'distiller').task).toBe('aging_check');
+    // 나무 통이 하나도 없으면 「기준에 닿을 통도 없다」
+    for (const c of s.inventory.casks) delete c.contents;
+    expect(agingCheckBlocker(s)).toContain('기준에 닿을 나무 통도 없습니다');
+  });
+  it('[결정 #462 S5] 맡긴 채 맛볼 통이 0개면 분기 첫 달에 평소 업무로 돌린다(소식 한 줄) — 분기 중간 달과 맡긴 달에는 그대로', () => {
+    const s = game(); // 96개월 = 분기 첫 달
+    for (const c of s.inventory.casks) delete c.contents;
+    const d = role(s, 'distiller');
+    d.task = 'aging_check'; d.taskMonth = s.month; // 이 규칙 전에 맡긴 세이브 꼴(행동은 이제 막는다)
+    let r = report(s); runStaffTasks(s, r);
+    expect(d.task).toBe('aging_check'); // 맡긴 달
+    s.month = 97; r = report(s); runStaffTasks(s, r);
+    expect(d.task).toBe('aging_check'); // 분기 중간
+    s.month = 99; r = report(s); runStaffTasks(s, r);
+    expect(d.task).toBeUndefined();
+    expect(r.notes).toContain(`${TASK_NOTE} 숙성 점검(${d.name}): 목재 7년 넘은 통이 없어 평소 업무로 돌렸다`);
+    expect(d.taskMonth).toBe(96); // 사람이 고른 달은 그대로 — 새 분기라 바로 다시 고를 수 있다
+    // 통이 있으면 돌리지 않는다
+    const t = game(); agedCask(t, 90);
+    const e = role(t, 'distiller'); e.task = 'aging_check'; e.taskMonth = 90;
+    t.month = 99; runStaffTasks(t, report(t));
+    expect(e.task).toBe('aging_check');
   });
   it('숨은 오염 통은 맛보다가 찾을 수 있다(달마다 50%) — 찾으면 소식', () => {
     const s = game();

@@ -80,11 +80,12 @@ describe('[결정 #412] 맡길 일 — 분기에 한 번, 고르지 않으면 �
   });
   it('맡긴 일은 달이 지나도 이어진다(고르지 않으면 그대로)', () => {
     const s = opened();
-    const d = s.hr.staff.find((x) => x.role === 'distiller')!;
-    d.task = 'aging_check'; d.taskMonth = s.month;
+    // 영업 시음회로 본다 — 「숙성 점검」은 맛볼 통이 0개면 분기 첫 달에 평소 업무로 돌아간다([결정 #462] S5 — staffTasks.test.ts)
+    const d = s.hr.staff.find((x) => x.role === 'sales')!;
+    d.task = 'tasting'; d.taskMonth = s.month;
     let t = s;
     for (let i = 0; i < 7; i++) t = advanceMonth(t);
-    expect(t.hr.staff.find((x) => x.id === d.id)!.task).toBe('aging_check');
+    expect(t.hr.staff.find((x) => x.id === d.id)!.task).toBe('tasting');
   });
 });
 
