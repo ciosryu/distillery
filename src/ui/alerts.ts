@@ -5,7 +5,7 @@
 import { isFlagshipCandidate } from '../sim/delegateCheck';
 import { caskOutlookQuality, refillOutlookQuality } from '../sim/agedOutlook'; // [H1] 12년 품질 어림(PROD)
 import { regionOf } from '../sim/content/regions';
-import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
+import { midGoalsOf, GRADE, sDelayMonths, sNetWorthTarget, calendar, campaignMinOakMonths, campaignWon, rulesVersionOf, domesticDemands, knownState, BANKRUPT_AFTER_MONTHS, CASH_FLOW_LINES, isBulkKind, selfFundedCash, slotsDifferFromCasks, pendingOrderSlots, slotsUsed, spotQuote, warehouseCapacity, whiskyMinMonths, type Action, type Cask, type CashFlowKey, type GameState, type MonthReport, type Product, stagesOf } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
 import { siblingCrowding, UNSOLD_CAUSE, unsoldCauses } from './unsoldCause'; // [결정 #455] 까닭 ① ~ ③ — 판정 · 문구는 MKT 한 곳(#1449)
 import { CATEGORY } from '../sim/content/categories';
@@ -733,7 +733,7 @@ export function monthTodos(s: GameState): Todo[] {
     const c = productionCutback(s, monthlyFixedCost(s));
     if (c && c.monthsSince >= CUTBACK_HINT.monthsSince && c.cashMonths != null && c.cashMonths >= CUTBACK_HINT.cashMonths && c.extraWhiskyBottlesPerYear > 0) {
       const stock = c.whiskyStock <= 0 ? '위스키 재고 0병' : c.whiskyMonths == null ? `위스키 재고 ${c.whiskyStock.toLocaleString()}병` : `위스키 재고 ${c.whiskyMonths.toFixed(1)}개월 치`;
-      out.push({ id: 'cutback', level: c.stockLow ? 'danger' : 'warn', text: `몰트·그레인을 줄인 지 ${c.monthsSince}개월 — 지금 월 ${c.current}배치(줄이기 전 ${c.before}배치) · 현금은 고정비 ${Math.floor(c.cashMonths)}개월 치 · ${stock}${c.soldOut ? ` · 품절 ${c.soldOut}종` : ''}. 되돌리면 생산비 +${fmtWon(c.extraCostPerMonth)}/월 → 해마다 위스키 약 +${c.extraWhiskyBottlesPerYear.toLocaleString()}병`, action: '생산 지시', target: { anchor: 'mvp-orders' } });
+      out.push({ id: 'cutback', level: c.stockLow ? 'danger' : 'warn', text: `몰트·그레인을 줄인 지 ${c.monthsSince}개월 — 지금 월 ${c.current}배치(줄이기 전 ${c.before}배치) · 현금은 고정비 ${Math.floor(c.cashMonths)}개월 치 · ${stock}${c.soldOut ? ` · 위스키 품절 ${c.soldOut}종` : ''}. 되돌리면 생산비 +${fmtWon(c.extraCostPerMonth)}/월 → 해마다 위스키 약 +${c.extraWhiskyBottlesPerYear.toLocaleString()}병`, action: '생산 지시', target: { anchor: 'mvp-orders' } });
     }
   }
   // A1(PROD 화면 메모, ARCH alerts): 지난달 지시한 배치를 다 못 만들었다 — 지금은 대시보드 결산 메모에만 있어 놓친다. 원인 문구는 생산 단계가 쓴 그대로(원재료·증류기·발효조·취수 허가)
@@ -751,7 +751,7 @@ export function monthTodos(s: GameState): Todo[] {
       if (runs.cap - runs.used >= 3) where.push(`증류기 ${runs.used}/${runs.cap}회 — 생산 지시를 늘릴 자리(${s.commerce.products.some((p) => p.category === SOJU) ? '소주는 다음 달부터 · ' : ''}위스키는 빨라야 ${monthsText(whiskyMinMonths(regionOf(s).whisky))} 뒤부터 판다)`); // [P-MGT-77] 소주는 숙성을 기다리지 않는다(11차 163: 지시 × 2 → 소주 24달 61,450 → 91,490병) · 위스키는 지역의 법정 최소 숙성(한국 1년)
       const vip = EQUIPMENT.visitor_vip;
       if (vip && !isLocked(s, `facility:${vip.id}`) && !s.production.equipment.some((e) => e.catalogId === vip.id)) where.push(`${vip.nameKo.replace(/^비지터 센터 — /, '')}(${fmtWon(vip.cost)} · 월 유지 ${fmtWon(vip.maintenance ?? 0)} — 방문객 매출 · 평판)`);
-      const free = warehouseCapacity(s) - slotsUsed(s);
+      const free = Math.max(0, warehouseCapacity(s) - slotsUsed(s) - pendingOrderSlots(s)); // [마 ③] 숙성고 공간 카드와 같은 셈(도착 예정 통 자리 뺌)
       if (free < 20) where.push(`숙성고 증설(남은 자리 ${free})`);
       const emptyOnggi = s.inventory.casks.filter((c) => !c.contents && vesselMaterial(c) === 'onggi').length;
       if (emptyOnggi >= 3) where.push(`빈 옹기 ${emptyOnggi}개(옹기소주)`);
@@ -817,7 +817,7 @@ export function monthTodos(s: GameState): Todo[] {
   if (tankMalt >= 50 && (!af || afLeft >= 50)) {
     // 몰트·그레인을 넣을 **나무** 통만 센다(P-ARCH-64 — 7차 판: 빈 통 26개 중 6개가 소주용 옹기). 아는 오염만 뺀다(F5b I1 — 숨은 값 직접 읽기 없음)
     const empties = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown && vesselMaterial(c) === 'wood').length;
-    const free = Math.max(0, warehouseCapacity(s) - slotsUsed(s)); // #360 칸
+    const free = Math.max(0, warehouseCapacity(s) - slotsUsed(s) - pendingOrderSlots(s)); // #360 칸 · [마 ③] 쿠퍼리지 도착 예정 통의 자리를 뺀다 — 숙성고 공간 카드(MvpHome)의 「남은 자리」와 같은 값(6차 · 10차 70개월: 12칸 대 8칸 · 도착 예정 4칸)
     out.push(af
       ? { id: 'fill', level: fillLevel, text: `자동 통입이 켜져 있지만 빈 나무 통이 모자라 탱크 몰트·그레인 ${Math.round(afLeft).toLocaleString()}L가 남는다 — 빈 나무 통 ${empties}개 · 남은 자리 ${free}${slotsDifferFromCasks(s) ? '칸' : '통'}. 통을 사거나 숙성고를 늘리세요${waitText}`, action: '통 사기', target: { anchor: 'mvp-space' } }
       : { id: 'fill', level: fillLevel, text: `탱크 몰트·그레인 ${Math.round(tankMalt).toLocaleString()}L 통입 대기 — 빈 나무 통 ${empties}개 · 남은 자리 ${free}${slotsDifferFromCasks(s) ? '칸' : '통'} (통에 넣어야 숙성이 시작된다 · 자동 통입을 켜 둘 수 있다)${waitText}`, action: empties > 0 ? '통입' : '통 사기', target: { anchor: empties > 0 ? 'mvp-fill' : 'mvp-space' } });
