@@ -8,11 +8,11 @@
 import { writeFileSync } from 'node:fs';
 import { advanceMonth, offersExpiringNow, OPS_STOPS, SAFETY_STOPS, stopReasonOf, type GameState, type StopReason } from '../../src/sim';
 import { autoRestockStarvedMonths } from '../../src/sim/economics';
-import { bottleableNow, monthTodos, splitTodos, stockoutGroups, stockoutSoon, TODO_ORDER, TODO_SHOWN } from '../../src/ui/alerts';
+import { bottleableNow, monthTodos, splitTodos, stockoutGroups, stockoutSoon, todoAges, TODO_ORDER, TODO_SHOWN, TODO_STALE_MONTHS } from '../../src/ui/alerts';
 
-interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]; /** [S3 2차] 주의(warn) 이상으로 뜬 종류 */ warnIds: string[]; /** [S3 2차] 품절 줄의 묶음 — 곧 품절 · 지금 채울 수 있다 · 손 보충만 · 맞는 원액 없음 · 직접 병입 · (옛 줄이 말하던) 병입할 통 수 */ so: [number, number, number, number, number, number]; /** [결정 #462 S3] 상한 뒤 — 보이는 줄 · 접힌 종류(주의/안내) · 보이는 줄 가운데 STALE_MONTHS달 넘게 떠 있는 줄 */ shown: number; foldedWarn: string[]; foldedInfo: string[]; staleShown: number }
+interface MonthRow { month: number; ids: string[]; hard: number; notes: string[]; /** [S3 2차] 주의(warn) 이상으로 뜬 종류 */ warnIds: string[]; /** [S3 3차 측정] 줄마다 — 종류 · 글 열쇠(숫자를 뺀 글) · 등급(0 안내 1 주의 2 위험) · 늘 보임(pin) */ lines: { id: string; key: string; lv: 0 | 1 | 2; pin: boolean }[]; /** [S3 2차] 품절 줄의 묶음 — 곧 품절 · 지금 채울 수 있다 · 손 보충만 · 맞는 원액 없음 · 직접 병입 · (옛 줄이 말하던) 병입할 통 수 */ so: [number, number, number, number, number, number]; /** [결정 #462 S3] 상한 뒤 — 보이는 줄 · 접힌 종류(주의/안내) · 보이는 줄 가운데 STALE_MONTHS달 넘게 떠 있는 줄 */ shown: number; foldedWarn: string[]; foldedInfo: string[]; staleShown: number; /** [S3 3차] 접힌 주의 줄 — 새 줄 · 오래된 줄(6달 이상 이어서 봄) */ freshWarnOut: number; staleWarnOut: number }
 /** 「그대로 떠 있다」로 치는 달 수 — S3 다음 걸음(오래된 줄을 먼저 접기)의 근거를 재는 값이고 게임 규칙이 아니다 */
-export const STALE_MONTHS = 6;
+export const STALE_MONTHS = TODO_STALE_MONTHS; // [S3 3차] 화면 규칙의 값과 같다
 
 /** 메모 틀 — 제품 이름 · 숫자를 지워 같은 종류끼리 묶는다(앞 28자) */
 export const noteTemplate = (n: string) => n.replace(/「[^」]*」/g, '「·」').replace(/[\d,.]+/g, 'n').slice(0, 28);
@@ -93,7 +93,7 @@ export class VolumeTracker {
     }
   }
   private lastReport = -1;
-  private since = new Map<string, number>();
+  private seen: string[] = [];
   /** [결정 #471] 봇 판에 온 IB 입찰 — 온 달 · 제안가(현물 견적 × 1.35) */
   bids: { month: number; price: number }[] = [];
   private seenBids = new Set<string>();
@@ -103,14 +103,15 @@ export class VolumeTracker {
     const r = s.history.reports.at(-1);
     const notes = r && r.month !== this.lastReport ? r.notes : [];
     if (r) this.lastReport = r.month;
-    const now = new Set(todos.map((t) => t.id));
-    for (const id of now) if (!this.since.has(id)) this.since.set(id, s.month);
-    for (const id of [...this.since.keys()]) if (!now.has(id)) this.since.delete(id);
-    const { shown, folded } = splitTodos(todos);
+    // [S3 3차] 화면과 같은 길 — 본 줄 기록(todoAges)으로 나이를 내고 같은 등급 안에서 새 줄 먼저. UIVOL_AGES=0이면 3차 전(나이 무시) 규칙으로 접는다(나이는 그대로 센다)
+    const aged = todoAges(todos, this.seen, s.month);
+    this.seen = aged.next;
+    const { shown, folded } = splitTodos(todos, TODO_SHOWN, process.env.UIVOL_AGES === '0' ? undefined : aged.ages);
+    const old = (t: { id: string }) => (aged.ages.get(t.id) ?? 0) >= TODO_STALE_MONTHS;
     const kind = (t: { id: string }) => t.id.split(':')[0]!;
-    this.rows.push({ month: s.month, ids: todos.map(kind), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes], warnIds: todos.filter((t) => t.level !== 'info').map(kind), so: (() => { const o = stockoutSoon(s); const g = stockoutGroups(s, o.empty); return [o.soon.length, g.fill.length, g.byHand.length, g.none.length, g.other.length, o.empty.length ? bottleableNow(s).ready : 0] as [number, number, number, number, number, number]; })(),
+    this.rows.push({ month: s.month, ids: todos.map(kind), hard: todos.filter((t) => t.level !== 'info').length, notes: [...notes], warnIds: todos.filter((t) => t.level !== 'info').map(kind), lines: todos.map((t) => ({ id: t.id, key: `${t.id}|${t.text.replace(/[\d,.]+/g, '#')}`, lv: t.level === 'danger' ? 2 : t.level === 'warn' ? 1 : 0, pin: !!t.pin })), so: (() => { const o = stockoutSoon(s); const g = stockoutGroups(s, o.empty); return [o.soon.length, g.fill.length, g.byHand.length, g.none.length, g.other.length, o.empty.length ? bottleableNow(s).ready : 0] as [number, number, number, number, number, number]; })(),
       shown: shown.length, foldedWarn: folded.filter((t) => t.level !== 'info').map(kind), foldedInfo: folded.filter((t) => t.level === 'info').map(kind),
-      staleShown: shown.filter((t) => s.month - this.since.get(t.id)! >= STALE_MONTHS).length });
+      staleShown: shown.filter(old).length, freshWarnOut: folded.filter((t) => t.level !== 'info' && !old(t)).length, staleWarnOut: folded.filter((t) => t.level !== 'info' && old(t)).length });
   }
 }
 
@@ -132,6 +133,54 @@ function spans(rows: MonthRow[], keysOf: (r: MonthRow) => string[]): Map<string,
   return out;
 }
 
+/**
+ * [S3 3차 측정] 「오래 뜬 줄 먼저 접기」 후보 — 달마다 본다고 치고(봇 판) 규칙마다 보이는 줄을 다시 센다. 화면 코드와 무관한 오프라인 계산.
+ * 나이 = 같은 열쇠가 이어서 뜬 달 수(한 달 빠졌다 돌아온 것은 잇는다 — 깜빡임). 열쇠: `id`만 / `id + 숫자를 뺀 글`(글이 바뀌면 새 줄).
+ * 규칙: now = 3차 전(상한 6 · 위험 · pin 먼저 → 주의 → 안내) · R = 넣은 것(같은 등급 안에서 새 줄 먼저 — `splitTodos` ages) · A′ = 나이가 등급보다 먼저(새 주의 → 새 안내 → 오래된 주의 → 오래된 안내) · B = 오래된 주의 · 안내는 늘 접는다(보이는 줄이 3 미만이면 오래된 줄로 채운다)
+ */
+function staleFoldTable(runs: VolumeTracker[]): void {
+  const STALE = Number(process.env.UIVOL_STALE ?? 6), CAP = TODO_SHOWN, MIN_B = 3;
+  type L = MonthRow['lines'][number] & { age: number; ageId: number };
+  const per: { month: number; lines: L[] }[] = [];
+  let changed = 0, changedStale = 0, lineMonths = 0;
+  for (const t of runs) {
+    const start = new Map<string, { since: number; last: number }>(), startId = new Map<string, { since: number; last: number }>();
+    const prevKey = new Map<string, string>();
+    for (const r of t.rows) {
+      const age = (m: Map<string, { since: number; last: number }>, k: string) => { const o = m.get(k); if (!o || r.month - o.last > 2) { m.set(k, { since: r.month, last: r.month }); return 0; } o.last = r.month; return r.month - o.since; };
+      const ls = r.lines.map((l) => ({ ...l, ageId: age(startId, l.id), age: age(start, l.key) }));
+      for (const l of ls) { lineMonths++; const pk = prevKey.get(l.id); if (pk && pk !== l.key) { changed++; if (l.ageId >= STALE) changedStale++; } }
+      prevKey.clear(); for (const l of ls) prevKey.set(l.id, l.key);
+      per.push({ month: r.month, lines: ls });
+    }
+  }
+  const split = (ls: L[], rule: 'now' | 'R' | 'A' | 'B', by: 'age' | 'ageId'): Set<L> => {
+    const keep = new Set<L>(ls.filter((l) => l.lv === 2 || l.pin));
+    if (ls.length <= CAP + 1 && rule !== 'B') return new Set(ls);
+    const fresh = (l: L) => l[by] < STALE;
+    const order = rule === 'now' ? [ls.filter((l) => l.lv === 1), ls.filter((l) => l.lv === 0)]
+      : rule === 'R' ? [ls.filter((l) => l.lv === 1 && fresh(l)), ls.filter((l) => l.lv === 1 && !fresh(l)), ls.filter((l) => l.lv === 0 && fresh(l)), ls.filter((l) => l.lv === 0 && !fresh(l))]
+      : rule === 'A' ? [ls.filter((l) => l.lv === 1 && fresh(l)), ls.filter((l) => l.lv === 0 && fresh(l)), ls.filter((l) => l.lv === 1 && !fresh(l)), ls.filter((l) => l.lv === 0 && !fresh(l))]
+      : [ls.filter((l) => l.lv === 1 && fresh(l)), ls.filter((l) => l.lv === 0 && fresh(l))];
+    for (const g of order) for (const l of g) if (keep.size < CAP) keep.add(l);
+    if (rule === 'B') for (const g of [ls.filter((l) => l.lv === 1 && !fresh(l)), ls.filter((l) => l.lv === 0 && !fresh(l))]) for (const l of g) if (keep.size < MIN_B) keep.add(l);
+    return ls.length - keep.size <= 1 ? new Set(ls) : keep;
+  };
+  const pct = (xs: boolean[]) => `${Math.round((xs.filter(Boolean).length / Math.max(1, xs.length)) * 100)}%`;
+  console.log(`\n**「오래 뜬 줄 먼저 접기」 후보(S3 3차 측정 · 오래됨 = ${STALE}달 이상 이어서 뜸 · 달마다 본다고 침)**\n`);
+  console.log('| 연차 | 규칙 | 보이는 줄(평균) | 보이는 줄 가운데 오래된 줄(평균) | 새 주의 줄이 접힌 달 | 오래된 주의 줄이 접힌 달 | 접힌 오래된 주의 줄(평균) |');
+  console.log('|---|---|---|---|---|---|---|');
+  for (const [a0, a1] of [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15]] as const) {
+    const ms = per.filter((x) => x.month >= a0 * 12 && x.month < a1 * 12);
+    if (!ms.length) continue;
+    for (const [name, rule, by] of [['3차 전(상한 6 · 나이 무시)', 'now', 'age'], ['**넣은 것** — 등급 안에서 새 줄 먼저 · 글 열쇠', 'R', 'age'], ['등급 안에서 새 줄 먼저 — 종류 열쇠', 'R', 'ageId'], ['A′ 나이가 등급보다 먼저(새 안내 > 오래된 주의) — 글 열쇠', 'A', 'age'], [`B 오래된 줄은 늘 접음(최소 ${MIN_B}줄) — 글 열쇠`, 'B', 'age']] as const) {
+      const res = ms.map((x) => { const keep = split(x.lines, rule, by); const out = x.lines.filter((l) => !keep.has(l)); return { shown: keep.size, staleShown: [...keep].filter((l) => l.age >= STALE).length, freshWarnOut: out.filter((l) => l.lv >= 1 && l.age < STALE).length, staleWarnOut: out.filter((l) => l.lv >= 1 && l.age >= STALE).length }; });
+      console.log(`| ${a0 + 1} ~ ${a1} | ${name} | ${avg(res.map((x) => x.shown)).toFixed(1)} | ${avg(res.map((x) => x.staleShown)).toFixed(1)} | ${pct(res.map((x) => x.freshWarnOut > 0))} | ${pct(res.map((x) => x.staleWarnOut > 0))} | ${avg(res.map((x) => x.staleWarnOut)).toFixed(1)} |`);
+    }
+  }
+  console.log(`\n- 같은 종류의 줄이 이어지면서 글(숫자 빼고)이 바뀐 것: 줄 · 달 ${lineMonths.toLocaleString()} 가운데 ${changed.toLocaleString()}번(${((changed / Math.max(1, lineMonths)) * 100).toFixed(1)}%) — 그 가운데 종류로는 「오래된 줄」이던 것 ${changedStale.toLocaleString()}번(종류 열쇠로 접으면 가려질 수 있는 바뀐 글)`);
+}
+
 /** 여러 판을 묶어 표 셋을 낸다(마크다운) */
 export function printVolume(label: string, runs: VolumeTracker[]): void {
   const N = runs.length;
@@ -149,19 +198,20 @@ export function printVolume(label: string, runs: VolumeTracker[]): void {
 
   // [결정 #462 S3] 상한(TODO_SHOWN) 뒤 — 보이는 줄 · 접힌 줄. 봇은 「닫기」 · 「펼치기」를 누르지 않는다
   console.log(`\n**상한 ${TODO_SHOWN}줄 뒤([결정 #462 S3] \`splitTodos\`)**\n`);
-  console.log(`| 연차 | 전체 줄 평균 | 보이는 줄 평균 | 최대 | 접힌 달 | 주의가 접힌 달 | 상한을 넘겨 보인 달 | 보이는 줄 가운데 ${STALE_MONTHS}달 이상 떠 있는 줄(평균 · 한 번 사라졌다 다시 뜬 줄은 다시 센다) |`);
-  console.log('|---|---|---|---|---|---|---|---|');
+  console.log(`| 연차 | 전체 줄 평균 | 보이는 줄 평균 | 최대 | 접힌 달 | 주의가 접힌 달 | 상한을 넘겨 보인 달 | 보이는 줄 가운데 ${STALE_MONTHS}달 이상 떠 있는 줄(평균 · 글이 바뀌면 새 줄 · 한 달 빠졌다 돌아온 줄은 잇는다) | 새 주의 줄이 접힌 달 | 오래된 주의 줄이 접힌 달 |`);
+  console.log('|---|---|---|---|---|---|---|---|---|---|');
   const pct = (xs: boolean[]) => `${Math.round((xs.filter(Boolean).length / Math.max(1, xs.length)) * 100)}%`;
   for (let y = 0; y * 12 <= maxMonth; y++) {
     const rs = runs.flatMap((t) => t.rows.filter((r) => Math.floor(r.month / 12) === y));
     if (!rs.length) continue;
-    console.log(`| ${y + 1} | ${avg(rs.map((r) => r.ids.length)).toFixed(1)} | ${avg(rs.map((r) => r.shown)).toFixed(1)} | ${Math.max(...rs.map((r) => r.shown))} | ${pct(rs.map((r) => r.foldedWarn.length + r.foldedInfo.length > 0))} | ${pct(rs.map((r) => r.foldedWarn.length > 0))} | ${pct(rs.map((r) => r.shown > TODO_SHOWN && r.foldedWarn.length + r.foldedInfo.length > 0))} | ${avg(rs.map((r) => r.staleShown)).toFixed(1)} |`);
+    console.log(`| ${y + 1} | ${avg(rs.map((r) => r.ids.length)).toFixed(1)} | ${avg(rs.map((r) => r.shown)).toFixed(1)} | ${Math.max(...rs.map((r) => r.shown))} | ${pct(rs.map((r) => r.foldedWarn.length + r.foldedInfo.length > 0))} | ${pct(rs.map((r) => r.foldedWarn.length > 0))} | ${pct(rs.map((r) => r.shown > TODO_SHOWN && r.foldedWarn.length + r.foldedInfo.length > 0))} | ${avg(rs.map((r) => r.staleShown)).toFixed(1)} | ${pct(rs.map((r) => r.freshWarnOut > 0))} | ${pct(rs.map((r) => r.staleWarnOut > 0))} |`);
   }
   const all = runs.flatMap((t) => t.rows);
   const foldCount = (pick: (r: MonthRow) => string[]) => { const m = new Map<string, number>(); for (const r of all) for (const k of new Set(pick(r))) m.set(k, (m.get(k) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
   const line = (xs: [string, number][]) => xs.slice(0, 10).map(([k, n]) => `${k} ${Math.round((n / all.length) * 100)}%`).join(' · ') || '없음';
   console.log(`\n- 주의(warn)인데 접힌 종류(전체 달 가운데): ${line(foldCount((r) => r.foldedWarn))}`);
   console.log(`- 안내(info)로 접힌 종류: ${line(foldCount((r) => r.foldedInfo))}`);
+  staleFoldTable(runs);
   // [S3 2차] 종류마다 뜬 달 · 그 가운데 주의 이상인 달 — 등급을 바꾼 줄의 전 · 후를 본다
   const LEVEL_WATCH = ['stockout', 'soju-supply', 'restock-starved', 'restock-short', 'casks-low', 'idle-cash'];
   console.log('\n**종류마다 뜬 달 / 주의 이상으로 뜬 달(전체 달 가운데)**\n');
