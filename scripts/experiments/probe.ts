@@ -16,6 +16,7 @@ import type { GameState, MonthReport } from '../../src/sim/types';
 export const PROBE = {
   /** ② 현금이 이만큼(개월치 지출) 넘으면 「쌓였다」 */ idleCashMonths: 12,
   /** ⑤ 아는 품질 − 참 품질이 이보다 크면 어긋남(11차 163개월: 20 ~ 31) */ qualityGap: 10,
+  /** ⑤ [결정 #453] 흔적을 재는 값(MKT 권고 · 통합 목록 3.1절 F2) — 이 점수 이상 벌어진 진열 제품-달 ÷ 재고 있는 제품-달 */ qualityGapWide: 15,
   /** ⑤ 재고가 있는데 이 달 수만큼 0병 */ unsoldMonths: 3,
   /** ⑤ 같은 메모가 이 창(개월) 안에 이만큼 되풀이 */ memoWindow: 24, memoRepeat: 6,
   /** ③ 사람 실측 단가(분) — 10 · 11차 첫 72턴 최소제곱 어림(`docs/playtest/11/mgt.md` 72개월 5절). 턴 고정은 두 판의 가운데 */
@@ -29,7 +30,7 @@ export interface ProbeResult {
   /** ② */ idleCash: { months: number; first: number | null; noSinkMonths: number | null; noSinkFirst: number | null };
   /** ③ 봇: 달라진 것 수(자동 포함) — 새 로트 · 값이 바뀐 제품 · 새로 찬 통 */ changes: { lots: number; prices: number; fills: number } | null;
   /** ④ */ bottleneck: { stockoutBottles: number; stockoutMonths: number; retailFullMonths: number; emptyCaskShareEnd: number | null };
-  /** ⑤ */ anomalies: { qualityGapProductMonths: number | null; qualityGapMax: number | null; unsoldProductMonths: number | null; repeatedMemos: number; topMemo: string | null; topMemoCount: number; expiredOffers: number };
+  /** ⑤ */ anomalies: { qualityGapProductMonths: number | null; /** 15점↑ 제품-달 */ qualityGapWideProductMonths: number | null; /** 재고 있는 진열 제품-달(분모) */ stockedProductMonths: number | null; /** 15점↑ ÷ 재고 있는 제품-달 */ qualityGapWideShare: number | null; qualityGapMax: number | null; unsoldProductMonths: number | null; repeatedMemos: number; topMemo: string | null; topMemoCount: number; expiredOffers: number };
 }
 
 const yearOf = (m: number) => Math.floor(m / 12) + 1;
@@ -68,6 +69,7 @@ export class Probe {
   private stockout = 0; private stockoutMonths = 0; private retailFull = 0;
   private emptyShare: number | null = null;
   private gapPM: number | null = null; private gapMax: number | null = null;
+  private gapWidePM: number | null = null; private stockedPM: number | null = null;
   private unsoldPM: number | null = null;
   private zeroRun = new Map<string, number>();
   private memos = new Map<string, number[]>();
@@ -101,10 +103,12 @@ export class Probe {
       const casks = s.inventory.casks.filter((c) => !c.owner);
       this.emptyShare = casks.length ? casks.filter((c) => !c.contents).length / casks.length : null;
       const sold = new Map(r.sales.map((x) => [x.productId, x.bottles]));
-      this.gapPM ??= 0; this.unsoldPM ??= 0;
+      this.gapPM ??= 0; this.unsoldPM ??= 0; this.gapWidePM ??= 0; this.stockedPM ??= 0;
       for (const p of s.commerce.products) {
         if (p.dutyFreeOnly || p.stockBottles <= 0) { this.zeroRun.delete(p.id); continue; }
         const gap = knownProductQuality(s, p).q - p.quality;
+        this.stockedPM++;
+        if (gap >= PROBE.qualityGapWide) this.gapWidePM++;
         if (gap > PROBE.qualityGap) { this.gapPM++; this.gapMax = Math.max(this.gapMax ?? 0, gap); }
         const run = (sold.get(p.id) ?? 0) > 0 ? 0 : (this.zeroRun.get(p.id) ?? 0) + 1;
         this.zeroRun.set(p.id, run);
@@ -145,7 +149,7 @@ export class Probe {
       idleCash: { months: this.idle, first: this.idleFirst, noSinkMonths: this.noSink, noSinkFirst: this.noSinkFirst },
       changes: this.changes,
       bottleneck: { stockoutBottles: this.stockout, stockoutMonths: this.stockoutMonths, retailFullMonths: this.retailFull, emptyCaskShareEnd: this.emptyShare },
-      anomalies: { qualityGapProductMonths: this.gapPM, qualityGapMax: this.gapMax, unsoldProductMonths: this.unsoldPM, repeatedMemos: repeated, topMemo: top, topMemoCount: topN, expiredOffers: this.expired },
+      anomalies: { qualityGapProductMonths: this.gapPM, qualityGapWideProductMonths: this.gapWidePM, stockedProductMonths: this.stockedPM, qualityGapWideShare: this.stockedPM ? (this.gapWidePM ?? 0) / this.stockedPM : null, qualityGapMax: this.gapMax, unsoldProductMonths: this.unsoldPM, repeatedMemos: repeated, topMemo: top, topMemoCount: topN, expiredOffers: this.expired },
     };
   }
 }
