@@ -4,6 +4,7 @@ import { flushSave, loadGame, queueSave, saveNow } from './persist';
 import { useUi } from './ui';
 import { advanceKindOf, fillTally, recordAdvance, parsePlayFile, recordAction, recordFill, recordBuild, recordTurns, recordUndo, replacePlaylog, resetPlaylog, setNextAdvance } from './playlog';
 import { BUILD_ID } from '../build';
+import { restoreUiMarks } from './uiMarks';
 
 // 불변식 매달 검사 (INV-ARCH-1, architecture §9.5) — 개발 빌드(vite dev)만 콘솔에 적는다. 배포 빌드는 불러올 때만(persist.ts)
 if (import.meta.env.DEV) setInvariantMode('warn');
@@ -153,6 +154,7 @@ export const useGame = create<GameStore>((set) => {
       const r = parsePlayFile(text);
       if ('error' in r) { toast('error', r.error); return false; }
       replacePlaylog(r.playlog);
+      if (r.ui) restoreUiMarks(r.ui); // [결정 #462 R6] 닫은 할 일 · 띠 — 옛 파일(표시 없음)이면 이 기기 것을 그대로 둔다
       recordBuild(r.save.month); // 불러온 판을 이 빌드로 이어 한다 — 바뀐 달을 남긴다(#227·#241)
       undoState = null; set({ undoInfo: null });
       lastMonth = r.save.month; // 불러온 달까지를 새 진행으로 기록하지 않는다

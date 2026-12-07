@@ -14,6 +14,7 @@ import { cashAlert, contamNote, winDelayNote, fmtWon, lastMonthFlow, loanSchedul
 import { Button } from './kit';
 import { masterpieceLine } from './Verdict'; // [결정 #433] 「명작」 한 줄(결과 화면과 같은 문구)
 import { PolicySwitchHint } from './PricePolicyPicker'; // 자동 가격 정책 정보 한 줄 (#291 ⑥, MKT)
+import { readMark, UI_MARKS_EVENT, writeMark } from '../store/uiMarks';
 
 /** 증류소 탭의 접힌 블록을 여는 신호 — detail = 블록 id(= 스크롤 앵커). MvpHome의 useFold가 듣는다 (#182) */
 export const OPEN_FOLD_EVENT = 'mvp-open-fold';
@@ -140,10 +141,9 @@ function ProductionTruth({ s }: { s: Parameters<typeof productionValue>[0] }) {
   );
 }
 
-// [결정 #448] 닫은 할 일 id — 판(시드)별 브라우저 저장. 상태 밖이라 시뮬레이션 · 세이브에 닿지 않는다. 막히면 이번 화면에서만 닫힌다
-const TODO_CLOSED_KEY = 'distillery-tycoon/todo-closed';
-export const readClosedTodos = (seed: number): string[] => { try { const v = JSON.parse(localStorage.getItem(TODO_CLOSED_KEY) ?? 'null') as { seed: number; ids: string[] } | null; return v && v.seed === seed && Array.isArray(v.ids) ? v.ids : []; } catch { return []; } };
-const writeClosedTodos = (seed: number, ids: string[]) => { try { localStorage.setItem(TODO_CLOSED_KEY, JSON.stringify({ seed, ids })); } catch { /* 저장 막힘 */ } };
+// [결정 #448] 닫은 할 일 id — 판(시드)별 브라우저 저장. 시뮬레이션 상태 밖이고, 내보내는 파일에는 같이 실린다([결정 #462 R6] `store/uiMarks.ts`). 막히면 이번 화면에서만 닫힌다
+export const readClosedTodos = (seed: number): string[] => readMark('closedTodos', seed);
+const writeClosedTodos = (seed: number, ids: string[]) => { writeMark('closedTodos', seed, ids); };
 
 /** ③ 이번 달 할 일 — 증류소 탭 맨 위. 놓치기 쉬운 신호(통입 대기·병입 시기·샘플 시기·대출 거치 종료)를 급한 순서로 */
 export function MonthTodo() {
@@ -151,7 +151,12 @@ export function MonthTodo() {
   const dispatch = useGame((g) => g.dispatch);
   const go = useGo();
   const [closed, setClosed] = useState<string[]>(() => readClosedTodos(s.seed));
-  useEffect(() => { setClosed(readClosedTodos(s.seed)); }, [s.seed]);
+  useEffect(() => {
+    setClosed(readClosedTodos(s.seed));
+    const on = () => setClosed(readClosedTodos(s.seed)); // 파일을 불러오면 그 파일의 닫기 표시로 바뀐다(같은 시드여도)
+    window.addEventListener(UI_MARKS_EVENT, on);
+    return () => window.removeEventListener(UI_MARKS_EVENT, on);
+  }, [s.seed]);
   if (s.status !== 'running') return null;
   const todos = monthTodos(s).filter((t) => !(t.closable && closed.includes(t.id)));
   const close = (id: string) => { const ids = [...closed, id]; setClosed(ids); writeClosedTodos(s.seed, ids); };
