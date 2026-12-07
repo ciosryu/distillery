@@ -86,9 +86,9 @@ for (const path of SAVES) {
 const filled = new Set(rows.filter((r) => r.fills > 0).map((r) => `${r.save}|${r.name}`));
 const shown = rows.filter((r) => filled.has(`${r.save}|${r.name}`));
 console.log(`\n**R4 재생 — ${N}달 · 세이브 ${SAVES.length}개 · 채운 제품 ${filled.size}건**\n`);
-console.log('| 세이브 | 제품 | 방식 | 채운 달 | 병 | 일부 · 못 채움 달 | 품절 달 | 참 품질 | 참 향미 이동(달 평균) | 아는 향미 이동(끝) | 매출(백만) |');
-console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
-for (const r of shown) console.log(`| ${r.save} | ${r.name} | ${r.variant} | ${r.fills} | ${r.bottles.toLocaleString()} | ${r.short} | ${r.out} | ${r.q0.toFixed(1)}→${r.q1.toFixed(1)} | ${r.drift.toFixed(1)} | ${r.known.toFixed(1)} | ${Math.round(r.revenue / 1e6)} |`);
+console.log('| 세이브 | 제품 | 방식 | 채운 달 | 병 | 일부 · 못 채움 달 | 품절 달 | 참 품질 | 참 향미 이동(달 평균) | 채운 달 한 번 걸음 | 아는 향미 이동(끝) | 매출(백만) |');
+console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+for (const r of shown) console.log(`| ${r.save} | ${r.name} | ${r.variant} | ${r.fills} | ${r.bottles.toLocaleString()} | ${r.short} | ${r.out} | ${r.q0.toFixed(1)}→${r.q1.toFixed(1)} | ${r.drift.toFixed(1)} | ${Number.isNaN(r.fstep) ? '—' : r.fstep.toFixed(2)} | ${r.known.toFixed(1)} | ${Math.round(r.revenue / 1e6)} |`);
 console.log(`\n| 합계(${filled.size}건) | 채운 달 | 병 | 일부 · 못 채움 달 | 품절 달 | 참 향미 이동 평균 | 매출 합(백만) |\n| --- | --- | --- | --- | --- | --- | --- |`);
 for (const v of VARIANTS) {
   const rs = shown.filter((r) => r.variant === v);
