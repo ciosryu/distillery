@@ -113,7 +113,7 @@ export function TurnBrief() {
   const feed = sum ? feedDigest(s, sum.months) : { total: 0, pos: 0, neg: 0, top: null }; // [결정 #400]
   if (seen === s.month || (!pending && !events.length && !notes.length && !unlocks.length && !fresh.length && !sum)) return null;
   const close = () => { writeSeen(s.seed, s.month); writeSeenTodos(s.seed, todos.filter((t) => t.level !== 'info').map((t) => t.id)); setSeen(s.month); };
-  const span = s.month - from > 1 ? `${monthLabel(s.startYear, from)} ~ ${monthLabel(s.startYear, s.month - 1)}` : monthLabel(s.startYear, s.month - 1);
+  const span = s.month - from > 1 ? `${monthLabel(s.startYear, from)} ~ ${monthLabel(s.startYear, s.month - 1)}` : monthLabel(s.startYear, Math.max(0, s.month - 1)); // 판 첫 달(0개월)의 소식은 이번 달 — s.month - 1이면 「2026년 0월」로 찍혔다(#461 대리 판 틀로 찾음)
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-16" role="dialog" aria-modal="true" aria-label="이번 달 소식">
       <div className="w-full max-w-2xl rounded-xl border border-stone-200 bg-white p-4 shadow-xl dark:border-stone-700 dark:bg-stone-900">
