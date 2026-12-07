@@ -9,6 +9,7 @@ import { won, pct, liters, num } from '../format';
 import { runway } from '../alerts';
 import { Badge, Button, Card, Empty, Meter, Stat, Table, Td } from '../kit';
 import { EventsCard } from './Events';
+import { RivalBoardCard } from './RivalBoard';
 
 const EXPENSE_LABEL: Record<string, string> = {
   production: '생산(원재료·에너지)', distribution: '유통비(채널·물류)', penalty: '계약 위약금', export_freight: '수출 운임', export_fixed: '수출 현지 비용', salaries: '급여', overhead: '관리비', heating: '난방비', storage: '캐스크 보관비', insurance: '보험료', hedge: '선도계약 정산(낸 돈)', maintenance: '설비 유지비', marketing: '마케팅', interest: '이자', principal: '원금 상환', research: '연구비', warehousePatrol: '숙성고 순찰 수당', // [결정 #412] 순찰 강화(MGT)
@@ -66,6 +67,8 @@ export function Dashboard() {
       <SiteCard />
 
       <EventsCard />
+
+      <RivalBoardCard />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="현금 추이" className="lg:col-span-2">
