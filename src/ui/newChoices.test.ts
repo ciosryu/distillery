@@ -26,7 +26,7 @@ describe('#416 newChoices', () => {
     expect(newChoices({ ...v16, scenario: undefined } as never, false)).toEqual([]);
   });
 
-  it('9차 판을 120개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 핵심 전문가 단계 → 라운지 목표(운영 모드는 72개월에 열려 이미 「새로」가 아니다 — [결정 #462 S4])', () => {
+  it('9차 판을 120개월로 돌려 보면: VIP 라운지 단계(시설 붙음)가 맨 앞 → 핵심 전문가 단계 → 라운지 목표(운영 모드는 72개월에 열려 이미 「새로」가 아니다 — [통합 목록 S4 · 잠정])', () => {
     const s = { ...s133(), month: 120 };
     const list = newChoices(s, false);
     expect(list.map((c) => c.key)).toEqual(expect.arrayContaining(['late:lounge_3']));
@@ -40,7 +40,7 @@ describe('#416 newChoices', () => {
     expect(list.at(-1)!.key).toBe('late:lounge_3');
   });
 
-  it('[결정 #462 S4] 운영 모드는 72개월에 열린다 — 72 ~ 84개월에 띠가 뜨고 시설 다음 · 단계/중반 소식 앞에 선다 · 켜면 빠진다', () => {
+  it('[통합 목록 S4 · 잠정] 운영 모드는 72개월에 열린다 — 72 ~ 84개월에 띠가 뜨고 시설 다음 · 단계/중반 소식 앞에 선다 · 켜면 빠진다', () => {
     const s = { ...s133(), month: 75 };
     expect(opsOpenedMonth({ ...s, month: 71 })).toBeNull();
     expect(opsOpenedMonth(s)).toBe(72);

@@ -15,7 +15,7 @@ import { isLocked } from '../sim/scenario';
 import type { Cask, SpiritLot } from '../sim/types';
 import { newFacilities, stageTarget, type TodoTarget } from './alerts';
 
-/** 운영 모드를 켤 수 있는 달(#388 ① A1) — 머리글 체크박스와 같은 값. 승리하면 그 전에도 열린다. [결정 #462 S4] 120 → 72 `[잠정]` — 중반(6 ~ 9년 차)에 넘기기만 하는 달을 줄인다 */
+/** 운영 모드를 켤 수 있는 달(#388 ① A1) — 머리글 체크박스와 같은 값. 승리하면 그 전에도 열린다. [통합 목록 S4 · 잠정] 120 → 72 `[잠정]` — 중반(6 ~ 9년 차)에 넘기기만 하는 달을 줄인다 */
 export const OPS_MODE_FROM = 72;
 /** 열린 뒤 이만큼 지나면 "새로" 아니다 — 옛 세이브를 불러와도 지난 단계가 맨 위를 채우지 않게 `[튜닝]` */
 export const NEW_CHOICE_MONTHS = 12;

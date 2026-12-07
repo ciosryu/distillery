@@ -13,7 +13,7 @@ import { macroDetect } from '../../sim/earlyWarning';
 import { infoBonus, researchRate } from '../../sim/research';
 import { TECH_BY_ID } from '../../sim/content/tech';
 import { ROLE_INFO } from '../../sim/content/catalog';
-import { HR_TUNING, MORALE, TRAINING, hasTrait, masterDistiller, moraleOf, taxAuditDefense, xpMultiplier } from '../../sim/hr';
+import { HR_TUNING, MORALE, TRAINING, hasTrait, masterDistiller, moraleOf, taxAuditDefense, trainingCost, xpMultiplier } from '../../sim/hr';
 import { bestBy, staffOf } from '../../sim/util';
 import { monthsToTasting, onTask, TASK_VALUES } from '../../sim/staffTaskRules';
 import { num, pct, won } from '../format';
@@ -181,10 +181,25 @@ export function statImpact(s: GameState, x: Staff, k: StatKey): { label: string;
   return { label, from, to, lines };
 }
 
-/** 교육 버튼 title — 한 줄 머리 + 효과 줄 */
+/**
+ * [결정 #462 S6] 교육의 값과 레벨업 — 11차 「효과를 모르겠다」: 능력치 +3 말고도 교육은 XP를 줘서 레벨업을 앞당긴다(레벨업 = 스탯 하나 +2~4 · 급여 인상).
+ * 값(급여 `costMonths`개월 치) · XP(다음 레벨까지 전 → 후) · 다시 받을 수 있는 간격을 두 줄로. `trainStaff` · `gainXp`와 같은 수(TRAINING · HR_TUNING)를 읽는다
+ */
+export function trainingCostLines(x: Staff): string[] {
+  const gain = TRAINING.xpPerLevel * x.level;
+  const need = Math.max(0, 100 * x.level - x.xp);
+  const raise = Math.round((x.salary * HR_TUNING.levelRaise) / 10_000) * 10_000;
+  const lvl = gain >= need ? `다음 결산에 Lv.${x.level + 1}` : `Lv.${x.level + 1}까지 ${num(need)} → ${num(need - gain)} XP`;
+  return [
+    `값: 급여 ${TRAINING.costMonths}개월 치 ${won(trainingCost(x))} · 같은 사람은 ${TRAINING.cooldownMonths}개월에 한 번`,
+    `레벨업을 앞당긴다: XP +${num(gain)} → ${lvl}. 레벨업하면 스탯 하나 +2~4 · 급여 +${Math.round(HR_TUNING.levelRaise * 100)}%(월 +${won(raise)})`,
+  ];
+}
+
+/** 교육 버튼 title — 한 줄 머리 + 효과 줄 + 값 · 레벨업 두 줄([결정 #462] S6) */
 export const statImpactTitle = (s: GameState, x: Staff, k: StatKey): string => {
   const v = statImpact(s, x, k);
-  return [`${v.label} ${v.from} → ${v.to}`, ...v.lines.map((l) => `· ${l}`)].join('\n');
+  return [`${v.label} ${v.from} → ${v.to}`, ...v.lines.map((l) => `· ${l}`), ...trainingCostLines(x).map((l) => `· ${l}`)].join('\n');
 };
 
 /** 지금 막힌 곳 — 어느 직군을 뽑으면 실제로 결과가 바뀌는지 (최근 3개월 결산 기준). 없으면 빈 배열 */
