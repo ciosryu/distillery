@@ -26,7 +26,7 @@ const dist = (a: Hex | null | undefined, b: Hex | null | undefined): number => (
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const label = (path: string) => { const s = load(path); return `${path.match(/playtest\/(\d+)\//)?.[1] ?? '?'}차 ${s.month}개월`; };
 
-interface Row { save: string; name: string; variant: string; fills: number; bottles: number; short: number; out: number; q0: number; q1: number; drift: number; known: number; revenue: number }
+interface Row { fdrift: number; fstep: number; save: string; name: string; variant: string; fills: number; bottles: number; short: number; out: number; q0: number; q1: number; drift: number; known: number; revenue: number }
 const VARIANTS = ['어린 통부터', '지금 맛 유지'] as const;
 const rows: Row[] = [];
 const noPlan: Record<string, { all: number; flavor: number; flavorOnly: number }> = {};
@@ -47,17 +47,18 @@ for (const path of SAVES) {
     }
     const get = (id: string) => s.commerce.products.find((x) => x.id === id)!;
     const start = new Map(ids.map((id) => [id, { hex: { ...(get(id).hex as Hex) }, q: get(id).quality, known: get(id).qualityKnown?.hex ? { ...(get(id).qualityKnown!.hex as Hex) } : null }]));
-    const stat = new Map(ids.map((id) => [id, { fills: 0, bottles: 0, short: 0, out: 0, sum: 0, revenue: 0 }]));
+    const stat = new Map(ids.map((id) => [id, { fills: 0, bottles: 0, short: 0, out: 0, sum: 0, revenue: 0, fsum: 0, step: 0, prev: { ...(get(id).hex as Hex) } }]));
     const np = (noPlan[variant] ??= { all: 0, flavor: 0, flavorOnly: 0 });
     for (let i = 0; i < N; i++) {
       s = advanceMonth(s);
       const rep = s.history.reports.at(-1)!;
       for (const id of ids) {
         const p = get(id), st = stat.get(id)!;
+        let filledNow = false;
         for (const n of rep.notes) {
           if (!n.startsWith(`자동 납품 「${p.name}」`)) continue;
           const m = n.match(/\+(\d[\d,]*)병/);
-          if (m) { st.fills++; st.bottles += Number(m[1]!.replace(/,/g, '')); }
+          if (m) { filledNow = true; st.fills++; st.bottles += Number(m[1]!.replace(/,/g, '')); }
           if (/못 채웠다|까지만/.test(n)) st.short++; // 일부만 채운 달 + 못 채운 달
         }
         if (p.stockBottles <= 0) { // 품절 달 = 결산 뒤 재고 0
@@ -69,12 +70,14 @@ for (const path of SAVES) {
           }
         }
         st.sum += dist(start.get(id)!.hex, p.hex as Hex); // 참 향미 이동 = 시작 때 참 육각형과의 거리(결산 뒤, 달마다)
+        if (filledNow) { st.fsum += dist(start.get(id)!.hex, p.hex as Hex); st.step += dist(st.prev, p.hex as Hex); } // 채운 달만(MKT 대조 반론 — 못 채운 달이 이동을 낮추는 몫을 뺀다)
+        st.prev = { ...(p.hex as Hex) };
         st.revenue += rep.sales.filter((x) => x.productId === id).reduce((t, x) => t + x.revenue, 0); // MonthReport.sales(제품 병입 매출 줄)의 revenue
       }
     }
     for (const id of ids) {
       const p = get(id), st = stat.get(id)!, a = start.get(id)!;
-      rows.push({ save: label(path), name: p.name, variant, fills: st.fills, bottles: st.bottles, short: st.short, out: st.out, q0: a.q, q1: p.quality, drift: st.sum / N, known: dist(a.known, p.qualityKnown?.hex as Hex | undefined), revenue: st.revenue });
+      rows.push({ save: label(path), name: p.name, variant, fills: st.fills, bottles: st.bottles, short: st.short, out: st.out, q0: a.q, q1: p.quality, drift: st.sum / N, fdrift: st.fills ? st.fsum / st.fills : NaN, fstep: st.fills ? st.step / st.fills : NaN, known: dist(a.known, p.qualityKnown?.hex as Hex | undefined), revenue: st.revenue });
     }
   }
 }
@@ -91,6 +94,12 @@ for (const v of VARIANTS) {
   const rs = shown.filter((r) => r.variant === v);
   const sum = (f: (r: Row) => number) => rs.reduce((t, r) => t + f(r), 0);
   console.log(`| ${v} | ${sum((r) => r.fills)} | ${sum((r) => r.bottles).toLocaleString()} | ${sum((r) => r.short)} | ${sum((r) => r.out)} | ${avg(rs.map((r) => r.drift)).toFixed(1)} | ${Math.round(sum((r) => r.revenue) / 1e6).toLocaleString()} |`);
+}
+console.log('\n채운 달만 — 이동(시작과의 거리 · 채운 달 평균) · 한 번 걸음(직전 달 → 채운 뒤 거리 · 채운 달 평균), 채운 달 가중:');
+for (const v of VARIANTS) {
+  const rs = shown.filter((r) => r.variant === v && r.fills > 0);
+  const w = rs.reduce((t, r) => t + r.fills, 0);
+  console.log(`- ${v}: 이동 ${(rs.reduce((t, r) => t + r.fdrift * r.fills, 0) / w).toFixed(1)} · 한 번 걸음 ${(rs.reduce((t, r) => t + r.fstep * r.fills, 0) / w).toFixed(2)} (채운 달 ${w})`);
 }
 console.log('\n품절이고 자동 납품 계획이 안 서는 제품 · 달(자동 납품을 켠 모든 제품):');
 for (const v of VARIANTS) console.log(`- ${v}: ${noPlan[v]!.all} — 까닭에 「향미 방향」이 든 달 ${noPlan[v]!.flavor} · 그것이 유일한 까닭인 달 ${noPlan[v]!.flavorOnly}`);
