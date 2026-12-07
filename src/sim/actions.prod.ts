@@ -307,6 +307,18 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
     else if (kinds.length === 1) clean.kinds = kinds;
     if (x.prefer === 'used') clean.prefer = 'used';
     if (x.entryAbv != null && x.entryAbv >= 0.4 && x.entryAbv <= 0.75 && Math.abs(x.entryAbv - 0.635) > 1e-9) clean.entryAbv = Math.round(x.entryAbv * 1000) / 1000;
+    // [결정 #462 R3] 원액별 통 고르기 — v16만 · 몰트 · 그레인 · 나무 통 종류만. 비운 칸(아무 통 · 설정 순서)은 적지 않는다
+    if (rulesVersionOf(s) !== 'legacy-v15' && x.casksFor) {
+      const out: NonNullable<AutoFillSettings['casksFor']> = {};
+      for (const kind of ['malt', 'grain'] as const) {
+        const p = x.casksFor[kind];
+        if (!p) continue;
+        const types = [...new Set(p.types ?? [])].filter((t) => CASKS[t] && (CASKS[t].material ?? 'wood') === 'wood');
+        const pick = { ...(types.length ? { types } : {}), ...(p.prefer === 'new' || p.prefer === 'used' ? { prefer: p.prefer } : {}) };
+        if (Object.keys(pick).length) out[kind] = pick;
+      }
+      if (Object.keys(out).length) clean.casksFor = out;
+    }
     s.inventory.autoFill = clean;
     return { state: s };
   },
