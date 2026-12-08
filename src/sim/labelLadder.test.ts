@@ -27,4 +27,11 @@ describe('[P-PROD-87] 제품 사다리', () => {
     expect(labelLadder(s, { ...p, ageYears: 30 })).toBeNull();
     expect(labelLadder(s, s.commerce.products.find((x) => x.name === '김포 소주')!)).toBeNull();
   });
+  it('재고가 0이면 null — 보충 배치의 표기를 그대로 받아 오를 수 있다(11차 163개월 「김포 싱글그레인 익셉셔널」 7년 · 재고 0)', () => {
+    const s = migrateSave(JSON.parse(readFileSync('docs/playtest/11/distillery-mvp-standard-y14m8-202612051456.json', 'utf8')).save)!;
+    const p = s.commerce.products.find((x) => x.name === '김포 싱글그레인 익셉셔널')!;
+    expect(p.stockBottles).toBe(0);
+    expect(labelLadder(s, p)).toBeNull();
+    expect(labelLadder(s, { ...p, stockBottles: 1 })).toMatchObject({ label: 7, next: 8 });
+  });
 });
