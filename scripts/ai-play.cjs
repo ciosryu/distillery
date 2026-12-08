@@ -20,7 +20,7 @@ const MAX_TEXT = 12000; // 한 번에 돌려주는 화면 글 상한(글자) —
 const HELP = `명령 (모두 GET · 값은 URL 인코딩):
   /look                 지금 화면 — 보이는 글 + 번호 붙은 조작 요소 [n]
   /press?n=7            [7]을 누른다
-  /fill?n=7&v=1200      [7] 입력 칸에 값을 넣는다(넣은 뒤 Enter는 누르지 않는다)
+  /fill?n=7&v=1200      [7] 입력 칸에 값을 넣고 Enter를 누른다(사람이 값을 확정하듯 — [결정 #483])
   /select?n=7&v=이름    [7] 고르기 칸에서 보이는 이름으로 고른다
   /check?n=7            [7] 체크 칸을 켜고 끈다
   /scroll?to=위|아래     화면을 맨 위 · 맨 아래로 (글은 화면 밖까지 다 돌려주므로 보통 필요 없다)
@@ -65,7 +65,8 @@ async function handle(path, q) {
     case '/help': return HELP;
     case '/look': return page.evaluate(snapshot, MAX_TEXT);
     case '/press': { const e = el(q.get('n')); if (!(await e.count())) return '그 번호가 없다 — /look으로 다시 본다'; await e.click({ timeout: 3000 }); await settle(); return page.evaluate(snapshot, MAX_TEXT); }
-    case '/fill': { const e = el(q.get('n')); if (!(await e.count())) return '그 번호가 없다 — /look으로 다시 본다'; await e.fill(q.get('v') ?? ''); await settle(); return page.evaluate(snapshot, MAX_TEXT); }
+    // [결정 #483] 값을 넣은 뒤 Enter로 확정한다(사람이 값을 확정하듯)
+    case '/fill': { const e = el(q.get('n')); if (!(await e.count())) return '그 번호가 없다 — /look으로 다시 본다'; await e.fill(q.get('v') ?? ''); await e.press('Enter'); await settle(); return page.evaluate(snapshot, MAX_TEXT); }
     case '/select': { const e = el(q.get('n')); if (!(await e.count())) return '그 번호가 없다 — /look으로 다시 본다'; await e.selectOption({ label: q.get('v') ?? '' }); await settle(); return page.evaluate(snapshot, MAX_TEXT); }
     case '/check': { const e = el(q.get('n')); if (!(await e.count())) return '그 번호가 없다 — /look으로 다시 본다'; await e.click(); await settle(); return page.evaluate(snapshot, MAX_TEXT); }
     case '/scroll': await page.evaluate((to) => window.scrollTo(0, to === '아래' ? document.body.scrollHeight : 0), q.get('to')); return '움직였다';
