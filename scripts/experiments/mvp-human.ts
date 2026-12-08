@@ -198,8 +198,8 @@ const P8_POLICIES: Policy[] = [
   // X0 = 새 규칙(v16)에서 「플래그십 출시」 승리 시도 + 게임 예비 4통 (결정 #320). 이름은 옛 판 X0L(RULES=legacy)과 바이트 동일을 지키려고 그대로 둔다 — 옛 판에서는 둘 다 아무 일도 하지 않는다
   // F5a: + 대형 유통 납품(84~) + 핵심 전문가(영업 — 수출이 빠진 국내 판로형, P-MGT-49 표). 옛 판에서는 제안·후보가 없어 아무 일도 하지 않는다(X0L 바이트 동일)
   P8('X0 표준 규모 사람형(후반 확인 판 재현)', X0F),
-  // 주의(D-1, BAL 2026-12-08): X1 ~ X13 · X19 ~ X22 등 옛 행은 X0F(승리 출시 · 예비 4통 · 납품 · 전문가)를 물려받지 않는다 — 이름은 「X0 …」이지만 실제는
-  // 「X0N(무시도) + 변형」이라 v16에서 승리 0이 정상이다. 옛 기록과 비교하려고 이름 · 정의를 그대로 둔다. X0 위의 짝은 …F 행(X12F · X13F · X7F · X22F)을 쓴다
+  // 주의(D-1, BAL 2026-12-08): X1 ~ X13 · X19 ~ X22 · D0 ~ D13 등 옛 행은 X0F(승리 출시 · 예비 4통 · 납품 · 전문가)를 물려받지 않는다 — 이름은 「X0 …」이지만 실제는
+  // 「X0N(무시도) + 변형」이라 v16에서 승리 0이 정상이다. 옛 기록과 비교하려고 이름 · 정의를 그대로 둔다. X0 위의 짝은 …F 행(X12F · X13F · X7F · X22F · D0F · D1F · D2F)을 쓴다. D 묶음은 `DV=1`이 있어야 돈다
   P8('X1 X0 − 수출', { exportFrom: undefined }),
   P8('X2 X0 − 기프트 샵·핸드필', { giftshopAt: undefined, handfillAt: undefined }),
   P8('X3 X0 + 예비 4통 보호', { protect: 4 }),
@@ -294,6 +294,10 @@ const DV_POLICIES: Policy[] = [
   P8('D11 무차입 축소(몰트 2·소주 1, 현금 < 고정비 1개월이면 생산 건너뜀)', { maltB: 2, sojuB: 1, loans: 'none', skipBelow: 1 }),
   P8('D12 무차입 최소(몰트 1·소주 2, 생산 건너뜀)', { maltB: 1, sojuB: 2, loans: 'none', skipBelow: 1 }),
   P8('D13 D2 + 배너 대출(시설·운전자금까지 — 비싼 대출로 비지터 센터를 대신하나)', { visitor: false, giftshopAt: undefined, loans: 'banner' }),
+  // [D-1 · BAL R8] X0F 위의 짝 — 옛 D1 · D2는 X0F가 없다(승리 시도 · 납품 · 전문가 없음)
+  P8('D0F X0(= P8 묶음 X0 — DV 묶음 안 짝 비교의 기준 행)', X0F),
+  P8('D1F X0 − 대출', { ...X0F, loans: 'none' }),
+  P8('D2F X0 − 비지터 센터(기프트 샵 포함)', { ...X0F, visitor: false, giftshopAt: undefined }),
 ];
 // 회복 가능성 (G05-MGT-1, GAME 프로그램 — P8=1 RC=1): 초반 실수를 넣고 fixAt 달에 바로잡는다. 기준은 X19(X0 + 플래그십 병입 — 플래그십 달성률을 재려고)
 const FL = { flagship: true } as const;
