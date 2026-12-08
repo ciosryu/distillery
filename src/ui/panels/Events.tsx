@@ -1,4 +1,4 @@
-import { isActive, monthLabel } from '../../sim';
+import { blockingChoice, isActive, monthLabel } from '../../sim';
 import { useGame } from '../../store/game';
 import { macroDetect, macroForecast } from '../../sim/earlyWarning';
 import { pct } from '../format';
@@ -98,7 +98,7 @@ export function PendingEventChoices() {
               </Button>
             ))}
           </div>
-          <ul className="mt-1 text-xs text-stone-500">{p.choices.map((c, i) => <li key={i}>{c.label}: {c.detail}{i === p.defaultChoice ? ' (고르지 않으면 다음 달 자동 선택)' : ''}</li>)}</ul>
+          <ul className="mt-1 text-xs text-stone-500">{p.choices.map((c, i) => <li key={i}>{c.label}: {c.detail}{i === p.defaultChoice ? (blockingChoice(s)?.id === p.id ? ' (증류기 1대 — 고르기 전에는 진행하지 않는다)' : ' (고르지 않으면 다음 달 자동 선택)') : ''}</li>)}</ul>
           <StillDownNote p={p} />
         </div>
       ))}

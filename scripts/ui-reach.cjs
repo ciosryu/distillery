@@ -55,7 +55,7 @@ function hiddenControls() {
       await close();
       const ack = p.getByRole('button', { name: '이 빌드로 계속' }); if (await ack.count()) await ack.click();
       const cont = p.getByRole('button', { name: /^계속 운영/ }); if (await cont.count()) { await cont.click(); await p.waitForTimeout(400); }
-      if (advance) { await p.getByRole('button', { name: '1개월 진행' }).click(); await p.waitForTimeout(1500); await close(); }
+      if (advance) { const adv = p.getByRole('button', { name: '1개월 진행' }); if (await adv.isDisabled()) { const fix = p.getByRole('button', { name: '일반 수리' }).first(); if (await fix.count()) { await fix.click(); await p.waitForTimeout(300); } } /* [결정 #490] ① 증류기 1대의 고장 카드 — 기본값을 고르고 진행 */ await adv.click(); await p.waitForTimeout(1500); await close(); }
       const tabs = (await p.locator('nav[aria-label="메뉴"] button').allInnerTexts()).map((t) => t.trim());
       const row = {};
       for (const name of tabs) {
