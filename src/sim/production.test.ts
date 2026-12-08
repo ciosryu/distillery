@@ -1175,6 +1175,18 @@ describe('헤리티지 병입 연표 (#244, 2026-11-10 오너 요청)', () => {
     expect(st.lines.map((l) => l.month)).toEqual([...st.lines.map((l) => l.month)].sort((a, b) => a - b));
     expect(st.angelsShare).toBeGreaterThan(0);
   });
+
+  it('견딘 사건의 목적격 조사는 받침을 따르고, 지원금 공모(규제 범주 · 현금 기회)는 시련으로 세지 않는다 (11차 판 PM 2026-12-08)', async () => {
+    const { emptyCaskOf, caskStory } = await import('./index');
+    const s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
+    s.month = 150;
+    const c = emptyCaskOf(s, 'ex_bourbon_barrel'); c.id = 'K900'; c.filledMonth = 20;
+    c.contents = { id: 'LK900', name: '몰트 → K900', kind: 'malt', volumeL: 120, abv: 0.55, flavor: { cereal: 20 }, createdMonth: 19, oakMonths: 130, sourced: false, costPerLPA: 10_000, batchId: 'BK900' };
+    s.inventory.casks.push(c);
+    s.events.log = [{ month: 40, title: '고도주 주세 인상', text: '' }, { month: 50, title: '집중호우 침수', text: '' }, { month: 60, title: '국산 증류주 육성 지원 사업 공모', text: '' }];
+    const trials = caskStory(s, c).lines.filter((l) => l.tone === 'trial').map((l) => l.text);
+    expect(trials).toEqual(['고도주 주세 인상을 견뎠다', '집중호우 침수를 견뎠다']);
+  });
 });
 
 describe('병입 패키징 커스터마이징 (#248, 2026-11-10 오너 요청)', () => {
