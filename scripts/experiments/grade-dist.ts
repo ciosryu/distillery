@@ -11,6 +11,7 @@
 //   age = 지금 순서 그대로(비교 기준 — `rev`만 더 적는다) · known = X0-Q(PROD 권장 (가) — 추정 없는 통은 기존 자리, 추정 있는 통끼리만 `knownReads` 추정 높은 순 · 동점은 기존 순서) ·
 //   knownfirst = 추정 있는 통을 앞으로(샘플 여부가 순서에 섞이는 대조) · true = 참값 높은 순(상한). known은 끝에 「병입 때 몰트 통 중 추정 있는 비율 · 자리가 바뀐 비율」 한 줄을 낸다.
 //   GRADE_MODE=base(S1 자동 샘플 켬) · nosample(S0)와 함께 쓴다. 승리 출시 · 자동 납품 통 고르기는 그대로. #G에 `rev`(판 매출 누계)를 더한다(켰을 때만)
+// QK_LOG=1 — 병입 제품의 아는 품질 갈래(public · σ 0 탱크만 · 사전값 σ≥15 · 샘플 추정)별 수와 (est − 참값) · 첫 출고가 · 제품·월 평균가 · 자동 샘플 비용(지출 + 원액 손실) · 120개월에 qualityKnown 없는 제품 수를 #G `qk`에, 판 매출을 `rev`에 더한다(켰을 때만)
 // GRADE_AC=1 — #G `v`에 판정 품질 정의 두 칸을 더한다([T-b] A · C — PM 2026-12-08): qA = 지금 판정 품질(승리 제품 `p.quality` 참값 = verdict.flagshipQuality) ·
 //   qC = 판정 달의 표기값(`knownProductQuality(s, 승리 제품).q` — 화면이 보이던 추정) · gC = C 정의일 때의 등급(S 조건 = 순자산 ≥ 문턱 ∧ qC ≥ 80 ∧ 인지도 ≥ 20%).
 //   B · D(병입 로트 참값)는 PROD 병입 품질 기록이 필요해 아직 없다
@@ -19,12 +20,12 @@
 import { setP8Hooks } from './p8Hooks';
 import { GRADE, netWorth } from '../../src/sim/progress';
 import { lotQuality } from '../../src/sim/bulk';
-import { knownProductQuality } from '../../src/sim/productView';
-import { knownReads } from '../../src/sim/blendTable';
+import { knownProductQuality, UNKNOWN_QUALITY_SIGMA } from '../../src/sim/productView';
+import { AUTO_SAMPLE_EXPENSE, knownReads } from '../../src/sim/blendTable';
 import type { GameState } from '../../src/sim';
 
 type Verdict = { month: number; nw: number; q?: number; aw: number; grade?: string; st?: number; qA?: number; qC?: number; gC?: string };
-interface Run { pol: string; seed: number; target: number; v?: Verdict; retail: number; retailAtVerdict?: number; nwEnd: number; months: number; rev?: number }
+interface Run { pol: string; seed: number; target: number; v?: Verdict; retail: number; retailAtVerdict?: number; nwEnd: number; months: number; rev?: number; qk?: QkAcc }
 
 export const MODES = ['base', 'nosample', 'oracle', 'truepick'] as const;
 export type Mode = (typeof MODES)[number];
@@ -65,6 +66,10 @@ const AC = process.env.GRADE_AC === '1';
 const BOTTLE_ORDER = process.env.BOTTLE_ORDER ?? null;
 if (BOTTLE_ORDER && !['age', 'known', 'knownfirst', 'true'].includes(BOTTLE_ORDER)) throw new Error(`BOTTLE_ORDER는 age|known|knownfirst|true — 받은 값 ${BOTTLE_ORDER}`);
 const EST_LOG = BOTTLE_ORDER === 'known';
+/** `QK_LOG=1` — [PM · PROD 확인 요청] 병입 제품의 아는 품질 갈래(공개 · σ 0 탱크만 · 사전값 · 샘플 추정)와 (est − 참값) · 첫 출고가 · 샘플 비용을 판마다 #G `qk`에 적는다. 끄면 바이트 같다 */
+const QK_LOG = process.env.QK_LOG === '1';
+type QkAcc = { n: number; pub: number; sig0: number; prior: number; est: number; dEst: number; dPrior: number; dAll: number; sigma: number; trueQ: number; price0: number; pm: number; priceSum: number; sampleCost: number; noQk120?: number };
+const qkSeen = new Map<string, Set<string>>();
 const estLog = { calls: 0, withEst: 0, total: 0, moved: 0 };
 type C = { id: string; contents?: Parameters<typeof lotQuality>[0] };
 const young = (a: C, b: C) => (a.contents!.oakMonths - b.contents!.oakMonths) || a.id.localeCompare(b.id);
@@ -94,7 +99,27 @@ setP8Hooks({
     const r = runs.get(k) ?? { pol, seed, target: (s.scenario?.equity ?? 0) * (s.scenario?.goal.netWorthMultiple ?? 0), retail: 0, nwEnd: 0, months: 0 };
     runs.set(k, r);
     r.retail += s.history.reports.at(-1)?.retailDealRevenue ?? 0;
-    if (BOTTLE_ORDER) r.rev = (r.rev ?? 0) + (s.history.reports.at(-1)?.revenue ?? 0);
+    if (BOTTLE_ORDER || QK_LOG) r.rev = (r.rev ?? 0) + (s.history.reports.at(-1)?.revenue ?? 0);
+    if (QK_LOG) {
+      const q: QkAcc = (r.qk ??= { n: 0, pub: 0, sig0: 0, prior: 0, est: 0, dEst: 0, dPrior: 0, dAll: 0, sigma: 0, trueQ: 0, price0: 0, pm: 0, priceSum: 0, sampleCost: 0 });
+      const rep = s.history.reports.at(-1);
+      q.sampleCost += (rep?.expenses[AUTO_SAMPLE_EXPENSE] ?? 0) + (rep?.lossEvents?.find((e) => e.kind === 'sample')?.costKRW ?? 0);
+      const seen = qkSeen.get(k) ?? new Set<string>(); qkSeen.set(k, seen);
+      for (const pr of s.commerce.products) {
+        q.pm += 1; q.priceSum += pr.price;
+        if (seen.has(pr.id)) continue;
+        seen.add(pr.id);
+        const kq = knownProductQuality(s, pr);
+        const qk = pr.qualityKnown;
+        q.n += 1; q.trueQ += pr.quality; q.price0 += pr.price;
+        if (kq.public) { q.pub += 1; continue; }
+        const d = qk!.est - pr.quality; q.dAll += d; q.sigma += qk!.sigma;
+        if (qk!.sigma === 0) q.sig0 += 1;
+        else if (qk!.sigma >= UNKNOWN_QUALITY_SIGMA) { q.prior += 1; q.dPrior += d; }
+        else { q.est += 1; q.dEst += d; }
+      }
+      if (m + 1 === 120) q.noQk120 = s.commerce.products.filter((x) => !x.qualityKnown).length;
+    }
     const v = s.progress.verdict;
     if (v && !r.v && v.result === 'heritage') {
       r.v = { month: v.month, nw: v.netWorth ?? netWorth(s), q: v.flagshipQuality, aw: v.awareness, grade: v.grade ?? undefined };
