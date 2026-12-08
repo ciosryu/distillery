@@ -1,5 +1,5 @@
 import { SCENARIOS, type LateGoalDef } from './content/scenarios';
-import { campaignWon, ledgerEligibility } from './ledger';
+import { campaignWon, caskEligibility, ledgerEligibility } from './ledger';
 import { bandCounts, THIN_BAND_CASKS } from './ageBand';
 import { campaignMinOakMonths } from './rules';
 import { rulesVersionOf } from './rules';
@@ -77,6 +77,25 @@ export function lateGoalProgress(s: GameState, id: LateGoalDef['id']): { have: n
     case 'flagship_300': return { have: Math.min(flagshipBottles(s), FLAGSHIP_BOTTLES_GOAL), need: FLAGSHIP_BOTTLES_GOAL };
     default: return null;
   }
+}
+
+/**
+ * [결정 #480] 15 · 18년 목표에 **가장 빨리 닿는 달** — 목재 개월 말고는 지금 적격인 통(자가 · 몰트 · 같은 입지 · 고객 소유 아님) 가운데
+ * 가장 오래된 것이 목표 연수에 닿는 달. 그런 통이 없으면 「지금 통에 넣으면」 닿는 달(`fromNewFill`).
+ * 15년 측정 창(`goal.months`) 뒤면 `afterWindow` — 화면이 「판 안에 어렵다」로 적는다. 보상 · 판정과 무관(화면만 · 봇 출력 그대로)
+ * 연수 목표가 아니면(띠 · 라운지 · 출하 병 수) null
+ */
+export function lateGoalEarliest(s: GameState, id: LateGoalDef['id']): { month: number; fromNewFill: boolean; afterWindow: boolean } | null {
+  if (id !== 'aged15_sold' && id !== 'aged18_sold') return null;
+  const need = AGED_GOAL_MONTHS[id];
+  let best = -1;
+  for (const c of s.inventory.casks) {
+    if (!c.contents) continue;
+    const e = caskEligibility(s, c, 0); // 목재 0개월 기준 = 목재 말고 나머지 조건만
+    if (e.eligible && e.woodMonths > best) best = e.woodMonths;
+  }
+  const month = best < 0 ? s.month + need : s.month + Math.max(0, need - best);
+  return { month, fromNewFill: best < 0, afterWindow: !!s.scenario && month >= s.scenario.goal.months };
 }
 
 /** 화면에 보일 목표 — 열렸고 아직 결과가 없거나, 결과가 있는 것(달성 ✓ · 놓침 ✗). 늦게 본 목표(기록 없이 기한이 지남)는 보이지 않는다 */
