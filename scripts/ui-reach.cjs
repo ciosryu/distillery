@@ -54,7 +54,7 @@ function hiddenControls() {
       const close = async () => { for (let i = 0; i < 4 && await brief.count(); i++) { await brief.getByRole('button', { name: '확인' }).click().catch(() => {}); await p.waitForTimeout(150); } };
       await close();
       const ack = p.getByRole('button', { name: '이 빌드로 계속' }); if (await ack.count()) await ack.click();
-      const cont = p.getByRole('button', { name: '계속 운영 (목표 없이)' }); if (await cont.count()) { await cont.click(); await p.waitForTimeout(400); }
+      const cont = p.getByRole('button', { name: /^계속 운영/ }); if (await cont.count()) { await cont.click(); await p.waitForTimeout(400); }
       if (advance) { await p.getByRole('button', { name: '1개월 진행' }).click(); await p.waitForTimeout(1500); await close(); }
       const tabs = (await p.locator('nav[aria-label="메뉴"] button').allInnerTexts()).map((t) => t.trim());
       const row = {};

@@ -47,7 +47,7 @@ async function closeDialogs(p) {
   const ack = p.getByRole('button', { name: '이 빌드로 계속' }); if (await ack.count()) await ack.click();
   const heritage = p.getByRole('dialog', { name: '헤리티지 병입' }); // 12년 첫 병입(캠페인 승리) 뒤 축하 화면 — 머리글을 덮는다
   if (await heritage.count()) { await heritage.getByRole('button', { name: '판매 목록으로' }).click(); await p.waitForTimeout(400); }
-  const cont = p.getByRole('button', { name: '계속 운영 (목표 없이)' }); if (await cont.count()) { await cont.click(); await p.waitForTimeout(400); }
+  const cont = p.getByRole('button', { name: /^계속 운영/ }); if (await cont.count()) { await cont.click(); await p.waitForTimeout(400); }
 }
 async function exportSave(p, name) {
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 5000 }), p.getByRole('button', { name: /기록 내보/ }).first().click()]);
