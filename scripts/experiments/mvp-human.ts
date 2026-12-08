@@ -852,7 +852,7 @@ if (METRICS) {
     // VERDICT=1 (BAL B0 대조 · MGT 2026-12-08): 게임 판정 등급(`progress.verdict` — mgt-x0r `#G v`와 같은 값). 위 METRICS 「등급」(metrics.ts = 옛 #263 ①안)과 다른 정의다.
     // A 까닭은 「순자산 < S 문턱(둘 다 포함) · 품질 < 80(둘 다 포함) · 둘 다」. 끄면 출력이 그대로다
     if (process.env.VERDICT === '1') {
-      console.log('\n| 정책 | 판정 판 | 게임 판정 등급 S / A / B / C / 없음 | S (95% CI) | A 까닭: 순자산 < S 문턱 · 품질 < 80 · 둘 다 | 판정 달 중앙 | 판정 순자산 중앙 | ÷ S 문턱 중앙 |');
+      console.log('\n| 정책 | 판정 판 | 게임 판정 등급 S / A / B / C / 없음(판정 없음 · 파산 포함) | S (95% CI) | A 까닭: 순자산 < S 문턱 · 품질 < 80 · 둘 다 | 판정 달 중앙 | 판정 순자산 중앙 | ÷ S 문턱 중앙 |');
       console.log('|---|---|---|---|---|---|---|---|');
       for (const p of RUN) {
         const rows = ALL.get(p.name) ?? [];
