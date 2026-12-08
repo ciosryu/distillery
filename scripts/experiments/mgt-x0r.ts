@@ -30,6 +30,7 @@ import { setP8Hooks } from './p8Hooks';
 import { drainTarget, PRICE_POLICY } from '../../src/sim/pricePolicy';
 import { applyAction } from '../../src/sim/actions';
 import { EQUIPMENT } from '../../src/sim/content/catalog';
+import { facilityRisks } from '../../src/sim/events';
 import { STILL_SHAPE_PRESETS } from '../../src/sim/stillShape';
 import { boughtMonthOf } from '../../src/sim/valuation';
 import { orderPlan } from '../../src/sim/production';
@@ -316,7 +317,15 @@ const R_STILL2 = process.env.XR_STILL2 ? (R_STILL2_WIN ? 0 : Number(process.env.
 const R_ORDERS = process.env.XR_ORDERS ? process.env.XR_ORDERS.split(':').map(Number) as [number, number, number] : null;
 const R_ORDERS0 = process.env.XR_ORDERS0 ? process.env.XR_ORDERS0.split(':').map(Number) as [number, number, number] : null;
 const R_RACK = process.env.XR_RACK ? Number(process.env.XR_RACK) : null;
-const R_ON = R_VIP != null || R_STILL2 != null || R_ORDERS != null || R_ORDERS0 != null || R_RACK != null;
+// XR_FACILITY=<달>[:<설비 id,…>]  [단계 T 차례 2 · BAL — 방재 설비 값(MGT-B-4)] 그 달부터 방재 설비를 산다(봇은 원래 하나도 사지 않는다 = 「없음」 갈래가 기본).
+//                  id를 안 주면 이 입지에서 막을 재해가 있는 것만(`facilityRisks(s, id).some(here)` — KR 김포 = 침수 · 폭설 · 한파 · 곰팡이). 게임 잠금(사건 체계가 열리는 60개월)은 그대로 따르고,
+//                  현금 조건은 XR_VIP와 같다(값 + 고정비 6개월치). 못 산 것은 다음 달에 다시 본다. #G `r1.fac` = { 설비 id: 산 달 }
+const R_FAC_RAW = process.env.XR_FACILITY ? process.env.XR_FACILITY.split(':') : null;
+const R_FAC = R_FAC_RAW ? Number(R_FAC_RAW[0]) : null;
+const R_FAC_IDS = R_FAC_RAW?.[1] ? R_FAC_RAW[1].split(',').map((x) => x.trim()).filter(Boolean) : null;
+if (R_FAC != null && !Number.isFinite(R_FAC)) throw new Error(`XR_FACILITY=${process.env.XR_FACILITY} — <달>[:<설비 id,…>]`);
+const FACILITY_IDS = ['facility_storm', 'facility_snow', 'facility_heating', 'facility_dehumid', 'facility_seismic'];
+const R_ON = R_VIP != null || R_STILL2 != null || R_ORDERS != null || R_ORDERS0 != null || R_RACK != null || R_FAC != null;
 // XR_YEARS=1 — 연차별 연말 순자산 · 제품 매출 · 병당 20만 원↑ 매출 · 관광을 #G 줄의 `years`에 더한다(쟁였다 풀기 대조용). 꺼 두면 출력은 바이트 동일
 const YEARS = process.env.XR_YEARS === '1';
 // XR_PROBE=1 — 사람 판을 대신하는 봇 지표(probe.ts — PROCESS §2.1 ③ · [결정 #458]): 새 결정 간격 · 쓸 곳 없는 현금 달 수 · 병목 · 이상 징후를 판마다 #G 줄의 `probe`에 더한다. 꺼 두면 출력은 바이트 동일
@@ -328,7 +337,7 @@ if (process.env.DRAIN_MAX && 'drainMax' in PRICE_POLICY) (PRICE_POLICY as unknow
 if (process.env.NEAR && 'profitNearShare' in PRICE_POLICY) (PRICE_POLICY as unknown as Record<string, number>).profitNearShare = Number(process.env.NEAR);
 /** 판(시드)마다 제품별 지난 출고가 · 지난 방향 */
 const lastPrice = new Map<number, Map<string, { price: number; dir: number }>>();
-type R1 = { vip?: number; still?: number; stillId?: string; orders0?: number; orders?: number; racks?: number; ferms?: number; plan?: (number | string)[]; planEnd?: (number | string)[]; err?: string };
+type R1 = { fac?: Record<string, number>; vip?: number; still?: number; stillId?: string; orders0?: number; orders?: number; racks?: number; ferms?: number; plan?: (number | string)[]; planEnd?: (number | string)[]; err?: string };
 /** 생산 지시가 실제로 도는 가동 수 — [지시, 되는 것, 막힌 까닭…]. allReady면 주문해 둔 설비가 다 들어온 것으로 본다 */
 function runPlan(s: GameState, allReady: boolean): (number | string)[] {
   const v = allReady ? { ...s, production: { ...s.production, equipment: s.production.equipment.map((e) => ({ ...e, readyMonth: Math.min(e.readyMonth, s.month) })) } } : s;
@@ -344,6 +353,12 @@ function r1r2(s: GameState, m: number, run: Run): GameState {
   const buy = (id: string) => { const a = applyAction(s, { type: 'buyEquipment', catalogId: id }); if (a.error) return false; s = a.state; return true; };
   const spare = (cost: number) => s.finance.cash >= cost + 6 * monthlyFixedCost(s);
   const cost = (id: string) => (EQUIPMENT as Record<string, { cost?: number }>)[id]?.cost ?? 0;
+  if (R_FAC != null && m >= R_FAC) {
+    for (const id of R_FAC_IDS ?? FACILITY_IDS.filter((x) => facilityRisks(s, x).some((r) => r.here))) {
+      if (r1.fac?.[id] != null || s.scenario?.locked.includes(`facility:${id}`)) continue;
+      if (spare(cost(id)) && buy(id)) (r1.fac ??= {})[id] = m;
+    }
+  }
   if (R_VIP != null && m >= R_VIP && r1.vip == null) { unlock('facility:visitor_vip'); if (spare(cost('visitor_vip')) && buy('visitor_vip')) r1.vip = m; }
   if (R_STILL2 != null && m >= R_STILL2 && (!R_STILL2_WIN || campaignWon(s)) && r1.still == null) {
     unlock('facility:pot_onion_1000');
