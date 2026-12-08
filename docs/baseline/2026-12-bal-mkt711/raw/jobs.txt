@@ -1,0 +1,10 @@
+mkt-early-micro	MVP=micro VISITORS=0,-1 MINAGES=12,24,36|scripts/experiments/mkt-early.ts
+mkt-early-standard	MVP=standard VISITORS=0,-1 MINAGES=12,24,36|scripts/experiments/mkt-early.ts
+x0r-X0-yf0.3-standard	YOUNG_FLOOR=0.3 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts
+x0r-X0-yf0.3-micro	YOUNG_FLOOR=0.3 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts
+x0r-X0R-yf0.3-standard	YOUNG_FLOOR=0.3 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts
+x0r-X0R-yf0.3-micro	YOUNG_FLOOR=0.3 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts
+x0r-X0-yf0.5-standard	YOUNG_FLOOR=0.5 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts
+x0r-X0-yf0.5-micro	YOUNG_FLOOR=0.5 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts
+x0r-X0R-yf0.5-standard	YOUNG_FLOOR=0.5 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts
+x0r-X0R-yf0.5-micro	YOUNG_FLOOR=0.5 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log|scripts/experiments/mgt-x0r.ts

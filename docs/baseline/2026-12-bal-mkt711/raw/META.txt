@@ -1,0 +1,12 @@
+commit 7a61ca5529559c049707182f51f3c50d6fb7aafb start 2026-12-08T07:56:18Z
+x0r-X0R-yf0.3-standard rc=0 247s | YOUNG_FLOOR=0.3 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-yf0.3-micro rc=0 260s | YOUNG_FLOOR=0.3 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-yf0.3-standard rc=0 270s | YOUNG_FLOOR=0.3 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-yf0.3-micro rc=0 196s | YOUNG_FLOOR=0.3 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-yf0.5-standard rc=0 221s | YOUNG_FLOOR=0.5 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-yf0.5-micro rc=0 212s | YOUNG_FLOOR=0.5 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-yf0.5-standard rc=0 154s | YOUNG_FLOOR=0.5 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-yf0.5-micro rc=0 137s | YOUNG_FLOOR=0.5 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+mkt-early-micro rc=0 863s | MVP=micro VISITORS=0,-1 MINAGES=12,24,36 npx tsx scripts/experiments/mkt-early.ts 40 180
+mkt-early-standard rc=0 1001s | MVP=standard VISITORS=0,-1 MINAGES=12,24,36 npx tsx scripts/experiments/mkt-early.ts 40 180
+end 2026-12-08T08:12:59Z
