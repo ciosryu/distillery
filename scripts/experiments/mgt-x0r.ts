@@ -293,7 +293,7 @@ const AR_LOG = process.env.XR_AR === '1';
 //              short: 납품 부족 병(결산 메모 「납품 부족 n병」) · penalty: 위약금(원 · `expenses.penalty` — 소매 납품만이 아니라 원액 공급 계약(bulk.ts) · 위탁생산(production.ts) 위약금까지 모든 계약 합) · broken: 「계약 파기 — 누적 미납 과다」 수 · expired: 「계약 만료」 수 } — 모든 범주(봇은 위스키 말고는 거의 받지 않는다)
 const RD_LOG = process.env.XR_RD === '1';
 // XR_SOJU=1 — [BAL · MKT [제안 P-MKT-72] · PM 2026-12-08 대안 수입 갈래 D11F ~ D13F] 소주 · B2B 기록(읽기만 — 상태 · 난수 불변 · 끄면 바이트 같음).
-//   #G `soju` = { y: { 연차(1 ~ 15): [소주 매출 원, 소주 병, 소주 생산 LPA, 탱크 소주 LPA 연간 증가분, B2B 현물 LPA, 몰트 생산 LPA, B2B 원가 원, 현물 매출 원] },
+//   #G `soju` = { y: { 연차(1 ~ 15): [소주 매출 원, 소주 병, 소주 생산 LPA, 탱크 소주 LPA 연간 증가분, B2B 현물 LPA, 몰트 생산 LPA, B2B 원가 원, 현물 매출 원, 소주 수요 병(판매 줄 demandBottles 합 — 판매 ≈ 수요면 수요에 막힘)] },
 //                 stock: { 12 · 24 · 36 · 60개월 말: [소주 제품 병 재고, 탱크 소주 LPA] } }
 //   - 소주 = 범주 soju_distilled(뉴메이크 · 가향 · B2B 현물 제외). 판매는 결산 `sales` productId → 제품(보관 제품 `productArchive` 포함)으로 범주를 찾는다
 //   - 생산 LPA = 결산 `production` 레시피 kind(soju · malt) 합 · B2B = 봇 fill()의 현물 판매(mvp-human `__P8_B2B_LOG`) LPA · 원가(로트 costPerLPA) · 현물 매출 = `spotBulkRevenue`(봇은 통 경매를 안 한다)
@@ -588,9 +588,9 @@ setP8Hooks({
       const so = (rs.soju ??= { y: {}, stock: {} });
       const rep = s.history.reports.at(-1);
       const yr = Math.floor(m / 12) + 1;
-      const row = (so.y[yr] ??= [0, 0, 0, 0, 0, 0, 0, 0]);
+      const row = (so.y[yr] ??= [0, 0, 0, 0, 0, 0, 0, 0, 0]);
       const cat = (id: string) => s.commerce.products.find((x) => x.id === id)?.category ?? s.commerce.productArchive.find((x) => x.id === id)?.category;
-      for (const x of rep?.sales ?? []) if (cat(x.productId) === 'soju_distilled') { row[0] += x.revenue; row[1] += x.bottles; }
+      for (const x of rep?.sales ?? []) if (cat(x.productId) === 'soju_distilled') { row[0] += x.revenue; row[1] += x.bottles; row[8] += x.demandBottles; }
       const kind = (rid: string) => s.production.recipes.find((x) => x.id === rid)?.kind;
       for (const x of rep?.production ?? []) { const k = kind(x.recipeId); if (k === 'soju') row[2] += x.lpa; else if (k === 'malt') row[5] += x.lpa; }
       const tank = s.inventory.lots.filter((l) => l.kind === 'soju').reduce((t, l) => t + l.volumeL * l.abv, 0);
