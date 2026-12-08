@@ -1,0 +1,25 @@
+diff --git a/scripts/experiments/mgt-x0r.ts b/scripts/experiments/mgt-x0r.ts
+index 25575f11..b7c8c345 100644
+--- a/scripts/experiments/mgt-x0r.ts
++++ b/scripts/experiments/mgt-x0r.ts
+@@ -38,7 +38,7 @@ import { orderPlan } from '../../src/sim/production';
+ import { netWorth, sNetWorthTarget } from '../../src/sim/progress';
+ import { awarenessOf } from '../../src/sim/brands';
+ import { campaignWon, caskEligibility } from '../../src/sim/ledger';
+-import { autoRestockStarvedMonths, productMonthlyPace } from '../../src/sim/economics';
++import { autoRestockStarvedMonths, currentSuggested, productMonthlyPace } from '../../src/sim/economics';
+ import { FLAGSHIP_RESERVE_TAG, reserveCaskIds } from '../../src/sim/tags';
+ import { knownReads } from '../../src/sim/blendTable';
+ import { isWhiskyCategory } from '../../src/sim/blending';
+@@ -588,9 +588,9 @@ setP8Hooks({
+       const so = (rs.soju ??= { y: {}, stock: {} });
+       const rep = s.history.reports.at(-1);
+       const yr = Math.floor(m / 12) + 1;
+-      const row = (so.y[yr] ??= [0, 0, 0, 0, 0, 0, 0, 0, 0]);
++      const row = (so.y[yr] ??= [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); // BAL 로컬 패치: [9] Σ 판매 병 × 그달 출고가 · [10] Σ 판매 병 × 그달 권장가(currentSuggested) — 비 = [9] ÷ [10]
+       const cat = (id: string) => s.commerce.products.find((x) => x.id === id)?.category ?? s.commerce.productArchive.find((x) => x.id === id)?.category;
+-      for (const x of rep?.sales ?? []) if (cat(x.productId) === 'soju_distilled') { row[0] += x.revenue; row[1] += x.bottles; row[8] += x.demandBottles; }
++      for (const x of rep?.sales ?? []) if (cat(x.productId) === 'soju_distilled') { row[0] += x.revenue; row[1] += x.bottles; row[8] += x.demandBottles; const pr = s.commerce.products.find((y) => y.id === x.productId); if (pr) { row[9] += x.bottles * pr.price; row[10] += x.bottles * currentSuggested(s, pr); } }
+       const kind = (rid: string) => s.production.recipes.find((x) => x.id === rid)?.kind;
+       for (const x of rep?.production ?? []) { const k = kind(x.recipeId); if (k === 'soju') row[2] += x.lpa; else if (k === 'malt') row[5] += x.lpa; }
+       const tank = s.inventory.lots.filter((l) => l.kind === 'soju').reduce((t, l) => t + l.volumeL * l.abv, 0);
