@@ -7,6 +7,8 @@ import type { GameState } from './index';
 import { autoRestockSources, blendedRestock, restockableNow } from './economics';
 import { matchingCaskBottles } from './pricePolicy';
 
+const S153 = 'docs/playtest/10/distillery-mvp-standard-y13m10-202611270816.json';
+const loadF = (f: string): GameState => { const r = parsePlayFile(readFileSync(f, 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
 const load = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/11/distillery-mvp-standard-y14m8-202612051456.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
 const byName = (s: GameState, n: string) => s.commerce.products.find((p) => p.name === n)!;
 
@@ -44,5 +46,16 @@ describe('P-MKT-69 블렌디드 「맞는 원액」 = 비율대로 채울 수 �
     expect(matchingCaskBottles(s, byName(s, '김포 소주'), 12)).toBe(34410);
     expect(matchingCaskBottles(s, byName(s, '김포 더 퍼스트'), 12)).toBe(508);
     expect(matchingCaskBottles(s, byName(s, '김포 싱글그레인 셰리캐스크'), 1)).toBe(1660);
+  });
+
+  it('갈라짐 막기(PROD 조건 ②) — 들어올 통 · 나눔이 없는 판(H = 1 · 진열 하나)에서 자동 납품 쪽 셈(`restockableNow`)과 병 수가 같다', () => {
+    // MKT 셈은 「만들 수 있는 최대」라 autoRestockPlan의 목표 상한(Math.min(1, …))은 섞지 않는다 — restockableNow는 상한이 없는 같은 식
+    const s0 = loadF(S153);
+    const p = byName(s0, '김포 블렌디드');
+    const solo = { ...s0, commerce: { ...s0.commerce, products: [p] } };
+    const r = restockableNow(solo, p)!;
+    expect(r).not.toBeNull();
+    expect(r.byHand).toBeUndefined();
+    expect(Math.abs(matchingCaskBottles(solo, p, 1) - r.bottles)).toBeLessThanOrEqual(1); // 0.5L 미만 자투리만 다를 수 있다
   });
 });

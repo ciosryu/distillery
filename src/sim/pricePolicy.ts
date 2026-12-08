@@ -131,6 +131,8 @@ export function matchingCaskBottles(s: GameState, p: Product, horizon: number): 
   const part = (x: (typeof mine)[number]) => (x.lpa * x.share) / (1 + (users.get(x.key) ?? 0));
   // [대리 판 ② · P-MKT-69 `[잠정]`] 블렌디드(비율 길)는 자동 납품(`autoRestockPlan`의 f · `restockableNow`)과 같게 가장 모자란 레시피에 맞춘다 —
   // 레시피 하나라도 원액이 없으면 0병(11차 163 「김포 블랜디드」: 그레인 통만 1,107병으로 셌는데 자동 납품은 몰트 통이 없어 0병)
+  // 같은 식: economics.ts `autoRestockPlan`의 `const f = Math.min(1, ...byRecipe.map(…))` 줄 · `restockableNow`의 `total`(목표 상한 `Math.min(1, …)`은 MKT 셈에 없다 — 만들 수 있는 최대).
+  // 한쪽 식을 바꾸면 `blendedSupply.test.ts` 「갈라짐 막기」가 깨진다(PROD 2026-12-08 (나) 동의 — 식이 한 줄이라 따로 두고 시험으로 묶는다)
   const mix = blendedRestock(p, s) ? p.restockMix!.filter((m) => m.share > 0) : null;
   const now = mix ? Math.min(...mix.map((m) => mine.filter((x) => x.recipeId === m.recipeId).reduce((t, x) => t + part(x), 0) / m.share))
     : mine.reduce((t, x) => t + part(x), 0);
