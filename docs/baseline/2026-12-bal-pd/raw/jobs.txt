@@ -1,0 +1,12 @@
+x0r-X0-none-standard	XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+x0r-X0-D-standard	P8_POLICY=D XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+x0r-X0-Dnofl-standard	P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+x0r-X0-none-micro	XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+x0r-X0-D-micro	P8_POLICY=D XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+x0r-X0-Dnofl-micro	P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+x0r-X0R-none-standard	XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+x0r-X0R-D-standard	P8_POLICY=D XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+x0r-X0R-Dnofl-standard	P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+x0r-X0R-none-micro	XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+x0r-X0R-D-micro	P8_POLICY=D XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+x0r-X0R-Dnofl-micro	P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log
