@@ -56,7 +56,7 @@ describe('[P-MKT-57] 맞는 원액 — 범위 상한을 넘을 통', () => {
     const s = still(s0, 12);
     const ks = knownState(s);
     const p = byName(ks, '김포 블렌디드');
-    // [P-MKT-69] 뒤로는 비율(R47 · R48 · R49)대로 채울 수 있는 만큼만 센다 — 가장 모자란 R49 통이 기준이 되어 H = 1이 4,735 → 1,537병, 상한 몫의 줄어듦은 0.46 → 0.81배
+    // [결정 #482] 뒤로는 비율(R47 · R48 · R49)대로 채울 수 있는 만큼만 센다 — 가장 모자란 R49 통이 기준이 되어 H = 1이 4,735 → 1,537병, 상한 몫의 줄어듦은 0.46 → 0.81배
     expect(matchingCaskBottles(s, p, 12)).toBeLessThan(matchingCaskBottles(s, p, 1) * 0.9);
     expect(drainTarget(ks, p, calendar(s).monthOfYear, 12)!.factor).toBeGreaterThan(p.price / currentSuggested(ks, p));
     // [결정 #464] 어린 통(12개월 미만)이 기간 안에 범위에 들어오면 그만큼 다시 는다 — 12개월 D는 지금 값(40,000원) ±5% 안

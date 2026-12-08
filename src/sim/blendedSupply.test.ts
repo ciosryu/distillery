@@ -1,4 +1,4 @@
-// [대리 판 ② · P-MKT-69 `[잠정]`] 가격표 · 판매 카드 · 정책 D의 「맞는 원액」 — 블렌디드(비율 길)는 자동 납품과 같게 가장 모자란 레시피에 맞춘다 (MKT)
+// [결정 #482 `[잠정]` · 대리 판 ②] 가격표 · 판매 카드 · 정책 D의 「맞는 원액」 — 블렌디드(비율 길)는 자동 납품과 같게 가장 모자란 레시피에 맞춘다 (MKT)
 // 세이브: 11차 163 — 「김포 블랜디드」는 그레인 통만 있어 자동 납품이 「섞는 비율대로 채울 몰트 통이 없다」로 0병인데, 셈은 1,107병이었다
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ const loadF = (f: string): GameState => { const r = parsePlayFile(readFileSync(f
 const load = (): GameState => { const r = parsePlayFile(readFileSync('docs/playtest/11/distillery-mvp-standard-y14m8-202612051456.json', 'utf8')); if ('error' in r) throw new Error(r.error); return r.save; };
 const byName = (s: GameState, n: string) => s.commerce.products.find((p) => p.name === n)!;
 
-describe('P-MKT-69 블렌디드 「맞는 원액」 = 비율대로 채울 수 있는 만큼', () => {
+describe('[결정 #482] 블렌디드 「맞는 원액」 = 비율대로 채울 수 있는 만큼', () => {
   it('11차 163 「김포 블랜디드」 — 비율의 몰트 레시피 원액이 없으면 0병(자동 납품과 같다)', () => {
     const s = load();
     const p = byName(s, '김포 블랜디드');

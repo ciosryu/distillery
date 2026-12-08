@@ -6,7 +6,7 @@
 //   C 프리미엄 유지(premium) = 목표 배수 유지(기본 n = 1.3), 분기 경계에서만 맞춘다. 적체면 분기에 한 단계 내림, 판매 0이 3개월이면 하한을 낮춘다
 //   D 원액 소화(drain, [결정 #441]) = 공급(병 재고 + 표기에 맞는 통 원액, 같은 원액을 쓰는 제품 수로 나눔)이 기간 H(기본 12개월)에 팔리는 값 + 한 달 한 단계 가드
 // 모든 배수는 기준가(currentSuggested — 권장가 식 그대로) 대비 한 가지 뜻이다(PROD AP3-PROD-1, P-PROD-53). 값은 100원 단위로 반올림한다(#200과 같다)
-import { AUTO_PRICE_FACTORS, autoRestockCeiling, autoRestockFloor, autoRestockSources, autoRestockVesselNeed, bestAutoPrice, blendedRestock, currentSuggested, newmakeRestock, recipeFilter, RESTOCK_KIND, whiskyRange } from './economics';
+import { AUTO_PRICE_FACTORS, autoRestockCeiling, autoRestockFloor, autoRestockSources, autoRestockVesselNeed, bestAutoPrice, blendedLimit, blendedRestock, currentSuggested, newmakeRestock, recipeFilter, RESTOCK_KIND, whiskyRange } from './economics';
 import { isWhiskyCategory } from './blending';
 import { vesselMaterial } from './maturation';
 import { bottleMargin, knownState, priceOptions, SELL_THROUGH_MONTHS, sellOutPrice, STOCKOUT_LOOKBACK_MONTHS } from './market';
@@ -129,13 +129,13 @@ export function matchingCaskBottles(s: GameState, p: Product, horizon: number): 
     if (flow) for (const r of tankFlowOf(s, x)?.keys() ?? []) flowUsers.set(r, (flowUsers.get(r) ?? 0) + 1);
   }
   const part = (x: (typeof mine)[number]) => (x.lpa * x.share) / (1 + (users.get(x.key) ?? 0));
-  // [대리 판 ② · P-MKT-69 `[잠정]`] 블렌디드(비율 길)는 자동 납품(`autoRestockPlan`의 f · `restockableNow`)과 같게 가장 모자란 레시피에 맞춘다 —
-  // 레시피 하나라도 원액이 없으면 0병(11차 163 「김포 블랜디드」: 그레인 통만 1,107병으로 셌는데 자동 납품은 몰트 통이 없어 0병)
-  // 같은 식: economics.ts `autoRestockPlan`의 `const f = Math.min(1, ...byRecipe.map(…))` 줄 · `restockableNow`의 `total`(목표 상한 `Math.min(1, …)`은 MKT 셈에 없다 — 만들 수 있는 최대).
-  // 한쪽 식을 바꾸면 `blendedSupply.test.ts` 「갈라짐 막기」가 깨진다(PROD 2026-12-08 (나) 동의 — 식이 한 줄이라 따로 두고 시험으로 묶는다)
-  const mix = blendedRestock(p, s) ? p.restockMix!.filter((m) => m.share > 0) : null;
-  const now = mix ? Math.min(...mix.map((m) => mine.filter((x) => x.recipeId === m.recipeId).reduce((t, x) => t + part(x), 0) / m.share))
-    : mine.reduce((t, x) => t + part(x), 0);
+  // [결정 #482 `[잠정]`] 블렌디드(비율 길)는 자동 납품과 같게 가장 모자란 레시피에 맞춘다 — 셈은 PROD `blendedLimit` 하나(autoRestockPlan · restockableNow와 같이 씀 · 목표 상한 없음).
+  // 레시피 하나라도 원액이 없으면 0병(대리 판 ② · 11차 163 「김포 블랜디드」: 그레인 통만 1,107병으로 셌는데 자동 납품은 몰트 통이 없어 0병). 갈라짐 막는 시험 `blendedSupply.test.ts`
+  const total = mine.reduce((t, x) => t + part(x), 0);
+  const byRecipe = new Map<string, number>();
+  if (blendedRestock(p, s)) for (const x of mine) if (x.recipeId) byRecipe.set(x.recipeId, (byRecipe.get(x.recipeId) ?? 0) + part(x));
+  const limit = blendedRestock(p, s) ? blendedLimit(p.restockMix!, byRecipe) : Infinity; // 몫 > 0인 레시피가 없으면 Infinity — 그때는 합 그대로
+  const now = Number.isFinite(limit) ? limit : total;
   const incoming = flow ? [...flow].reduce((t, [r, perMonth]) => t + (perMonth * h) / (1 + (flowUsers.get(r) ?? 0)), 0) : 0;
   return Math.floor((now + incoming) / perBottle);
 }
