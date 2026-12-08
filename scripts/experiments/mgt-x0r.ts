@@ -292,6 +292,16 @@ const AR_LOG = process.env.XR_AR === '1';
 //   #G `rd` = { offers: 본 제안 수(서로 다른 id) · contracts: 맺은 계약 수(서로 다른 id) · cMonths: 계약이 걸려 있던 계약·달 수(결산 뒤 남은 계약으로 센다 — 만료 · 파기된 계약의 마지막 달은 빠져 계약 수만큼 적게 셀 수 있다) · delivered: 납품한 병(판매 사건 channel 'retail_deal') ·
 //              short: 납품 부족 병(결산 메모 「납품 부족 n병」) · penalty: 위약금(원 · `expenses.penalty` — 소매 납품만이 아니라 원액 공급 계약(bulk.ts) · 위탁생산(production.ts) 위약금까지 모든 계약 합) · broken: 「계약 파기 — 누적 미납 과다」 수 · expired: 「계약 만료」 수 } — 모든 범주(봇은 위스키 말고는 거의 받지 않는다)
 const RD_LOG = process.env.XR_RD === '1';
+// XR_SOJU=1 — [BAL · MKT [제안 P-MKT-72] · PM 2026-12-08 대안 수입 갈래 D11F ~ D13F] 소주 · B2B 기록(읽기만 — 상태 · 난수 불변 · 끄면 바이트 같음).
+//   #G `soju` = { y: { 연차(1 ~ 15): [소주 매출 원, 소주 병, 소주 생산 LPA, 탱크 소주 LPA 연간 증가분, B2B 현물 LPA, 몰트 생산 LPA, B2B 원가 원, 현물 매출 원] },
+//                 stock: { 12 · 24 · 36 · 60개월 말: [소주 제품 병 재고, 탱크 소주 LPA] } }
+//   - 소주 = 범주 soju_distilled(뉴메이크 · 가향 · B2B 현물 제외). 판매는 결산 `sales` productId → 제품(보관 제품 `productArchive` 포함)으로 범주를 찾는다
+//   - 생산 LPA = 결산 `production` 레시피 kind(soju · malt) 합 · B2B = 봇 fill()의 현물 판매(mvp-human `__P8_B2B_LOG`) LPA · 원가(로트 costPerLPA) · 현물 매출 = `spotBulkRevenue`(봇은 통 경매를 안 한다)
+//   - 연차 B2B 실현 몫 = B2B LPA ÷ 몰트 생산 LPA · 현물 단가 ÷ 원가 = 현물 매출 ÷ B2B 원가(읽는 쪽이 셈)
+const SOJU_LOG = process.env.XR_SOJU === '1';
+const b2bBuf = { lpa: 0, cost: 0 };
+if (SOJU_LOG) (globalThis as Record<string, unknown>).__P8_B2B_LOG = (_m: number, lpa: number, cost: number) => { b2bBuf.lpa += lpa; b2bBuf.cost += cost; };
+const sojuPrevTank = new Map<string, number>();
 // XR_SUP=1 — [PM · PROD 2026-12-08 소매 납품 부족 원인 가르기] 위스키 공급 흐름 기록(읽기만 — 상태 · 난수 불변). 자동 납품과 무관하게 켤 수 있다(끔 대 켬 대조).
 //   #G `sup` = { end: [달마다 월말(국내 판매 뒤) 납품 가능 위스키 병 재고(`retailDrawEligible`)] · bot: [달마다 그달 병입 병(자동 + 손 — 위스키 제품마다 재고 + 누적 판매의 늘어난 양)] ·
 //                need: [달마다 걸린 위스키 납품 약정 병] · lpa: [병입에 쓰인 통 LPA 합, LPA × 목재 개월 합](월초 · 월말 통 비교 — 원액이 5% 넘게 준 몰트 · 그레인 통만, 12개월째부터) ·
@@ -572,6 +582,23 @@ setP8Hooks({
         sup.pen.push([s.month, need > 0 ? Math.round((reached / (need * 0.28)) * 100) / 100 : -1]);
       }
       supPrev.set(key, { casks, prod });
+    }
+    if (SOJU_LOG) {
+      const rs = r as Run & { soju?: { y: Record<number, number[]>; stock: Record<number, [number, number]> } };
+      const so = (rs.soju ??= { y: {}, stock: {} });
+      const rep = s.history.reports.at(-1);
+      const yr = Math.floor(m / 12) + 1;
+      const row = (so.y[yr] ??= [0, 0, 0, 0, 0, 0, 0, 0]);
+      const cat = (id: string) => s.commerce.products.find((x) => x.id === id)?.category ?? s.commerce.productArchive.find((x) => x.id === id)?.category;
+      for (const x of rep?.sales ?? []) if (cat(x.productId) === 'soju_distilled') { row[0] += x.revenue; row[1] += x.bottles; }
+      const kind = (rid: string) => s.production.recipes.find((x) => x.id === rid)?.kind;
+      for (const x of rep?.production ?? []) { const k = kind(x.recipeId); if (k === 'soju') row[2] += x.lpa; else if (k === 'malt') row[5] += x.lpa; }
+      const tank = s.inventory.lots.filter((l) => l.kind === 'soju').reduce((t, l) => t + l.volumeL * l.abv, 0);
+      const key = `${r.pol}:${r.seed}`;
+      row[3] += tank - (sojuPrevTank.get(key) ?? 0); sojuPrevTank.set(key, tank);
+      row[4] += b2bBuf.lpa; row[6] += b2bBuf.cost; row[7] += rep?.spotBulkRevenue ?? 0; b2bBuf.lpa = 0; b2bBuf.cost = 0;
+      if ([12, 24, 36, 60].includes(m + 1)) so.stock[m + 1] = [s.commerce.products.filter((x) => x.category === 'soju_distilled').reduce((t, x) => t + x.stockBottles, 0), Math.round(tank * 10) / 10];
+      for (const k of Object.keys(so.y)) so.y[Number(k)] = so.y[Number(k)].map((v) => Math.round(v * 10) / 10);
     }
     if (RD_LOG) {
       const rr = r as Run & { rd?: { offers: number; contracts: number; cMonths: number; delivered: number; short: number; penalty: number; broken: number; expired: number } };
