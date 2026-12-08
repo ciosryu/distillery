@@ -1174,6 +1174,15 @@ export function supplyHorizon(s: GameState, p: Product, soonMonths = 12): Supply
  * `byHand`: 띠 정책([결정 #399] — 자동 납품만 막는다)을 빼야 채울 수 있다 = 자동은 못 채우고 손 보충([기존 제품 재고 보충])으로는 된다.
  * 블렌디드(비율 길)는 가장 모자란 레시피에 맞춘다. 캐스크 스트렝스는 통 도수 그대로(원액 부피). 어림 — 병입 손실 · 0.5L 미만 자투리는 세지 않는다. 채울 원액이 없으면 null. 상태 불변
  */
+/**
+ * 블렌디드 비율([결정 #399 C])대로 만들 수 있는 최대 양 — 레시피마다 (쓸 수 있는 양 ÷ 몫)의 최솟값. 몫 0인 레시피는 보지 않는다(없으면 Infinity).
+ * 양의 단위(LPA · 원액 L)는 부르는 쪽 것을 그대로 돌려준다. 목표 상한은 없다(자동 납품은 목표로 자르고, MKT 「맞는 원액」은 최대를 본다).
+ * 자동 납품(`autoRestockPlan`) · 지금 채울 수 있는 병(`restockableNow`) · MKT `matchingCaskBottles`가 같은 식을 쓰도록 하나로 (11차 판 PM 2026-12-08, P-MKT-69)
+ */
+export function blendedLimit(mix: readonly { recipeId: string; share: number }[], availByRecipe: ReadonlyMap<string, number>): number {
+  return Math.min(...mix.filter((m) => m.share > 0).map((m) => (availByRecipe.get(m.recipeId) ?? 0) / m.share));
+}
+
 export function restockableNow(s: GameState, p: Product): { bottles: number; sources: number; vessel: 'cask' | 'tank'; byHand?: true } | null {
   if (!autoRestockSupported(p, s)) return null;
   const blended = blendedRestock(p, s);
@@ -1185,7 +1194,7 @@ export function restockableNow(s: GameState, p: Product): { bottles: number; sou
     // 캐스크 스트렝스 — 물을 타지 않으므로 병 수는 원액 부피로 센다. 그 밖에는 LPA ÷ 병 LPA
     const amount = isCaskStrength(p) ? (l: SpiritLot) => l.volumeL : (l: SpiritLot) => l.volumeL * l.abv;
     const perBottle = isCaskStrength(p) ? p.bottleMl / 1000 : (p.bottleMl / 1000) * p.abv;
-    const total = mix ? Math.min(...mix.map((m) => sum(src.filter((x) => x.lot.recipeId === m.recipeId), amount) / m.share)) : sum(src, amount);
+    const total = mix ? blendedLimit(mix, new Map(mix.map((m) => [m.recipeId, sum(src.filter((x) => x.lot.recipeId === m.recipeId), amount)]))) : sum(src, amount);
     const bottles = Math.floor(total / perBottle);
     return bottles >= 1 ? { bottles, sources: src.length, vessel: src[0]!.comp.source === 'cask' ? 'cask' : 'tank' } : null;
   };
@@ -1218,7 +1227,7 @@ export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar
     // [결정 #399 C] 블렌디드 — 레시피마다 비율만큼(어린 통부터). 한 레시피라도 모자라면 모두 같은 몫으로 줄여 비율을 지킨다(어느 레시피든 통이 없으면 채우지 않는다)
     const src = autoRestockSources(s, p);
     const byRecipe = p.restockMix!.map((m) => ({ m, list: src.filter((x) => x.lot.recipeId === m.recipeId), avail: src.filter((x) => x.lot.recipeId === m.recipeId).reduce((t, x) => t + x.lot.volumeL * x.lot.abv, 0) }));
-    const f = Math.min(1, ...byRecipe.map((r) => (r.m.share > 0 ? r.avail / (lpaNeed * r.m.share) : Infinity)));
+    const f = Math.min(1, blendedLimit(p.restockMix!, new Map(byRecipe.map((r) => [r.m.recipeId, r.avail]))) / lpaNeed);
     if (!(f > 0) || f * lpaNeed < (p.bottleMl / 1000) * p.abv) return null;
     for (const r of byRecipe) {
       const before = components.length;
