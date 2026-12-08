@@ -1,0 +1,30 @@
+{
+ "taste.eventChance": {
+  "easy": 1,
+  "hard": 0.8
+ },
+ "taste.trendSigma": {
+  "easy": 1,
+  "hard": 1
+ },
+ "taste.trendReversion": {
+  "easy": 1,
+  "hard": 1
+ },
+ "taste.trendRange": {
+  "easy": 1,
+  "hard": 1
+ },
+ "taste.flavorTrendStrength": {
+  "easy": 1,
+  "hard": 1
+ },
+ "taste.eventMagnitude": {
+  "easy": 1,
+  "hard": 1
+ },
+ "taste.eventDuration": {
+  "easy": 1,
+  "hard": 1
+ }
+}
