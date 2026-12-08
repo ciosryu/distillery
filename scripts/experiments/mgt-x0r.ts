@@ -324,7 +324,8 @@ const R_FAC_RAW = process.env.XR_FACILITY ? process.env.XR_FACILITY.split(':') :
 const R_FAC = R_FAC_RAW ? Number(R_FAC_RAW[0]) : null;
 const R_FAC_IDS = R_FAC_RAW?.[1] ? R_FAC_RAW[1].split(',').map((x) => x.trim()).filter(Boolean) : null;
 if (R_FAC != null && !Number.isFinite(R_FAC)) throw new Error(`XR_FACILITY=${process.env.XR_FACILITY} — <달>[:<설비 id,…>]`);
-const FACILITY_IDS = ['facility_storm', 'facility_snow', 'facility_heating', 'facility_dehumid', 'facility_seismic'];
+/** 방재 설비 = 막는 재해(`defends`)가 있는 설비(농업경영체 등록처럼 kind만 facility인 것은 뺀다 — BAL 리뷰) */
+const FACILITY_IDS = Object.values(EQUIPMENT as Record<string, { id: string; defends?: string[] }>).filter((e) => e.defends?.length).map((e) => e.id);
 const R_ON = R_VIP != null || R_STILL2 != null || R_ORDERS != null || R_ORDERS0 != null || R_RACK != null || R_FAC != null;
 // XR_YEARS=1 — 연차별 연말 순자산 · 제품 매출 · 병당 20만 원↑ 매출 · 관광을 #G 줄의 `years`에 더한다(쟁였다 풀기 대조용). 꺼 두면 출력은 바이트 동일
 const YEARS = process.env.XR_YEARS === '1';
