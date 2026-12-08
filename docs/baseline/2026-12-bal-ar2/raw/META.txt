@@ -1,0 +1,12 @@
+commit c682fbdd7952971e8469f73bae4d251bf5672f44 start 2026-12-08T08:52:59Z
+x0r-X0R-ar1one-none-micro rc=0 146s | AUTORESTOCK=1 AUTORESTOCK_SCOPE=one XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1one-none-standard rc=0 151s | AUTORESTOCK=1 AUTORESTOCK_SCOPE=one XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar0-none-micro rc=0 154s | XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar0-none-standard rc=0 156s | XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1label3-none-micro rc=0 140s | AUTORESTOCK=1 AUTORESTOCK_SCOPE=label3 XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1label3-none-standard rc=0 145s | AUTORESTOCK=1 AUTORESTOCK_SCOPE=label3 XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar0-flow-micro rc=0 150s | RETAIL_GATE=flow XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar0-flow-standard rc=0 157s | RETAIL_GATE=flow XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1one-flow-micro rc=0 143s | AUTORESTOCK=1 AUTORESTOCK_SCOPE=one RETAIL_GATE=flow XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1one-flow-standard rc=0 145s | AUTORESTOCK=1 AUTORESTOCK_SCOPE=one RETAIL_GATE=flow XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T09:05:12Z
