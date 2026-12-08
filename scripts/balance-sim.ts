@@ -9,9 +9,11 @@ import { EQUIPMENT } from '../src/sim/content/catalog';
 import { EXPORT_MARKETS, EXPORT_SALES } from '../src/sim/content/exports';
 import type { ExportMarketId } from '../src/sim/types';
 import { applyDifficulty, applyMgtKnobs, mgtPolicy } from './experiments/mgtKnobs';
+import { applyMktKnobs } from './experiments/mktKnobs';
 // TECH-02 판정 도구 통일 (MGT AP3-MGT-1, ARCH 검토): METRICS=1 이면 게임 순자산(progress.netWorth — MVP 판정·P8과 같은 정의)으로 센 1위 분포를 덧붙인다. 기본 출력은 그대로
 import { netWorth as gameNetWorth } from '../src/sim/progress';
 applyMgtKnobs(); // MGT 실험 손잡이 (T-0) — 환경 변수가 없으면 아무 일도 하지 않는다
+applyMktKnobs(); // MKT 실험 손잡이(PRICE_K · RHO · MARKET — bal-plan §4.1 · [결정 #488]) — 환경 변수가 없으면 아무 일도 하지 않는다
 const EQUIPMENT_KIND = (id: string) => EQUIPMENT[id]?.kind;
 
 const SEEDS = Number(process.argv[2] ?? 12);
