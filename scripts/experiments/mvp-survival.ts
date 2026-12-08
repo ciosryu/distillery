@@ -90,9 +90,9 @@ function fill(s: GameState, t: Track): GameState {
     const room = cap - s.inventory.casks.filter((c) => c.contents).length;
     if (room <= 0) { t.capBlocked++; return s; }
     const n = Math.min(need, room);
-    const empty = s.inventory.casks.filter((c) => !c.contents && !c.contamination).length;
+    const empty = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown).length;
     if (empty < n && s.finance.cash > 60_000_000) s = act(s, { type: 'buySpotCasks', caskType: 'ex_bourbon_barrel', qty: n - empty });
-    const ids = s.inventory.casks.filter((c) => !c.contents && !c.contamination).slice(0, n).map((c) => c.id);
+    const ids = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown).slice(0, n).map((c) => c.id);
     if (!ids.length) return s;
     const before = new Set(s.inventory.casks.filter((c) => c.contents).map((c) => c.id));
     s = act(s, { type: 'fillCasks', lotId: lot.id, caskIds: ids, entryAbv: 0.635 });
