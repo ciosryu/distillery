@@ -32,3 +32,23 @@ for tier in ('standard', 'micro'):
             de = [(d[k]['nwEnd'] - base[k]['nwEnd']) / 1e8 for k in d]
             me = st.mean(base[k]['nwEnd'] for k in d) / 1e8
             print(f'| {name} {tier} | {arm} | {st.median(n)} ({min(n)}~{max(n)}) | {st.median(dn)} ({min(dn)}~{max(dn)}) | {ru} | {s} | {lost} · {got} | {st.mean(dv):+.2f} ({t(dv):+.1f}) | {st.mean(de):+.2f} ({st.mean(de)/me*100:+.1f}%) | {bk} |')
+# ── 빠듯한 F-봇(X7F · D2F) — 기준 log도 이 폴더 raw/에서(B0의 P8 출력에는 #G가 없다) ──
+import glob as _g
+if _g.glob(os.path.join(B2, 'x0r-X7F-log-*.txt')):
+    print('\n| 봇 · 규모 | 갈래 | 고장 횟수 중앙(범위) | 생산 선 달 중앙(범위) | 긴급 수리 | S | 잃음 · 얻음 | 판정 순자산 짝 차(평균 억 · t · 낮아진 판) | 180개월 순자산 짝 차(평균 억 · 낮아진 판) | 파산 | 파산 달 중앙 |')
+    print('|---|---|---|---|---|---|---|---|---|---|---|')
+    for tier in ('standard', 'micro'):
+        for name in ('X7F', 'D2F'):
+            base = load(f'{B2}/x0r-{name}-log-{tier}.txt')
+            for arm in ('log', 'off', 'rush'):
+                d = load(f'{B2}/x0r-{name}-{arm}-{tier}.txt')
+                n = [g['bd']['n'] for g in d.values()]; dn = [g['bd']['down'] for g in d.values()]; ru = sum(g['bd']['rush'] for g in d.values())
+                s = sum(S(g) for g in d.values()); bkl = [g for g in d.values() if g.get('status') == 'bankrupt']
+                bm = st.median([g['endMonth'] for g in bkl]) if bkl else '—'
+                head = f'| {name} {tier} | {arm} | {st.median(n)} ({min(n)}~{max(n)}) | {st.median(dn)} ({min(dn)}~{max(dn)}) | {ru} | {s} |'
+                if arm == 'log': print(f'{head} — | — | — | {len(bkl)} | {bm} |'); continue
+                lost = sum(S(base[k]) and not S(d[k]) for k in d); got = sum(S(d[k]) and not S(base[k]) for k in d)
+                dv = [vnw(d[k]) - vnw(base[k]) for k in d if vnw(d[k]) is not None and vnw(base[k]) is not None]
+                de = [(d[k]['nwEnd'] - base[k]['nwEnd']) / 1e8 for k in d]
+                dvs = f'{st.mean(dv):+.2f} ({t(dv):+.1f} · {sum(x < 0 for x in dv)}/{len(dv)})' if dv else '—'
+                print(f'{head} {lost} · {got} | {dvs} | {st.mean(de):+.2f} ({sum(x < 0 for x in de)}/40) | {len(bkl)} | {bm} |')
