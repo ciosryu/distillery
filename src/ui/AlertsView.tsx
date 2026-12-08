@@ -1,7 +1,7 @@
 // 위기 경고·이번 달 할 일·지난달 현금 흐름·대출 상환 예정 — 화면 (코어 UI, 1차 MVP 플레이테스트 대응 ①~④, 계산은 alerts.ts)
 // 파일 이름이 alerts.ts와 대소문자만 다르면 대소문자를 가리지 않는 파일 시스템(macOS·Windows 기본)에서 './Alerts'가 alerts.ts로 풀릴 수 있어 AlertsView로 둔다
 import { useEffect, useState } from 'react';
-import { BANKRUPT_AFTER_MONTHS, lateGoalProgress, visibleLateGoals, midGoalProgress, midGoalsOf, monthLabel, whiskySkipCheck, stagesOf, difficultyOf, rulesVersionOf } from '../sim';
+import { BANKRUPT_AFTER_MONTHS, lateGoalEarliest, lateGoalProgress, visibleLateGoals, midGoalProgress, midGoalsOf, monthLabel, whiskySkipCheck, stagesOf, difficultyOf, rulesVersionOf } from '../sim';
 import { DIFFICULTY_DOMAINS } from '../sim/content/difficulty';
 import { LOCKED_DOMAINS, difficultyLabel, domainLevelLabel } from './difficultyLabel';
 import { productionValue } from '../sim/economics';
@@ -275,6 +275,11 @@ export function JourneyStrip() {
   const done = new Set(s.scenario!.stagesDone ?? []);
   const res = new Map((s.progress.midGoals ?? []).map((g) => [g.id, g]));
   const ym = (m: number) => `${Math.floor(m / 12) + 1}년 차`;
+  // [결정 #480] 15 · 18년 목표 — 가장 빨리 닿는 달(가장 오래된 적격 통 기준). 15년 측정 창 뒤면 그렇게 적는다(11차 163개월: 열린 「15년 첫 출하」가 333개월에야 닿는데 화면이 말하지 않았다)
+  const reachText = (id: Parameters<typeof lateGoalEarliest>[1]) => {
+    const e = lateGoalEarliest(s, id);
+    return e ? ` · 가장 빨리 ${monthLabel(s.startYear, e.month)}${e.fromNewFill ? '(지금 통에 넣으면)' : ''}${e.afterWindow ? ' — 15년 측정 창 뒤' : ''}` : '';
+  };
   return (
     <div className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs dark:border-stone-800 dark:bg-stone-900">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -320,7 +325,7 @@ export function JourneyStrip() {
             const slipped = now && now.have < now.need ? now : null;
             return (
               <span key={g.id} title={`할 수 있는 것: ${g.hint} · 보상 없음(기록 · 결과 화면)`} className={r?.result === 'done' ? 'text-emerald-700 dark:text-emerald-400' : r?.result === 'missed' ? 'text-stone-400 line-through' : 'text-amber-800 dark:text-amber-300'}>
-                {r?.result === 'done' ? '✓' : r?.result === 'missed' ? '✗' : '◎'} {g.title} <span className="opacity-70 no-underline">({r?.result === 'done' ? `${monthLabel(s.startYear, r.month)} 달성` : r?.result === 'missed' ? '놓침' : `${prog ? `${prog.have}/${prog.need} · ` : ''}${g.checkFrom != null && s.month < g.checkFrom ? `판정은 ${ym(g.checkFrom)}부터 · ` : ''}${g.byMonth == null ? '기한 없음' : g.byMonth - s.month > 0 ? `${ym(g.byMonth - 1)}까지 · ${g.byMonth - s.month}개월 남음` : '이번 턴에 판정'}`})</span>
+                {r?.result === 'done' ? '✓' : r?.result === 'missed' ? '✗' : '◎'} {g.title} <span className="opacity-70 no-underline">({r?.result === 'done' ? `${monthLabel(s.startYear, r.month)} 달성` : r?.result === 'missed' ? '놓침' : `${prog ? `${prog.have}/${prog.need} · ` : ''}${g.checkFrom != null && s.month < g.checkFrom ? `판정은 ${ym(g.checkFrom)}부터 · ` : ''}${g.byMonth == null ? '기한 없음' : g.byMonth - s.month > 0 ? `${ym(g.byMonth - 1)}까지 · ${g.byMonth - s.month}개월 남음` : '이번 턴에 판정'}${reachText(g.id)}`})</span>
                 {slipped && <span className="ml-1 font-medium text-amber-800 dark:text-amber-300" title="달성 기록은 남는다 — 지금 값이 기준 아래로 내려갔다">지금 {slipped.have}/{slipped.need}</span>}
               </span>
             );
