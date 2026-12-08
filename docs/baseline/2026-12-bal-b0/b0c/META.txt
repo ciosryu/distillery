@@ -1,0 +1,6 @@
+commit fe31a0ca4409e72138056c9c056259d7b1219d6f (#481 머지 b792515의 첫 부모) start 2026-12-08T04:00:10Z
+x0r-X0R-micro rc=0 261s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-standard rc=0 272s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-micro rc=0 276s | XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-standard rc=0 282s | XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T04:04:52Z
