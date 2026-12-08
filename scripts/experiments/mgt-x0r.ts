@@ -38,6 +38,7 @@ import { orderPlan } from '../../src/sim/production';
 import { netWorth, sNetWorthTarget } from '../../src/sim/progress';
 import { awarenessOf } from '../../src/sim/brands';
 import { campaignWon, caskEligibility } from '../../src/sim/ledger';
+import { autoRestockStarvedMonths, productMonthlyPace } from '../../src/sim/economics';
 import { FLAGSHIP_RESERVE_TAG, reserveCaskIds } from '../../src/sim/tags';
 import { knownReads } from '../../src/sim/blendTable';
 import { tanninOutlook } from '../../src/sim/warehouse';
@@ -278,6 +279,12 @@ const GUIDE = process.env.XR_GUIDE === '1';
 //   log  = 아무것도 바꾸지 않고 기록만
 //   #G `bd` = { n: 고장 횟수, rush: 긴급 수리 고른 횟수, down: 「증류기가 준비되지 않아 생산 중단」 메모가 있던 달 수 }
 const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
+// XR_AR=1 — [단계 T 차례 3 · BAL · PROD T-PROD-1 · T-PROD-4] 자동 납품 기록(읽기만 — 상태 · 난수 불변). `AUTORESTOCK=1`과 함께 쓴다.
+//   #G `ar` = { none: 자동 납품 제품 하나라도 「쓸 원액이 없어 못 채움」이던 달 수(게임 `autoRestockStarvedMonths` > 0 — 결산 메모 · #243 알림과 같은 근거),
+//              months: 자동 납품 켠 제품이 하나라도 있던 달 수(분모), maxMonths: [재고 ÷ 최근 3개월 평균 판매의 판 중 최댓값, 제품 id, 달] — 3개월 판매 0이면 그 달은 건너뜀,
+//              maxPace: [재고 ÷ 게임 판매 속도(`productMonthlyPace` — 자동 납품이 목표 개월분을 셀 때 쓰는 값)의 최댓값, 제품 id, 달] — 거의 안 팔리는 제품에서 maxMonths가 부풀 때 비교용,
+//              byProd: { 제품 id: [자동 납품 켠 달, 못 채운 달] } }
+const AR_LOG = process.env.XR_AR === '1';
 // XR_DISASTER=1 — [단계 T 차례 2 · BAL 꼬리 위험] 재해(`category:'disaster'`)마다 #G `dis` = { 이벤트 id: [일어남, 막음(방재 설비), 잃은 원액 LPA, 잃은 통, 그중 12년 승리 적격형 통(목재 말고 적격), 현금 손실(원)] }.
 //   읽기만 한다(상태 · 난수 불변): 결산 `events`(제목) · `lossEvents` 'incident'(LPA) · 소식 로그 글(「덕분에 피해가 없었습니다」 · 「현금 −n원」) · 달 앞뒤 통 id 차이.
 //   한 달에 재해가 둘 이상이면 LPA · 통은 첫 재해에 붙이고 `dis._multi`에 그 달 수를 센다. 통 차이는 통 판매가 없는 봇 전제(X0 계열은 통을 팔지 않는다)
@@ -524,6 +531,29 @@ setP8Hooks({
           if (i === 0) { row[2] += Math.round(lpa); row[3] += lostIds.length; row[4] += lostIds.filter((x) => snap.elig.has(x)).length; }
         });
         if (ids.length > 1) dis._multi = [((dis._multi ?? [0])[0] ?? 0) + 1];
+      }
+    }
+    if (AR_LOG) {
+      const prods = s.commerce.products.filter((x) => x.autoRestock);
+      if (prods.length) {
+        const ra = r as Run & { ar?: { none: number; months: number; maxMonths: [number, string, number] | null; maxPace: [number, string, number] | null; byProd: Record<string, [number, number]> } };
+        const ar = (ra.ar ??= { none: 0, months: 0, maxMonths: null, maxPace: null, byProd: {} });
+        ar.months += 1;
+        let starved = false;
+        for (const x of prods) {
+          const row = (ar.byProd[x.id] ??= [0, 0]); row[0] += 1;
+          if (autoRestockStarvedMonths(s, x) > 0) { row[1] += 1; starved = true; }
+          const pace = productMonthlyPace(s, x);
+          if (pace > 0) { const mp = Math.round((x.stockBottles / pace) * 10) / 10; if (!ar.maxPace || mp > ar.maxPace[0]) ar.maxPace = [mp, x.id, s.month]; }
+        }
+        if (starved) ar.none += 1;
+        const reps = s.history.reports.slice(-3);
+        for (const x of prods) {
+          const sold = reps.reduce((a, rp) => a + (rp.sales ?? []).filter((y) => y.productId === x.id).reduce((b, y) => b + y.bottles, 0), 0) / Math.max(1, reps.length);
+          if (sold <= 0) continue;
+          const mo = Math.round((x.stockBottles / sold) * 10) / 10;
+          if (!ar.maxMonths || mo > ar.maxMonths[0]) ar.maxMonths = [mo, x.id, s.month];
+        }
       }
     }
     { const rep = s.history.reports.at(-1); (r as Run & { bulkRev?: number; bulkRevAtWin?: number }).bulkRev = ((r as Run & { bulkRev?: number }).bulkRev ?? 0) + (rep?.bulkRevenue ?? 0); } // 원액 B2B · 스팟 매출 누계(PROD 물음 — 형태별 뉴메이크 값)
