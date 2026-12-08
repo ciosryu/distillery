@@ -287,8 +287,8 @@ const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
 //              byProd: { 제품 id: [자동 납품 켠 달, 못 채운 달] } }
 const AR_LOG = process.env.XR_AR === '1';
 // XR_RD=1 — [PM 2026-12-08 자동 납품 원인 가르기] 대형 유통(소매) 납품 기록(읽기만 — 상태 · 난수 불변). 자동 납품과 무관하게 켤 수 있다(끈 판 대조용).
-//   #G `rd` = { offers: 본 제안 수(서로 다른 id) · contracts: 맺은 계약 수(서로 다른 id) · cMonths: 계약이 걸려 있던 계약·달 수 · delivered: 납품한 병(판매 사건 channel 'retail_deal') ·
-//              short: 납품 부족 병(결산 메모 「납품 부족 n병」) · penalty: 위약금(원 · `expenses.penalty`) · broken: 「계약 파기 — 누적 미납 과다」 수 · expired: 「계약 만료」 수 } — 모든 범주(봇은 위스키 말고는 거의 받지 않는다)
+//   #G `rd` = { offers: 본 제안 수(서로 다른 id) · contracts: 맺은 계약 수(서로 다른 id) · cMonths: 계약이 걸려 있던 계약·달 수(결산 뒤 남은 계약으로 센다 — 만료 · 파기된 계약의 마지막 달은 빠져 계약 수만큼 적게 셀 수 있다) · delivered: 납품한 병(판매 사건 channel 'retail_deal') ·
+//              short: 납품 부족 병(결산 메모 「납품 부족 n병」) · penalty: 위약금(원 · `expenses.penalty` — 소매 납품만이 아니라 원액 공급 계약(bulk.ts) · 위탁생산(production.ts) 위약금까지 모든 계약 합) · broken: 「계약 파기 — 누적 미납 과다」 수 · expired: 「계약 만료」 수 } — 모든 범주(봇은 위스키 말고는 거의 받지 않는다)
 const RD_LOG = process.env.XR_RD === '1';
 const rdSeen = new Map<string, { o: Set<string>; c: Set<string> }>();
 // XR_DISASTER=1 — [단계 T 차례 2 · BAL 꼬리 위험] 재해(`category:'disaster'`)마다 #G `dis` = { 이벤트 id: [일어남, 막음(방재 설비), 잃은 원액 LPA, 잃은 통, 그중 12년 승리 적격형 통(목재 말고 적격), 현금 손실(원)] }.

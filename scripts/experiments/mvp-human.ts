@@ -200,7 +200,30 @@ const P8_POLICY = (['A', 'B', 'C', 'D'] as const).find((x) => x === process.env.
 //   [결정 #441] 정책 D의 S 드묾을 부분 판 P4(D 켜 보기) 뒤 「오너가 켠 범주만 D」로 재기 위한 자리(PM 2026-11-29)
 const P8_POLICY_KEYS: PriceKey[] = process.env.P8_POLICY_KEYS ? process.env.P8_POLICY_KEYS.split(',').map((k) => k.trim()).filter((k): k is PriceKey => ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'].includes(k)) : ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'];
 if (process.env.P8_POLICY_KEYS && P8_POLICY_KEYS.length !== process.env.P8_POLICY_KEYS.split(',').length) throw new Error(`P8_POLICY_KEYS는 soju_distilled · malt_spirit · whisky · flagship 가운데서 — 받은 값 ${process.env.P8_POLICY_KEYS}`);
-const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>> } : {});
+const p8PolicyBase = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>> } : {});
+// VISITOR_AT=-1|<달> (BAL 2026-12-08 T-MKT-7 — P8 묶음 전부에): -1 = 비지터 센터 · 기프트 샵을 짓지 않는다(D2F와 같은 정의) · <달> = 그 달에 짓는다(기프트 샵이 그보다 이르면 그다음 달로 미룬다).
+//   정책이 이미 visitor: false이면 건드리지 않는다. 없으면 지금 그대로(바이트 같음). **0은 「없음」과 같다**(기본 판은 0월에 이미 짓는다 — 0을 달로 받으면 월 반복 안에서 지어 상태 순서가 달라진다 · BAL #1656 메모 ①).
+//   <달>(1 이상)일 때는 비지터 · 기프트 샵 · 핸드필을 「그 달부터, 못 사면 다음 달에 다시」 산다(현금이 빠듯해 조용히 안 짓는 판을 막는다 · BAL 메모 ②). 핸드필도 비지터 다음 달 뒤로 미룬다
+const VISITOR_AT = process.env.VISITOR_AT == null ? null : process.env.VISITOR_AT.trim() === '' ? NaN : Number(process.env.VISITOR_AT);
+if (VISITOR_AT != null && !(VISITOR_AT === -1 || (Number.isInteger(VISITOR_AT) && VISITOR_AT >= 0))) throw new Error(`VISITOR_AT는 -1 또는 0 이상 정수 달 — 받은 값 ${process.env.VISITOR_AT}`);
+// RETAIL_GATE=stock|flow (PM 2026-12-08 · PROD 진단 — 봇이 위스키 소매 제안을 재고를 안 보고 다 받는 것은 측정 정직성 문제): 위스키 제안에도 공급 거름을 건다(P8 묶음 전부에).
+//   stock = 다른 범주와 같은 「병 재고 ≥ 월 물량 × 6」(= retailMode 'selective') · flow = 통 원액 흐름: 앞으로 12개월 안에 병입 하한(표기)에 닿는 몰트 통 + 지금 닿은 통(보호 통 빼고)의 병 수 ÷ 12가
+//   「지난달 위스키 수요 + 지금 위스키 계약 월 물량 + 이 제안 월 물량」 이상일 때만 받는다. 없으면 지금 그대로(바이트 같음)
+const RETAIL_GATE = (process.env.RETAIL_GATE ?? null) as 'stock' | 'flow' | null;
+if (RETAIL_GATE && !['stock', 'flow'].includes(RETAIL_GATE)) throw new Error(`RETAIL_GATE는 stock|flow — 받은 값 ${RETAIL_GATE}`);
+const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => {
+  const x = p8PolicyBase(o);
+  if (VISITOR_AT != null && o.visitor !== false) {
+    if (VISITOR_AT === -1) Object.assign(x, { visitor: false, giftshopAt: undefined });
+    else if (VISITOR_AT > 0) {
+      const g = o.giftshopAt === undefined && 'giftshopAt' in o ? undefined : (o.giftshopAt ?? 85);
+      const hf = o.handfillAt === undefined && 'handfillAt' in o ? undefined : (o.handfillAt ?? 86);
+      Object.assign(x, { visitorAt: VISITOR_AT, ext: { ...(o.ext ?? {}), visitorRetry: true }, ...(g != null && g <= VISITOR_AT ? { giftshopAt: VISITOR_AT + 1 } : {}), ...(hf != null && hf <= VISITOR_AT ? { handfillAt: VISITOR_AT + 1 } : {}) });
+    }
+  }
+  if (RETAIL_GATE === 'stock') x.retailMode = 'selective';
+  return x;
+};
 const P8 = (name: string, o: Partial<Policy>): Policy => P4(name, { mkt: MKT8, order: 'young', labelFrom: LABEL3, protect: 2, giftshopAt: 85, handfillAt: 86, exportFrom: 84, exportMax: 5, exportPrice: 1.25, raiseIfCash: 1_000_000_000, lineup: 3, autoPrice: true, newMake: { from: 5, until: 60, stock: 300 }, exportDemand: true, ...(AUTORESTOCK ? { autoRestock: AUTORESTOCK } : {}), ...o, ...p8PolicyAll(o) });
 /** 새 X0(v16): #320 승리 시도(출시 + 게임 예비 4통) + F5a 대형 유통 납품(84~) + 핵심 전문가(영업) */
 const X0F: Partial<Policy> = { launch: 'new', gameTags: true, retailFrom: 84, specialist: 'sales' };
@@ -561,10 +584,21 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
 function retail(s: GameState, p: Policy): GameState {
   for (const o of [...s.commerce.retailOffers]) {
     if ((o.category !== 'whisky' || p.retailMode === 'selective') && stockOf(s, o.category) < 6 * o.bottlesPerMonth) continue;
+    if (RETAIL_GATE === 'flow' && o.category === 'whisky' && p.retailMode !== 'selective' && !retailFlowOk(s, p, o.bottlesPerMonth)) continue;
     const r = applyAction(s, { type: 'acceptRetail', offerId: o.id });
     if (!r.error) s = r.state;
   }
   return s;
+}
+
+/** RETAIL_GATE=flow — 통 원액 흐름으로 위스키 제안을 받을지(측정 손잡이 · 병 수 = 원액 L × abv ÷ (0.7L × 0.46) 근사) */
+function retailFlowOk(s: GameState, p: Policy, offerPerMonth: number): boolean {
+  const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
+  const kept = keptCasks(s, p);
+  const bottles = s.inventory.casks.filter((c) => c.contents && c.contents.kind === 'malt' && !kept.has(c.id) && c.contents.oakMonths >= minOak - 12)
+    .reduce((t, c) => t + (c.contents!.volumeL * c.contents!.abv) / (0.7 * 0.46), 0);
+  const committed = s.commerce.retailContracts.filter((c) => c.category === 'whisky').reduce((t, c) => t + c.bottlesPerMonth, 0);
+  return bottles / 12 >= demandLast(s, 'whisky') + committed + offerPerMonth;
 }
 
 const has = (s: GameState, id: string) => s.finance.loans.some((l) => l.offerId === id);
@@ -691,6 +725,12 @@ function play(p: Policy, seed: number): Row {
     if (p.cut === 'onCrisis' && !cut && cashAlert(s)) { s = setOrders(s, 0, 0); cut = true; cutMonth = m; }
     if (p.cut === 'at27' && !cut && m >= 27) { s = setOrders(s, 0, 0); cut = true; cutMonth = m; }
     if (p.visitor && p.visitorAt === m) s = act(s, { type: 'buyEquipment', catalogId: 'visitor_basic' });
+    if (p.ext?.visitorRetry) { // VISITOR_AT=<달>: 정한 달 뒤에도 아직 없으면 다시 산다(그 달 당일은 위 줄 · 기프트 샵 · 핸드필 줄이 산다)
+      const own = (id: string) => s.production.equipment.some((e) => e.catalogId === id);
+      if (p.visitor && p.visitorAt != null && m > p.visitorAt && !own('visitor_basic')) s = act(s, { type: 'buyEquipment', catalogId: 'visitor_basic' });
+      if (p.giftshopAt != null && m > p.giftshopAt && own('visitor_basic') && !own('visitor_giftshop')) s = act(s, { type: 'buyEquipment', catalogId: 'visitor_giftshop' });
+      if (p.handfillAt != null && m > p.handfillAt && own('visitor_basic') && !own('handfill_zone')) s = act(s, { type: 'buyEquipment', catalogId: 'handfill_zone' });
+    }
     // 회복 실험(G05): 소주 중단 [a, b) · 과잉 생산 [배치, 그 달까지] — 정정하는 달에 원래 지시로 돌아간다
     if (p.sojuOff && m > 0 && (m === p.sojuOff[0] || m === p.sojuOff[1])) s = setOrders(s, m === p.sojuOff[0] ? 0 : sojuBatches(p), p.overprod && m < p.overprod[1] ? p.overprod[0] : maltBatches(p));
     if (p.overprod && m === p.overprod[1]) s = setOrders(s, p.sojuOff && m >= p.sojuOff[0] && m < p.sojuOff[1] ? 0 : sojuBatches(p), maltBatches(p));
