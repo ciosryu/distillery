@@ -1,6 +1,7 @@
 import { SCENARIOS, type LateGoalDef } from './content/scenarios';
 import { campaignWon, caskEligibility, ledgerEligibility } from './ledger';
 import { bandCounts, THIN_BAND_CASKS } from './ageBand';
+import { vesselMaterial } from './maturation';
 import { campaignMinOakMonths } from './rules';
 import { rulesVersionOf } from './rules';
 import type { GameState, MonthReport } from './types';
@@ -92,7 +93,9 @@ export function lateGoalEarliest(s: GameState, id: LateGoalDef['id']): { month: 
   for (const c of s.inventory.casks) {
     if (!c.contents) continue;
     const e = caskEligibility(s, c, 0); // 목재 0개월 기준 = 목재 말고 나머지 조건만
-    if (e.eligible && e.woodMonths > best) best = e.woodMonths;
+    // [결정 #480 · MGT] 나무 아닌 용기(옹기 등)는 원장 목재 개월이 오르지 않는다(warehouse.ts) — 아직 모자라면 기다려도 닿지 않으니 뺀다(이미 넘었으면 지금 팔 수 있어 남긴다)
+    if (!e.eligible || (vesselMaterial(c) !== 'wood' && e.woodMonths < need)) continue;
+    if (e.woodMonths > best) best = e.woodMonths;
   }
   const month = best < 0 ? s.month + need : s.month + Math.max(0, need - best);
   return { month, fromNewFill: best < 0, afterWindow: !!s.scenario && month >= s.scenario.goal.months };
