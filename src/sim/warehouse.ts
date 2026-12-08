@@ -4,14 +4,14 @@ import { campaignMinOakMonths } from './rules';
 import { siteOf } from './content/regions';
 import { clamp } from './flavor';
 import { type Climate, emptyCask, matureVessel, MIN_CASK_VOLUME_L, recordLoss, restLot, sizeFactor, tempFactor, vesselMaterial } from './maturation';
-import { advanceWood, lpaOf, scaleLedger } from './ledger';
+import { advanceWood, caskEligibility, isCampaignCandidate, lpaOf, scaleLedger } from './ledger';
 import { rngFor } from './rng';
 import type { Cask, GameState, MonthReport, StillShape } from './types';
 import { staffOf, ownsFacility } from './util';
 import { weatherOffset } from './weather';
 import { mod } from './modifiers';
 import type { TickContext } from './tick';
-import { autoSample } from './blendTable';
+import { autoSample, knownReads, type KnownRead } from './blendTable';
 import { lotQuality } from './bulk';
 import { protectedCaskIds } from './tags';
 import { PROD_TUNING } from './prodTuning';
@@ -390,3 +390,55 @@ export function finishTanninOutlook(s: GameState, from: Cask, to: Cask, months: 
     ...(from.filledMonth != null && s.month - from.filledMonth < elapsed ? { moved: true } : {}),
   };
 }
+
+// ───────────── 단계 T · T-a 병입 직전 후보 집합 · 정렬 (prod-stage-t.md §T-a — 측정 정의, 게임 동작에 쓰지 않는다) ─────────────
+
+/** 병입 후보 통 하나 — 공개 값만(아는 추정 · 목재 개월 · 12년 탄닌 전망). 참 품질은 읽지 않는다(정보 계약 I2) */
+export interface BottleCandidate {
+  id: string;
+  /** 구성 원액의 최소 목재 개월(승리 판정 기준 — `caskEligibility`) */
+  woodMonths: number;
+  /** 탄닌 상한 초과 감점 어림(`tanninOutlook().penalty`) — 기준 개월 A와 지금 목재 개월 중 늦은 쪽(이미 A를 넘긴 통은 지금 병입하면 받을 감점). 나무 통이 아니거나 활성도를 모르면 null */
+  penalty: number | null;
+  /** 옮긴 원액(피니싱 · 재통입) — 위 감점이 앞 통 활성도를 몰라 너무 작게 나온다([결정 #374]). 정렬은 그대로, 측정이 따로 셀 수 있게 표시만 */
+  moved: boolean;
+  /** 아는 추정(`knownReads` — 자기 기록 또는 형제 기록). 없으면 null */
+  known: Pick<KnownRead, 'estQuality' | 'sigma' | 'month' | 'from'> | null;
+}
+
+/**
+ * 후보 집합 — `horizonMonths` 안에 12년 승리 적격이 되는 자가 몰트 통(`isCampaignCandidate`: 자가 · 같은 입지 · 고객 소유 아님 · 목재 A).
+ * 0 = 지금 적격(병입 그 달 — 봇 `mvp-human.ts`의 승리 병입 집합과 같다) · 1 = 다음 달 적격(S2 「병입 전 달 재샘플」).
+ * 돌려주는 순서 = 샘플 순서(`bySampleOrder`). 상태를 바꾸지 않는다
+ */
+export function bottleCandidates(s: GameState, horizonMonths = 0): BottleCandidate[] {
+  const reads = knownReads(s);
+  const out: BottleCandidate[] = [];
+  for (const c of s.inventory.casks) {
+    if (!isCampaignCandidate(s, c, horizonMonths)) continue;
+    const o = tanninOutlook(s, c, Math.max(campaignMinOakMonths(s), c.contents?.oakMonths ?? 0));
+    const r = reads.get(c.id);
+    out.push({
+      id: c.id, woodMonths: caskEligibility(s, c).woodMonths, penalty: o ? o.penalty : null, moved: !!o?.moved,
+      known: r ? { estQuality: r.estQuality, sigma: r.sigma, month: r.month, from: r.from } : null,
+    });
+  }
+  return out.sort(bySampleOrder);
+}
+
+/** S2 샘플 순서 — 12년 탄닌 감점 낮은 순(모르면 뒤) → 목재 개월 많은 순 → id */
+export function bySampleOrder(a: BottleCandidate, b: BottleCandidate): number {
+  const pa = a.penalty ?? Infinity;
+  const pb = b.penalty ?? Infinity;
+  return (pa === pb ? 0 : pa < pb ? -1 : 1) || b.woodMonths - a.woodMonths || a.id.localeCompare(b.id);
+}
+
+/** X0-Q 병입 순서 — 아는 추정 높은 순(추정 없으면 뒤) → 같으면 샘플 순서 */
+export function byKnownEstimate(a: BottleCandidate, b: BottleCandidate): number {
+  const ea = a.known?.estQuality ?? -Infinity;
+  const eb = b.known?.estQuality ?? -Infinity;
+  return (ea === eb ? 0 : ea > eb ? -1 : 1) || bySampleOrder(a, b);
+}
+
+/** S2 재샘플 대상 — 샘플 순서 앞 k통(k = 2 · 4 · 6, `SAMPLING.ownerPerMonth` 안). 후보가 k보다 적으면 모두 */
+export const sampleTargets = (cands: readonly BottleCandidate[], k: number): string[] => [...cands].sort(bySampleOrder).slice(0, Math.max(0, k)).map((c) => c.id);
