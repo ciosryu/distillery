@@ -35,6 +35,11 @@ export function heritageCasks(s: GameState, components: BlendComponent[]): Cask[
   return casks.filter((c) => c.contents!.oakMonths >= HERITAGE_MIN_MONTHS);
 }
 
+/** 규제 범주지만 시련이 아닌 사건 — 지원금 공모(현금 기회, [결정 #335])는 「견뎠다」로 세지 않는다 */
+const NOT_TRIAL = new Set(['export_support']);
+/** 목적격 조사 — 끝 글자 받침이 있으면 '을', 없으면(한글 밖 글자 포함) '를' */
+const objParticle = (w: string): string => { const c = w.trim().replace(/[)\]」』'"%.!?~]+$/, '').slice(-1).charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 !== 0 ? '을' : '를'; };
+
 export function caskStory(s: GameState, cask: Cask): CaskStory {
   const l = cask.contents!;
   const filled = cask.filledMonth ?? Math.max(0, s.month - l.oakMonths);
@@ -45,8 +50,8 @@ export function caskStory(s: GameState, cask: Cask): CaskStory {
   for (const e of s.events.log) {
     if (e.month < filled || e.month >= s.month) continue;
     const def = EVENTS.find((d) => d.title === e.title);
-    if (!def || (def.category !== 'disaster' && def.category !== 'regulation')) continue;
-    lines.push({ month: e.month, text: `${e.title}을 견뎠다`, tone: 'trial' });
+    if (!def || (def.category !== 'disaster' && def.category !== 'regulation') || NOT_TRIAL.has(def.id)) continue;
+    lines.push({ month: e.month, text: `${e.title}${objParticle(e.title)} 견뎠다`, tone: 'trial' });
   }
   // 이 통에만 일어난 일(누수·오염 발견·레어) — 월 결산 메모에서
   for (const r of s.history.reports) {
