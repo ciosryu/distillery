@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { bestVerdict, GRADE, lateGoalsOf, monthLabel, rulesVersionOf, timelineOf, type GameState, type GoalCheck } from '../sim';
+import { continueLabel } from './continueLabel';
+import { bestVerdict, GRADE, monthLabel, rulesVersionOf, timelineOf, type GameState, type GoalCheck } from '../sim';
 import { GRADE_NOTE } from './gradeHints'; // 결정 #339 결과 화면 문구(MGT)
 import { winLabel } from './winLabel'; // F5c-2 승리 채널 문구
 import { MILESTONES } from '../sim/content/milestones';
@@ -91,11 +92,8 @@ export function Verdict({ s, onNewGame }: { s: GameState; onNewGame: () => void 
   const sameLot = !!mp && s.progress.masterpiece!.lotId === s.progress.win?.lotId;
   const ending = s.progress.ending;
   const legacy = rulesVersionOf(s) === 'legacy-v15';
-  // 다음 목표 — 아직 결과가 없고, 앞 목표를 기다리지 않으며(18년은 15년 뒤), 기한이 남은 후반 목표 두 개까지(제목 앞부분)
-  const doneIds = new Set((s.progress.lateGoals ?? []).map((g) => g.id));
-  const nextGoals = lateGoalsOf(s).filter((g) => !doneIds.has(g.id) && (g.opens === 'win' || 'month' in g.opens) && (g.byMonth == null || s.month + 1 <= g.byMonth)).slice(0, 2).map((g) => g.title.split(' — ')[0]!);
   const title = `${s.distilleryName} — ${mp ? (withWin ? `${TITLE[v.result]} · 「명작」 칭호` : '「명작」 칭호') : TITLE[v.result]}`;
-  const goOn = s.status === 'running' && <Button variant="primary" onClick={() => dispatch({ type: 'acknowledgeVerdict' })}>{nextGoals.length ? `계속 운영 — 다음 목표: ${nextGoals.join(' · ')}` : '계속 운영 (목표 없이)'}</Button>;
+  const goOn = s.status === 'running' && <Button variant="primary" onClick={() => dispatch({ type: 'acknowledgeVerdict' })}>{continueLabel(s)}</Button>;
   // [P-ARCH-94 (나) · 오너 2026-11-29] 전체 카드는 판정 달(명작은 받은 달)에만 — 다음 달부터는 닫지 않았어도 한 줄 띠로 접는다(10차: 승리 뒤 3개월 동안 620px 카드가 모든 탭 위에 남았다).
   // 접힘은 달로만 정한다(세이브 필드 없음 — `verdict.month` · `masterpiece.month`는 그 달 결산이 적은 「다음 경과 개월」이라 그 달 동안 s.month와 같다). [결과 보기]로 그 자리에서 펼친다
   const fresh = verdictFresh(s);
