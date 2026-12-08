@@ -1,0 +1,20 @@
+diff --git a/src/sim/step.ts b/src/sim/step.ts
+index 4aeacd54..2c08b922 100644
+--- a/src/sim/step.ts
++++ b/src/sim/step.ts
+@@ -52,7 +52,6 @@ const phaseSales: typeof settleSales = (s, report, ctx) => {
+   // 자동 납품이 플래그십 후보 통을 쓰면 메모 (#261 — 기록만)
+   const cand = candidateVolumes(s);
+   const notesFrom = report.notes.length;
+-  applyAutoRestock(s, report, ctx.monthOfYear);
+   noteCandidateUse(s, report, cand, notesFrom);
+   runPricePolicies(s, report, ctx.monthOfYear); // 자동 가격 3정책 ([결정 #291] — 형제 동시 결정 S6)
+   return settleSales(s, report, ctx);
+@@ -193,6 +192,7 @@ export function advanceMonth(prev: GameState): GameState {
+   applyAutoFill(s, report);                                  // 2 앞: 자동 통입 (#239) — 진행 전에 통입한 것과 같은 때
+   const { runsUsed, mashKg } = runProduction(s, report, ctx); // 2
+   runMaturation(s, report, ctx);                             // 3 엔젤스 셰어·도수·향미
++  applyAutoRestock(s, report, ctx.monthOfYear);             // BAL 재현 패치: 자동 납품을 4단계 앞으로
+   phaseContracts(s, report);                                 // 4
+   const sales = phaseSales(s, report, ctx);                  // 5
+   const reviews = updateProductKnowledge(s, report, s.history.reports.at(-1)); // 5′ F5d 리뷰 → 아는 품질 (#338, MKT reviews.ts — 옛 판은 hidesProductQuality로 아무것도 안 함. 지난달 결산 = 가격 변동 신호)
