@@ -1,0 +1,26 @@
+commit 8078b8b304b1dcb536496c877afe6064c794db64 start 2026-12-08T07:03:39Z
+x0r-X0R-ar1-rt0-fr4-micro rc=0 385s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt0-fr4-standard rc=0 389s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt0-fr2-standard rc=0 390s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt0-fr2-micro rc=0 396s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt0-fr2-standard rc=0 504s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt0-fr2-micro rc=0 507s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt0-fr4-standard rc=0 523s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt0-fr4-micro rc=0 524s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt0-fr6-standard rc=0 349s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt0-fr6-micro rc=0 358s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt1-fr2-micro rc=0 279s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt1-fr2-standard rc=0 286s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt1-fr2-micro rc=0 348s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt1-fr2-standard rc=0 354s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=2 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt0-fr6-micro rc=0 488s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt0-fr6-standard rc=0 493s | XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt1-fr4-micro rc=0 286s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt1-fr4-standard rc=0 295s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt1-fr4-standard rc=0 363s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt1-fr4-micro rc=0 355s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=4 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt1-fr6-micro rc=0 261s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1-rt1-fr6-standard rc=0 265s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt1-fr6-micro rc=0 311s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ar1-rt1-fr6-standard rc=0 320s | AUTORESTOCK_RETIRE=1 XR_AR=1 AUTORESTOCK=1 FLAGSHIP_RESERVE=6 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T07:23:14Z
