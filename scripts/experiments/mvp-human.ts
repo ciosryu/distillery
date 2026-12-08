@@ -40,7 +40,8 @@
 //   RC=1 (P8=1과 함께) 이면 회복 가능성 묶음(R0~R9, G05) · LC=1 이면 후반 자본 배분 묶음(L0~L10, G03). 둘 다 같은 시드 짝 차이·회복 기간 표를 더 낸다
 //   METRICS=1 이면 판정 지표 표(MGT-D, scripts/experiments/metrics.ts)와 자본·유동성 표(MGT-C, capitalCost.ts)를 더 낸다
 //   티어 손잡이(TIER_OVERHEAD·TIER_EQUITY·TIER_WAREHOUSE·GOAL_MULT, mgtKnobs.ts — MGT-B)도 함께 쓸 수 있다
-//   ONLY=X0,X5 이면 이름의 첫 낱말(정책 ID)이 그중 하나인 정책만 돈다
+//   VERDICT=1 이면 게임 판정 등급 표(`progress.verdict` — mgt-x0r `#G v`와 같은 값)를 더 낸다. METRICS 「등급」(metrics.ts, 옛 #263 ①안)과 다른 정의 — BAL B0 대조
+//   ONLY=X0,X5 이면 이름의 첫 낱말(정책 ID)이 그중 하나인 정책만 돈다 (묶음에 없는 이름은 stderr로 경고 — D 묶음은 DV=1)
 //   YEARLY=1 이면 정책마다 연차별 매출 구성(국내·수출·관광·영업현금·연말 현금·순자산) 표를 더 낸다 — P8 보정용
 //   DUMP=<폴더> 이면 정책 묶음의 첫 정책·시드 1 판을 59·83·107·119·179개월에 기록 파일(playlog 없음)로 떨군다 — 화면에서 "기록 파일 불러오기"로 열어
 //     단계 해금(6·8·10·11년 차)을 직접 지나가 보는 점검용(5차 전 점검, mvp.md §7.1). 출력 표는 그대로다
@@ -68,7 +69,7 @@ import { applyMgtKnobs, applyTierKnobs, DIFF, hireSales, mgtPolicy } from './mgt
 const newScenarioGame = (plan: BusinessPlan) => newScenarioGameCore(DIFF ? { ...plan, difficulty: DIFF } : plan);
 import { applyProdKnobs } from './prodKnobs';
 import { applyMktKnobs } from './mktKnobs';
-import { achieved, comparePaired, MonthTracker, outcomeOf, quantile, summarize, summarizeWin, winOutcomeOf, WIN_CURVE_MONTHS, type RunOutcome, type WinOutcome } from './metrics';
+import { achieved, comparePaired, MonthTracker, outcomeOf, quantile, summarize, summarizeWin, wilson, winOutcomeOf, WIN_CURVE_MONTHS, type RunOutcome, type WinOutcome } from './metrics';
 import { campaignWon, caskEligibility } from '../../src/sim/ledger';
 import { rulesVersionOf } from '../../src/sim/rules';
 import { protectedCaskIds, reserveCaskIds } from '../../src/sim/tags';
@@ -629,7 +630,7 @@ const spiritsValue = (s: GameState) => [...s.inventory.lots, ...s.inventory.cask
 
 interface Split { cash: number; loans: number; spirits: number; products: number; whiskyRevY6to9: number; whiskyRevY10to15: number; spiritsGainY2to5: number; productionY2to5: number }
 interface Year { dom: number; exp: number; tour: number; op: number; cash: number; nw: number; /** 옛 식 순자산(CALIB가 사람 판 기준과 비교 — F5b) */ nwL: number; bottlesDom: number; bottlesExp: number }
-interface Row { years: Year[]; cands: number[]; flagCasks: number; split: Split; cutMonth: number; policy: string; bankrupt3: number; bankrupt6: number; minCash: number; minCashMonth: number; loansMax: number; firstWhisky: number; nw: number; goal: boolean; verdict: string; whiskyY6to9: number; outcome: RunOutcome; cap: Cap; month: ReturnType<MonthTracker['summary']>; nw166: number; /** 새 승리 판정(F4 · P-MGT-46) — v16 판만 표에 낸다 */ win: WinOutcome; v16: boolean; winKind?: string; /** 「플래그십 출시」가 막힌 달 수(#320 winFail) */ winFail: number; /** F5a: 중반 목표 결과 · 대형 유통 납품 매출 · 핵심 전문가 직군 */ mid: Record<string, 'done' | 'missed'>; retailRev: number; ks?: string; /** F5b 측정: 숨은 오염 통에 넣은 통 수(봇은 아는 오염만 피한다) */ contamFills: number }
+interface Row { years: Year[]; cands: number[]; flagCasks: number; split: Split; cutMonth: number; policy: string; bankrupt3: number; bankrupt6: number; minCash: number; minCashMonth: number; loansMax: number; firstWhisky: number; nw: number; goal: boolean; verdict: string; whiskyY6to9: number; outcome: RunOutcome; cap: Cap; month: ReturnType<MonthTracker['summary']>; nw166: number; /** 게임 판정(`progress.verdict`) 원값 — VERDICT=1 표(BAL B0 · M3: 등급 · 판정 순자산 · S 문턱 · 품질 · 인지도) */ gv?: { month: number; grade: string | null; nw: number; st?: number; q?: number; aw?: number }; /** 새 승리 판정(F4 · P-MGT-46) — v16 판만 표에 낸다 */ win: WinOutcome; v16: boolean; winKind?: string; /** 「플래그십 출시」가 막힌 달 수(#320 winFail) */ winFail: number; /** F5a: 중반 목표 결과 · 대형 유통 납품 매출 · 핵심 전문가 직군 */ mid: Record<string, 'done' | 'missed'>; retailRev: number; ks?: string; /** F5b 측정: 숨은 오염 통에 넣은 통 수(봇은 아는 오염만 피한다) */ contamFills: number }
 /** 자본·유동성(MGT-C) — 6년 안 최저 현금·최저 런웨이, 현금 < 0 개월, 원액 시가 최고·그 달, 72개월 원액 비중, 이자 합계 */
 interface Cap { minCash72: number; minRunway72: number; negMonths: number; peakSpirit: number; peakSpiritMonth: number; spiritShare72: number; interest: number; minCash36: number; spirit60: number; cash96: number; cash180: number }
 
@@ -760,7 +761,7 @@ function play(p: Policy, seed: number): Row {
     endBankrupt: s.status === 'bankrupt',
     eligibleAtWindow: s.inventory.casks.some((c) => caskEligibility(s, c).eligible) || (s.commerce.lots ?? []).some((l) => l.eligibleAtBottling && l.bottles > 0),
   });
-  return { mid: Object.fromEntries((s.progress.midGoals ?? []).map((g) => [g.id, g.result])), retailRev, ...(s.hr.staff.find((x) => x.keySpecialist) ? { ks: s.hr.staff.find((x) => x.keySpecialist)!.role } : {}), win, winFail: t.winFail?.length ?? 0, v16: rulesVersionOf(s) === 'v16', ...(s.progress.win ? { winKind: s.progress.win.kind } : {}), years, cands, flagCasks, split, cutMonth, policy: p.name, bankrupt3, bankrupt6, minCash, minCashMonth, loansMax, firstWhisky: t.firstWhisky, nw, goal: alive && bankrupt3 < 0 && !!s.scenario && nw >= s.scenario.equity * s.scenario.goal.netWorthMultiple, verdict: v ? `${v.result}${v.grade ? ':' + v.grade : ''}` : '-', whiskyY6to9, outcome: outcome ?? outcomeOf(s, true), cap, month: tracker.summary(), nw166: nw166 ?? (outcome ?? outcomeOf(s, true)).netWorthLegacy, contamFills: t.contamFills ?? 0 };
+  return { mid: Object.fromEntries((s.progress.midGoals ?? []).map((g) => [g.id, g.result])), retailRev, ...(s.hr.staff.find((x) => x.keySpecialist) ? { ks: s.hr.staff.find((x) => x.keySpecialist)!.role } : {}), win, winFail: t.winFail?.length ?? 0, v16: rulesVersionOf(s) === 'v16', ...(s.progress.win ? { winKind: s.progress.win.kind } : {}), years, cands, flagCasks, split, cutMonth, policy: p.name, bankrupt3, bankrupt6, minCash, minCashMonth, loansMax, firstWhisky: t.firstWhisky, nw, goal: alive && bankrupt3 < 0 && !!s.scenario && nw >= s.scenario.equity * s.scenario.goal.netWorthMultiple, verdict: v ? `${v.result}${v.grade ? ':' + v.grade : ''}` : '-', ...(v ? { gv: { month: v.month, grade: v.grade, nw: v.netWorth, st: v.sNetWorthTarget, q: v.flagshipQuality, aw: v.awareness } } : {}), whiskyY6to9, outcome: outcome ?? outcomeOf(s, true), cap, month: tracker.summary(), nw166: nw166 ?? (outcome ?? outcomeOf(s, true)).netWorthLegacy, contamFills: t.contamFills ?? 0 };
 }
 
 const eok = (v: number) => (Number.isFinite(v) ? `${(v / 1e8).toFixed(2)}억` : '—');
@@ -791,6 +792,8 @@ const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 const CALIB = process.env.CALIB === '1' && !!process.env.P8;
 // CALIB는 RUN을 만든 뒤에 바꾼다. 래퍼는 RUN을 글자로 고치지 않고 끼움 자리 run(p8Hooks.ts)으로 바꾼다
 const RUN = ONLY ? ALL_RUN.filter((p) => ONLY.has(p.name.split(' ')[0]!)) : ALL_RUN;
+// ONLY가 이 묶음에 없는 이름을 가리키면 조용히 빠지지 않게 stderr로 알린다(BAL B0 — DV=1이면 D 묶음만, 없으면 X 묶음만 돈다). stdout은 그대로
+if (ONLY) { const miss = [...ONLY].filter((id) => !ALL_RUN.some((p) => p.name.split(' ')[0] === id)); if (miss.length) console.error(`경고: ONLY의 ${miss.join(', ')}는 이 묶음(${process.env.DV ? 'DV=1 → D 묶음' : process.env.P8 ? 'P8 X 묶음 — D 묶음은 DV=1' : '이 실험 묶음'})에 없어 돌지 않는다`); }
 if (H.run) RUN.splice(0, RUN.length, ...H.run(RUN.slice())); // @hook:run
 if (CALIB) { const x0 = P8_POLICIES[0]!; RUN.splice(0, RUN.length, x0, P8('X0E X0 — 자동 가격을 3정책 엔진 A로(setPricePolicy turnover) · H4 확인용', { ...X0F, engineA: true })); }
 for (const p of RUN) {
@@ -845,6 +848,22 @@ if (METRICS) {
       const months = w.count.win ? `${w.winMonthMedian} · ${w.winMonthP10} · ${w.winMonthP90}개월` : '—';
       const cum = WIN_CURVE_MONTHS.map((m) => (Number.isFinite(w.cum[m]) ? pct(w.cum[m]) : '—')).join(' · ');
       console.log(`| ${p.name} | ${w.count.win}/${w.n} (${pct(w.ci.win[0])}~${pct(w.ci.win[1])}) | ${months} | ${kinds} | ${w.count.bankrupt}/${w.n} | ${w.count.ended}/${w.n} | ${w.count.censored_ready}/${w.n} | ${w.count.censored_none}/${w.n} | ${cum} | ${avg(rows.map((r) => r.winFail)).toFixed(1)} | ${rows.filter((r) => r.mid.reserve_casks === 'done').length}/${rows.length} | ${eok(avg(rows.map((r) => r.retailRev)))} | ${[...new Set(rows.map((r) => r.ks ?? '없음'))].map((k) => `${k} ${rows.filter((r) => (r.ks ?? '없음') === k).length}`).join(' · ')} |`);
+    }
+    // VERDICT=1 (BAL B0 대조 · MGT 2026-12-08): 게임 판정 등급(`progress.verdict` — mgt-x0r `#G v`와 같은 값). 위 METRICS 「등급」(metrics.ts = 옛 #263 ①안)과 다른 정의다.
+    // A 까닭은 「순자산 < S 문턱(둘 다 포함) · 품질 < 80(둘 다 포함) · 둘 다」. 끄면 출력이 그대로다
+    if (process.env.VERDICT === '1') {
+      console.log('\n| 정책 | 판정 판 | 게임 판정 등급 S / A / B / C / 없음 | S (95% CI) | A 까닭: 순자산 < S 문턱 · 품질 < 80 · 둘 다 | 판정 달 중앙 | 판정 순자산 중앙 | ÷ S 문턱 중앙 |');
+      console.log('|---|---|---|---|---|---|---|---|');
+      for (const p of RUN) {
+        const rows = ALL.get(p.name) ?? [];
+        const g = rows.flatMap((r) => (r.gv ? [r.gv] : []));
+        const n = (x: string) => g.filter((v) => v.grade === x).length;
+        const ci = wilson(n('S'), rows.length);
+        const A = g.filter((v) => v.grade === 'A');
+        const low = (v: (typeof g)[number]) => v.st != null && v.nw < v.st, badQ = (v: (typeof g)[number]) => (v.q ?? 0) < 80;
+        const ratio = g.filter((v) => v.st).map((v) => v.nw / v.st!);
+        console.log(`| ${p.name} | ${g.length}/${rows.length} | ${n('S')} / ${n('A')} / ${n('B')} / ${n('C')} / ${rows.length - g.length + g.filter((v) => !v.grade).length} | ${n('S')}/${rows.length} (${pct(ci[0])}~${pct(ci[1])}) | ${A.filter(low).length} · ${A.filter(badQ).length} · ${A.filter((v) => low(v) && badQ(v)).length} | ${g.length ? med(g.map((v) => v.month)) : '—'} | ${g.length ? eok(med(g.map((v) => v.nw))) : '—'} | ${ratio.length ? med(ratio).toFixed(2) : '—'} |`);
+      }
     }
     // F5b 가치평가 3종(#317) — v16 판: ③처분 예상액 = netWorth · ②추정 시장가치 · ①장부 원가 · 옛 식(F5b 전 기준선 비교용 netWorthLegacy) · 담보 가치 q̂ 대 참 품질 · 숨은 오염 통 통입
     console.log('\n| 정책 | ③ 처분 예상액 = 순자산 평균 · P10 | ② 추정 시장가치 평균 | ① 장부 원가 평균 | 옛 식 순자산 평균 · P10(F5b 전 비교) | 담보 가치 q̂ · 참 품질(평균) | 숨은 오염 통 통입(평균 통) | 파산 |');
