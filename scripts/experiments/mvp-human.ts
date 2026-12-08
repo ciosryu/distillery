@@ -67,6 +67,7 @@ import { applyMgtKnobs, applyTierKnobs, DIFF, hireSales, mgtPolicy } from './mgt
 /** 판 만들기 — `DIFF=`(F6c)가 있으면 사업 계획서에 난이도를 넣는다. 없으면 지금 그대로 */
 const newScenarioGame = (plan: BusinessPlan) => newScenarioGameCore(DIFF ? { ...plan, difficulty: DIFF } : plan);
 import { applyProdKnobs } from './prodKnobs';
+import { applyMktKnobs } from './mktKnobs';
 import { achieved, comparePaired, MonthTracker, outcomeOf, quantile, summarize, summarizeWin, winOutcomeOf, WIN_CURVE_MONTHS, type RunOutcome, type WinOutcome } from './metrics';
 import { campaignWon, caskEligibility } from '../../src/sim/ledger';
 import { rulesVersionOf } from '../../src/sim/rules';
@@ -107,6 +108,7 @@ const LOAN = Number(process.env.LOAN ?? 0);
 if (!process.env.P8) EVENTS.splice(0);
 applyMgtKnobs(); // MGT 실험 손잡이 (T-0) — 환경 변수가 없으면 아무 일도 하지 않는다
 applyProdKnobs(); // PROD 실험 손잡이 — 환경 변수가 없으면 아무 일도 하지 않는다
+applyMktKnobs(); // MKT 실험 손잡이(PRICE_K · RHO · MARKET — bal-plan §4.1) — 환경 변수가 없으면 아무 일도 하지 않는다
 // 게임 자동 납품으로 위스키 보충 (PROD 요청, P8만) — 0이면 끔
 const AUTORESTOCK = process.env.P8 && process.env.AUTORESTOCK === '1' ? Number(process.env.AUTORESTOCK_MONTHS ?? 2) : 0;
 // AUTORESTOCK_RETIRE=1 (자동 납품 어긋남 조사 — 결정 #296 H1 · PM 요청 2026-11-12): 3년 표기 계열을 시작하는 달(labelFrom)부터

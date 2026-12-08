@@ -15,8 +15,8 @@
 //          행 단위 납품 조건(`ext.retail`)은 판을 만들 때 `RETAIL_DEAL`에 넣고 다음 판에서 되돌린다. 판마다 `#F7A {…}` 한 줄(시드 짝 합치기용)
 //   SET=D  MKT-D 생존 대안: 비지터 센터·소주·뉴메이크·조기 위스키·원액 현물 제한 매각을 하나씩 빼거나 바꾼다
 //   TIER(기본 standard)·YEARLY·SPLIT 등 mvp-human.ts의 다른 환경 변수는 그대로
-import { SKU } from '../../src/sim/content/market';
-import { REGIONS } from '../../src/sim/content/regions';
+import { PRICE_CURVE, SKU } from '../../src/sim/content/market';
+import { applyMktKnobs } from './mktKnobs';
 import { netWorth } from '../../src/sim/progress';
 import { RETAIL_DEAL } from '../../src/sim/deals';
 import { EXPORT_UNLOCK_MONTH, f7ExportReport, f7ExportRow, f7ExportSnap, unlockExports } from './f7Exports';
@@ -119,7 +119,8 @@ const SETS: Record<string, string> = {
 }
 const F7A = SET === 'F7A';
 if (!SETS[SET] && !F7A) throw new Error(`SET=${SET} 없음 — ${Object.keys(SETS).join('·')}·F7A`);
-if (process.env.RHO) SKU.rho = Number(process.env.RHO);
+// RHO · MARKET · PRICE_K는 공통 MKT 손잡이(`mktKnobs.ts`)가 건다 — P8(mvp-human.ts)도 같은 함수를 불러 mgt-x0r.ts와 같은 뜻이 된다(한 번만 걸린다)
+applyMktKnobs();
 // RETAIL=<키>:<값>,…: 대형 유통 납품 조건(`deals.ts RETAIL_DEAL` — priceFactor·penaltyShare·offerChance·maxActive·appealPremium·awarenessGain·termMonths·paymentDelay)을
 // **실험 안에서만** 바꾼다(SET=R과 같이 — F7 안건 P-MKT-40의 민감도). 게임 코드·기본 출력은 그대로다. 모르는 키면 멈춘다
 if (process.env.RETAIL) {
@@ -131,8 +132,8 @@ if (process.env.RETAIL) {
 }
 // 행 단위 납품 조건(F7A `ext.retail`)의 기준값 — 위 RETAIL 실험값까지 반영한 값. 판을 만들 때마다 이 값으로 되돌린 뒤 그 행의 값을 얹는다
 const RETAIL_BASE = { ...RETAIL_DEAL };
-// MARKET=<배수>: 국내(한국) 주종별 점유 상한(shareCap)을 실험 안에서만 곱한다 — ρ를 올릴 때 줄어드는 총수요를 시장 크기로 되돌리는 안(P-MKT-25 (a))을 잰다
-if (process.env.MARKET) for (const m of Object.values(REGIONS.KR.market)) if (m) m.shareCap *= Number(process.env.MARKET);
+// MARKET=<배수>: 국내 점유 상한 배수(`SKU.domesticShareCap`, 지금 ×1.08 — [결정 #307])에 곱한다(위 applyMktKnobs) — ρ를 올릴 때 줄어드는 총수요를 시장 크기로 되돌리는 안(P-MKT-25 (a))을 잰다.
+//   옛 뜻(한국 주종별 shareCap에 곱함)과 MVP(한국만)에서 같은 곱이다.
 
 // ── P8에 끼우기: 이름 붙은 끼움 자리(`p8Hooks.ts`, MGT #569)에 건다 — P8 소스를 글자로 찾아 바꾸지 않는다(글자 패치는 P8 변경에 세 번 깨졌다).
 //    사본 파일도 만들지 않는다: 같은 프로세스에서 P8 원본을 그대로 불러온다(모듈 싱글턴이라 위에서 바꾼 콘텐츠 값·끼움 자리 등록이 그대로 보인다).
@@ -197,5 +198,5 @@ setP8Hooks<WrapPolicy>({
 const MONTHS = Number(process.argv[3] ?? 180);
 process.env.P8 = '1';
 process.env.TIER ??= 'standard';
-console.log(`[mkt-p8v] SET=${SET} · ρ = ${SKU.rho} · 국내 점유 상한 ×${process.env.MARKET ?? 1}${process.env.RETAIL ? ` · 납품 조건 실험값 ${process.env.RETAIL}` : ''} · P8 원본 mvp-human.ts + MKT 손잡이(mktP8Hooks.ts)`);
+console.log(`[mkt-p8v] SET=${SET} · ρ = ${SKU.rho} · 국내 점유 상한 ×${+SKU.domesticShareCap.toFixed(4)} · k = ${PRICE_CURVE.k}${process.env.RETAIL ? ` · 납품 조건 실험값 ${process.env.RETAIL}` : ''} · P8 원본 mvp-human.ts + MKT 손잡이(mktP8Hooks.ts)`);
 await import('./mvp-human');
