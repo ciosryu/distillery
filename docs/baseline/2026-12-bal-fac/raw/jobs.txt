@@ -1,0 +1,8 @@
+x0r-X0R-fac-storm-standard|XR_FACILITY=60:facility_storm XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-snow-standard|XR_FACILITY=60:facility_snow XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-heating-standard|XR_FACILITY=60:facility_heating XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-dehumid-standard|XR_FACILITY=60:facility_dehumid XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-storm-micro|XR_FACILITY=60:facility_storm XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-snow-micro|XR_FACILITY=60:facility_snow XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-heating-micro|XR_FACILITY=60:facility_heating XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-dehumid-micro|XR_FACILITY=60:facility_dehumid XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
