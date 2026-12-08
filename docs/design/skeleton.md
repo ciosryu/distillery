@@ -88,6 +88,8 @@
 
 > **함께 쓰는 파일 — `sim/lateGoals.ts`(후반 목표 사다리, #388 ① G3 · [결정 #480]):** 그릇(정의 읽기 · 열림 · 기록) · 화면 읽기 함수(`lateGoalEarliest` · `lateGoalReachable`)는 **ARCH**, 판정(`lateGoalMet` · `lateGoalProgress` · `agedSold` 셈)은 **MGT**. 한쪽이 다른 쪽 몫을 바꾸면 PR 본문에 상대 동의를 적는다. 같은 뜻의 함수를 따로 만들지 않는다(PM 2026-12-08).
 
+> **그 밖에 표에 없던 파일(PM 2026-12-08):** `ui/continueLabel.ts`(결과 화면 [계속 운영] 버튼 글 — [결정 #480] ②, `Verdict.tsx`에서 떼어 냄) = **ARCH**(화면 · 후반 목표 읽기). `sim/caskStory.ts`(헤리티지 병입 연표 #244 — `ui/panels/HeritageReveal.tsx`의 짝) = **PROD**.
+
 ### 3.3 여러 파트가 나눠 쓰던 파일 — **쪼갰다 (S-4, 결정 #144, 2026-11-06)**
 
 > 굵게 = 쪼개기로 새로 생기거나 역할이 바뀐 파일(§3.1·§3.2). `ops.ts`·`sim.test.ts`는 없어졌다. 남은 것: `scripts/balance-sim.ts`(단계 T에서 BAL). 실행 기록은 [split-plan.md](split-plan.md) §7
