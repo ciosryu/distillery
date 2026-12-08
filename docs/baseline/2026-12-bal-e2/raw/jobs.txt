@@ -1,0 +1,12 @@
+x0r-X0-off-standard|XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-off-standard|XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-off-standard|XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-rush-standard|XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-rush-standard|XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-rush-standard|XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-off-micro|XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-off-micro|XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-off-micro|XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-rush-micro|XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-rush-micro|XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-rush-micro|XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
