@@ -1,0 +1,8 @@
+sbx7-KR|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+sbx7-KR-andong|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+sbx7-KR-jeju|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+sbx7-JP|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+sbx7-JP-kansai|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+sbx7-JP-hokkaido|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+sbx7-TW|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+sbx7-TW-kinmen|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen

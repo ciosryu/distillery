@@ -1,0 +1,2 @@
+perseed-standard|P8=1 DV=1 PERSEED=1 METRICS=1 TIER=standard ONLY=X13F,X22F,X7F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+perseed-micro|P8=1 DV=1 PERSEED=1 METRICS=1 TIER=micro ONLY=X13F,X22F,X7F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180

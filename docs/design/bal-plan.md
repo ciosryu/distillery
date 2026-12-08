@@ -107,6 +107,8 @@
 
 ### 3.2 기준선 B0 — main 최신, 지금 값 그대로 (측정만)
 
+> **결과(2026-12-08):** [`docs/baseline/2026-12-bal-b0/`](../baseline/2026-12-bal-b0/README.md) — #485 대조: M1 · M2 합격 · M3 띠 아래(X0-R S 9 · 7 / 40 — #481 짝 비교) · M4 불합격 둘(R7 X7F 표준 · R8 D1F) · M6 X13F 40/40(보고). `[대조 전]`
+
 | 실험 | 명령(요지) | 시드 · 개월 | 무엇을 적나 |
 |---|---|---|---|
 | ① F-MVP P8 R1 ~ R4 | `XR=0|1 ONLY=X0 TIER=standard|micro npx tsx scripts/experiments/mgt-x0r.ts 40 180` (+ R3 · R4 손잡이 · `XR_BREAKDOWN=log`) | 1 ~ 40 · 180 | `#G` 줄 전부: 승리 달 · 등급 · 판정 순자산 · 180개월 순자산 · 고장 횟수 |
