@@ -9,7 +9,7 @@ R = sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, 'raw')
 def load(p): return {json.loads(l[3:])['seed']: json.loads(l[3:]) for l in open(p, encoding='utf-8') if l.startswith('#G ')}
 S = lambda g: (g.get('v') or {}).get('grade') == 'S'
 def t(xs): sd = st.stdev(xs); return st.mean(xs) / (sd / math.sqrt(len(xs))) if sd else float('nan')
-print('| 규모 | 갈래(값 · 월 유지비) | 산 달 중앙(범위) | 생산 선 달(고장 + 재해 멈춤) 중앙 · 합 | S | 잃음 · 얻음 | 판정 순자산 짝 차(억 · t · 낮아진 판) | 180개월 짝 차(억 · t · 낮아진 판) |')
+print('| 규모 | 갈래(값 · 월 유지비) | 산 달 중앙(범위) | 증류기 정지 달(고장 · 폭설 · 지진) 중앙 · 합 | S | 잃음 · 얻음 | 판정 순자산 짝 차(억 · t · 낮아진 판) | 180개월 짝 차(억 · t · 낮아진 판) |')
 print('|---|---|---|---|---|---|---|---|')
 ARMS = [('none', '없음(B0)'), ('storm', '침수(0.6억 · 20만)'), ('snow', '폭설(0.4억 · 10만)'), ('heating', '한파(0.35억 · 30만)'), ('dehumid', '곰팡이(0.45억 · 40만)'), ('all', '4종(1.8억 · 100만)')]
 for tier in ('standard', 'micro'):
