@@ -19,6 +19,7 @@
 5. `docs/design/stage1-backlog.md` **§4 「단계 T(2단계)로 넘기는 것」** — 네 일감 목록
 6. 파트별 단계 T 목록: `prod-stage-t.md` · `mkt-stage-t.md`(머리 한 장 — 다섯) · `mgt-stage-t.md`(끝 — 정책 D 40시드)
 7. `docs/design/t-entry-check.md` · `late-game-gate.md`
+8. MGT 출발점(MGT 2026-12-08): 봇 · 손잡이 `scripts/experiments/mgt-x0r.ts`(X0 · X0-R · 옵션 `XR_VIP` · `XR_STILL2` · `XR_ORDERS` · `XR_RACK` · `XR_GUIDE` · `XR_BREAKDOWN` — 끄면 출력 같음) · 끼움 자리 `p8Hooks.ts` · `mgt-stage-t.md` 「단계 T 준비」 절 · `mgt-r1r2.md` §3 ①~⑫. **주의: 파트 문서의 수치는 [결정 #481] 이전 기준이다** — 새 기준선(P8 표준 10시드 X0 순자산 25.01억 · 목표 7/10 · 승리 10/10, main `b792515`)에서 다시 잰다. 도구 사용법은 MGT에 물으면 넘겨준다(세션 ID는 PM에 묻는다).
 
 ## 3. 처음 할 일 — 판정 계획 한 장 (코드 · 수치는 아직 바꾸지 않는다)
 
