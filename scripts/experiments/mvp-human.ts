@@ -60,6 +60,7 @@ import { cashAlert } from '../../src/ui/alerts';
 import { campaignMinOakMonths, netWorth, netWorthLegacy } from '../../src/sim/progress';
 import { usesObservedValuation } from '../../src/sim/valuation';
 import type { Cask, Product } from '../../src/sim/types';
+import { knownReads } from '../../src/sim/blendTable';
 import { monthlyFixedCost } from '../../src/sim/loans';
 import { isFlagshipCandidate } from '../../src/sim/delegateCheck';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -119,6 +120,11 @@ const AUTORESTOCK_RETIRE = process.env.AUTORESTOCK_RETIRE === '1';
 //   label3 = 3년 표기(labelFrom[1]개월 이상) 위스키 제품에만 켠다 — 옛 1·2년 제품은 처음부터 켜지 않는다. 3년 계열이 차면(lineup) 봇 손 보충을 멈춘다(지금 규칙 그대로)
 //   one    = 3년 표기 제품 중 가장 먼저 만든 하나에만 켠다. 나머지는 봇이 손으로 보충한다(계열이 차도 손 보충을 멈추지 않는다)
 //   두 갈래 모두 「병입할 때 범주의 꺼진 제품을 다시 켜는」 자리(bottleAs)가 고른 제품만 켠다 — RETIRE로 끈 제품이 다시 켜지는 새는 자리(PROD 지적)를 막는다. 없으면 지금 그대로(바이트 같음)
+// LAUNCH_QFLOOR=<품질> (MGT [제안] 근거 — BAL #1647 §3: 봇 「플래그십 출시」가 첫 적격 달에 품질을 보지 않고 옛 저품질 통을 뽑는다): 고른 출시 통 2개의
+//   아는 품질(샘플 추정 `knownReads` estQuality 평균)이 이 값보다 낮으면 그달 출시하지 않고 다음 달 다시 본다(예비 통이 적격이 될 때까지 기다리는 사람 흉내).
+//   고른 통에 추정이 하나도 없으면 막지 않는다. 없으면 지금 그대로(바이트 같음)
+const LAUNCH_QFLOOR = process.env.LAUNCH_QFLOOR == null ? null : Number(process.env.LAUNCH_QFLOOR);
+if (LAUNCH_QFLOOR != null && !(LAUNCH_QFLOOR > 0 && LAUNCH_QFLOOR <= 100)) throw new Error(`LAUNCH_QFLOOR는 0 ~ 100 품질 — 받은 값 ${process.env.LAUNCH_QFLOOR}`);
 const AUTORESTOCK_SCOPE = (process.env.AUTORESTOCK_SCOPE ?? null) as 'label3' | 'one' | null;
 if (AUTORESTOCK_SCOPE && !['label3', 'one'].includes(AUTORESTOCK_SCOPE)) throw new Error(`AUTORESTOCK_SCOPE는 label3|one — 받은 값 ${AUTORESTOCK_SCOPE}`);
 if (AUTORESTOCK_SCOPE && !AUTORESTOCK) throw new Error('AUTORESTOCK_SCOPE는 AUTORESTOCK=1(P8)과 함께만 쓴다');
@@ -539,7 +545,9 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
     const lo = H.caskOrder?.(s, p, 'launch'); // @hook:cask-order — 승리 출시 통 순서(MGT T-a S3 · X0-Q). 없으면 지금 그대로
     const pick = s.inventory.casks.filter((c) => caskEligibility(s, c).eligible)
       .sort(lo ?? ((a, b) => Number(reserve.has(b.id)) - Number(reserve.has(a.id)) || b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id))).slice(0, 2);
-    if (pick.length) {
+    let floorOk = true;
+    if (LAUNCH_QFLOOR != null && pick.length) { const kr = knownReads(s); const est = pick.map((c) => kr.get(c.id)?.estQuality).filter((x): x is number => x != null); if (est.length && est.reduce((a, x) => a + x, 0) / est.length < LAUNCH_QFLOOR) floorOk = false; }
+    if (pick.length && floorOk) {
       const before = s;
       const comps = pick.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
       if (p.launch === 'restock') {
