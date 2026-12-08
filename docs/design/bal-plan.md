@@ -80,9 +80,9 @@
 | R3 | **증산 X0-R** (`XR=1 XR_ORDERS=84:8:2 XR_RACK=84`) | 사람 위쪽 끝 | M3 보조(S 문턱 맞출 때 — MGT 잣대 셋) · M4 |
 | R4 | **X0-R + 정책 D** (`P8_POLICY=D XR=1`) | 정책 맞춘 보유형(#306) | M4 · M6 |
 | R5 | P8 **X12F** · **X13F** (X0 + 몰트 6 · 8배치) | 몰트 보유형(증산) | M4 · M6 |
-| R6 | P8 **X22** (손 가격 권장가 × 1.3) — **v16판(X0F 위) 필요** | 수동 가격 대조 | M4 · M6 |
-| R7 | P8 **X7** (계열당 1제품) — **v16판 필요** | 단일 SKU(#275) | M4 · ρ 판단(§4.1) |
-| R8 | P8 **D1** (X0 − 대출) · **D2** (X0 − 비지터 센터) — **v16판 필요** | 차입 없음 · 관광 없음(GAME-05) | M4 · M6 |
+| R6 | P8 **X22F** (X0F + 손 가격 권장가 × 1.3 — MGT #1590) | 수동 가격 대조 | M4 · M6 |
+| R7 | P8 **X7F** (X0F + 계열당 1제품 — MGT #1590) | 단일 SKU(#275) | M4 · ρ 판단(§4.1) |
+| R8 | P8 **D1F** (X0F − 대출) · **D2F** (X0F − 비지터 센터) — MGT에 청함 | 차입 없음 · 관광 없음(GAME-05) | M4 · M6 |
 | R9 | `mvp-survival` 4전략(소주 위주 · 균형 · 몰트 위주 · 위스키만) | 국내 현금흐름형 등 옛 기준 봇 | M4 · M6 — **D-2 ① 수리 뒤에만** |
 
 - **F판 원칙(D-1 뒤):** R의 P8 변형은 모두 `X0F` 위에 얹은 것만 쓴다. 옛 변형(`X0F` 없음)은 v16 승리를 시도하지 않아 「합리」 기준 ③(봇 결함에 기대지 않음)에 어긋난다.
@@ -99,7 +99,7 @@
 
 | # | 무엇 | 왜 | 볼 곳 |
 |---|---|---|---|
-| D-1 | **X12 승리 0/10**(#481 뒤 · PM 10시드) — 승리 조건의 어느 칸에서 막히나 | 순자산이 높은 합리 전략이 승리를 못 하면 M2 · M4가 봇 결함을 잰다 | **원인 찾음 `[사실 — 코드 · 2026-12-08 BAL]`:** `mvp-human.ts`의 `X12` · `X13` · `X7` · `X22` · `D1` ~ `D12`는 `P8(…, { maltB: 6 })`처럼 **`X0F`(v16 승리 시도 `launch` · 게임 예비 `gameTags` · 대형 유통 납품 `retailFrom` · 핵심 전문가)를 얹지 않은 옛 변형**이다 — 출시(`bottle()` 485행 `if (p.launch …)`)를 시도하지 않으므로 승리는 우연히 적격 로트가 팔릴 때만 난다(#481 전 1/10 · 178개월). 규칙 문제가 아니라 봇 정의다. v16판은 `X12F` · `X13F`(`{ ...X0F, maltB }`)뿐 → R은 F판을 쓴다. X7 · X22 · D1 · D2의 F판은 MGT에 청한다(봇 정의 — MGT 소유) |
+| D-1 | **X12 승리 0/10**(#481 뒤 · PM 10시드) — 승리 조건의 어느 칸에서 막히나 | 순자산이 높은 합리 전략이 승리를 못 하면 M2 · M4가 봇 결함을 잰다 | **원인 찾음 `[사실 — 코드 · 2026-12-08 BAL]`:** `mvp-human.ts`의 `X12` · `X13` · `X7` · `X22` · `D1` ~ `D12`는 `P8(…, { maltB: 6 })`처럼 **`X0F`(v16 승리 시도 `launch` · 게임 예비 `gameTags` · 대형 유통 납품 `retailFrom` · 핵심 전문가)를 얹지 않은 옛 변형**이다 — 출시(`bottle()` 485행 `if (p.launch …)`)를 시도하지 않으므로 승리는 우연히 적격 로트가 팔릴 때만 난다(#481 전 1/10 · 178개월). 규칙 문제가 아니라 봇 정의다. v16판은 `X12F` · `X13F`(`{ ...X0F, maltB }`)뿐 → R은 F판을 쓴다. X7 · X22 · D1 · D2의 F판은 MGT에 청한다(봇 정의 — MGT 소유). **MGT 대조(2026-12-08 · 10시드 표준): 같은 결론** — X12 0/10(출고 실패 10) 대 X12F 10/10 · 42.39억, X13F 10/10 · 45.16억(X0 25.01억). MGT #1590이 X7F · X22F를 더함(옛 행 바이트 같음) |
 | D-2 | `mvp-survival` 4전략이 §10 「PlayerView만」을 지키나 | 지키지 않으면 판정에서 뺀다(§10) | **ARCH 확인(2026-12-08) + BAL 읽음:** ① 숨은 값 읽기 1곳 — `fill()` 89 · 95행이 빈 통을 `!c.contamination`(숨은 오염)으로 거른다. P8은 같은 자리를 `usesObservedValuation(s) ? c.contaminationKnown : c.contamination`으로 둔다(`mvp-human.ts:373`) → 같은 꼴로 고친 뒤(봇 출력 바뀜 · 만든 쪽 PR · 전후 비교) R9에 넣는다. ② `demandLast()`의 직전 달 `demandBottles`는 판매 · 병입 화면(`Sales.tsx` · `Bottling.tsx` · `SellThroughNote.tsx`)에 보이는 값이고 P8도 쓴다(`mvp-human.ts:340`) → 관측으로 본다. ③ 병입 · 가격 · 통 순서는 문제없음. → ① 수리: ARCH #1588(`contaminationKnown` — `mvp-survival`은 `MVP=` 없이도 `newGame`이 `rulesVersion: 'v16'`이라 늘 v16 판). **정정(BAL):** `balance-sim.ts`도 `newGame` → v16 판이라 같은 숨은 오염 읽기가 있다(통입 99 · 102 · 225행 · 재탄화 224행). 앞에서 「샌드박스는 옛 판」이라 적은 것은 틀렸다 → D-4 |
 | D-4 | **`balance-sim.ts`의 숨은 오염 읽기**(BAL 소유 · D-2에서 찾음) | F-SBX 봇이 아직 안 드러난 오염 통을 피하고 골라 재탄화한다 — 게임 규칙(`actions.prod.ts:585` · v16은 아는 오염만)과 다르다 | `[제안 P-BAL-7]` `contaminationKnown`으로 고치는 BAL PR 하나(전후 8입지 × 40시드 표 · 봇 출력이 바뀜 → 머지는 PM · 오너 판단). F-SBX 판정은 이 수리 뒤 값으로 한다 |
 | D-3 | t-entry 3단계 「보호가 후보를 지킨다」 차이가 거의 사라짐(4.8 대 4.4통) | `t-entry-check.md` 「단계 T에서 BAL이 본다」 | `FLAGSHIP_RESERVE=4·0 … mvp-human 5 180` |
@@ -109,7 +109,7 @@
 | 실험 | 명령(요지) | 시드 · 개월 | 무엇을 적나 |
 |---|---|---|---|
 | ① F-MVP P8 R1 ~ R4 | `XR=0|1 ONLY=X0 TIER=standard|micro npx tsx scripts/experiments/mgt-x0r.ts 40 180` (+ R3 · R4 손잡이 · `XR_BREAKDOWN=log`) | 1 ~ 40 · 180 | `#G` 줄 전부: 승리 달 · 등급 · 판정 순자산 · 180개월 순자산 · 고장 횟수 |
-| ① F-MVP P8 R5 ~ R8 | `P8=1 METRICS=1 TIER=standard|micro ONLY=X12F,X13F npx tsx scripts/experiments/mvp-human.ts 40 180` (X7 · X22 · D1 · D2는 F판이 생긴 뒤) | 같음 | 승리 분류(§10 다섯 갈래 — `metrics.ts classifyWin`) · 파산 · 순자산 분포 |
+| ① F-MVP P8 R5 ~ R8 | `P8=1 METRICS=1 TIER=standard|micro ONLY=X12F,X13F npx tsx scripts/experiments/mvp-human.ts 40 180` · `X7F,X22F`(#1590 머지 뒤) · `D1F,D2F`(생긴 뒤) | 같음 | 승리 분류(§10 다섯 갈래 — `metrics.ts classifyWin`) · 파산 · 순자산 분포 |
 | ① F-MVP R9 | `MVP=standard|micro npx tsx scripts/experiments/mvp-survival.ts 40 180` | 같음 | 전략별 승리 · 파산 · 순자산 · 1위 |
 | ② F-SBX | `npm run balance -- 40 120 all <KR · KR andong · KR jeju · JP · JP kansai · JP hokkaido · TW · TW kinmen>` · 같은 것을 `METRICS=1`로 | 1 ~ 40 · 120 | 전략별 파산 · 순자산 · 1위 분포(시가 · 원가 · 게임) |
 
