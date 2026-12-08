@@ -337,9 +337,6 @@ const DV_POLICIES: Policy[] = [
   P8('D0F X0(= P8 묶음 X0 — DV 묶음 안 짝 비교의 기준 행)', X0F),
   P8('D1F X0 − 대출', { ...X0F, loans: 'none' }),
   P8('D2F X0 − 비지터 센터(기프트 샵 포함)', { ...X0F, visitor: false, giftshopAt: undefined }),
-  // D10F(BAL [제안 P-BAL-11] · PM 2026-12-08): 비지터 없이 대안 수입(소주 2배치 + 제한적 B2B)으로 메우는 사람 흉내. 옛 D10과 달리 X0F를 물려받고 대출은 X0 기본(cheap)이다 —
-  //   옛 D10은 loans: 'none'이라 「대안 수입」이 아니라 「무차입」의 값을 쟀다(무차입 변형은 17 ~ 31개월에 모두 파산 · #1625)
-  P8('D10F X0 − 비지터 센터 + 소주 2배치 + 제한적 B2B(대안 수입 · 대출은 X0 기본)', { ...X0F, visitor: false, giftshopAt: undefined, sojuB: 2, b2b: { share: 0.25, until: 60 } }),
 ];
 // 회복 가능성 (G05-MGT-1, GAME 프로그램 — P8=1 RC=1): 초반 실수를 넣고 fixAt 달에 바로잡는다. 기준은 X19(X0 + 플래그십 병입 — 플래그십 달성률을 재려고)
 const FL = { flagship: true } as const;
