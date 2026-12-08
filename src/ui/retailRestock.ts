@@ -6,3 +6,6 @@ import { retailDrawEligible, type GameState, type Product, type ProductCategory 
 export function retailRestockers(s: GameState, category: ProductCategory): Product[] {
   return s.commerce.products.filter((x) => x.category === category && x.autoRestock && retailDrawEligible(s, x)).sort((a, b) => a.createdMonth - b.createdMonth);
 }
+
+/** 체결 첫 달에 그 제품의 자동 납품이 더 병입할 수 있는 최대 병 수 — 목표 = ⌈(판매 속도 + 월 물량) × 자동 납품 개월⌉이라 첫 달에 월 물량 × 개월만큼 한꺼번에 오른다(PROD 확인 · 2026-12-08) */
+export const retailRestockFirstMonth = (p: Product, bottlesPerMonth: number): number => bottlesPerMonth * (p.autoRestock ?? 0);

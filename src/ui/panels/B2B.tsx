@@ -3,7 +3,7 @@ import { regionOf, siteOf } from '../../sim/content/regions';
 import { CATEGORY } from '../../sim/content/categories';
 import { categoryMonthlySales } from '../../sim/economics';
 import { oemPackageCost, retailCancellationCost, retailBreakRemaining, retailDrawEligible, retailDrawOrder, retailPriceBasis, RETAIL_PRICE_CAP_MULT, retailRules337, RETAIL_PREMIUM_OAK_MONTHS, retailOfferOutlook, RETAIL_BREAK_MONTHS, cancellationCost, capacityLPA, contractAgingImpact, contractTotalValue, domesticPremium, isNewMake, knownReads, lotQuality, monthLabel, QUALITY_SIGMA_PER_HEX, spotBidPerLPA, spotQuote, spotQuoteEstimate, spotSaturation, type Cask, type ContractAgingImpact, type GameState, type KnownRead, campaignMinOakMonths, HINT_HORIZON_MONTHS, rulesVersionOf, campaignWon } from '../../sim';
-import { retailRestockers } from '../retailRestock';
+import { retailRestockers, retailRestockFirstMonth } from '../retailRestock';
 import { useGame } from '../../store/game';
 import { liters, months, num, pct, won, wonFull } from '../format';
 import { Badge, Button, Card, ConfirmButton, Empty, Stat, Table, Td } from '../kit';
@@ -279,7 +279,7 @@ function SiteDeals() {
                   <tr>
                     <td colSpan={8} className={`px-2 pb-2 text-xs ${thin ? 'text-amber-800 dark:text-amber-300' : 'text-stone-600 dark:text-stone-300'}`}>
                       지금 {CATEGORY[o.category].nameKo} 재고 {num(ol.stock)}병 → 이 계약 {ol.coverMonths >= 99 ? '99개월↑' : `${ol.coverMonths.toFixed(1)}개월`}치 · {soldText}(납품이 국내 판매보다 먼저 가져간다) · 한 달 다 못 채우면 위약금 {won(ol.penaltyPerMonth)}, 미납이 월 물량의 {RETAIL_BREAK_MONTHS}배({num(RETAIL_BREAK_MONTHS * o.bottlesPerMonth)}병) 쌓이면 파기
-                      {restockers.length > 0 && <> · 이 범주 자동 납품 제품 {restockers.length}개 — 체결하면 「{restockers[0].name}」의 자동 납품이 월 {num(o.bottlesPerMonth)}병을 더 병입해 원액이 그만큼 빨리 준다</>}
+                      {restockers.length > 0 && <> · 이 범주 자동 납품 제품 {restockers.length}개 — 체결하면 「{restockers[0].name}」의 자동 납품이 월 {num(o.bottlesPerMonth)}병(체결 첫 달은 최대 {num(retailRestockFirstMonth(restockers[0], o.bottlesPerMonth))}병 — 목표가 월 물량 × 자동 납품 {restockers[0].autoRestock ?? 0}개월만큼 한꺼번에 오른다)을 더 병입해 원액이 그만큼 빨리 준다</>}
                     </td>
                   </tr>
                 </Fragment>

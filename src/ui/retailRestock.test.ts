@@ -2,9 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { migrateSave } from '../sim/migrate';
-import { autoRestockRetailShare } from '../sim/economics';
+import { autoRestockRetailShare, autoRestockTarget } from '../sim/economics';
 import type { GameState, Product, RetailContract } from '../sim/types';
-import { retailRestockers } from './retailRestock';
+import { retailRestockers, retailRestockFirstMonth } from './retailRestock';
 
 const load = (): GameState => migrateSave(JSON.parse(readFileSync('docs/playtest/11/distillery-mvp-standard-y7m1-202612040614.json', 'utf8')).save)!;
 const contract = (category: Product['category'], bottlesPerMonth: number): RetailContract => ({
@@ -35,5 +35,21 @@ describe('retailRestockers — 화면이 말하는 제품 = 엔진이 몫을 주
     expect(retailRestockers(s, p.category)[0].id).toBe('P-early');
     earlier.retailDraw = false;
     expect(retailRestockers(s, p.category)[0].id).not.toBe('P-early');
+  });
+});
+
+describe('retailRestockFirstMonth — 화면의 「첫 달 최대」 = 엔진 목표가 오르는 폭', () => {
+  it('체결 전후 자동 납품 목표 차이가 월 물량 × 자동 납품 개월(올림 ±1)', () => {
+    const s = load();
+    let checked = 0;
+    for (const c of [...new Set(s.commerce.products.map((p) => p.category))]) {
+      const p = retailRestockers(s, c)[0];
+      if (!p) continue;
+      const before = autoRestockTarget({ ...s, commerce: { ...s.commerce, retailContracts: [] } }, p);
+      const after = autoRestockTarget({ ...s, commerce: { ...s.commerce, retailContracts: [contract(c, 100)] } }, p);
+      expect(Math.abs(after - before - retailRestockFirstMonth(p, 100))).toBeLessThanOrEqual(1);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
