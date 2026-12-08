@@ -41,7 +41,7 @@
 
   - 재현: `git checkout cefa2367 && git apply docs/baseline/2026-12-bal-order/order-patch.diff` 뒤 아래 명령. 측정이 끝나면 `git checkout src/sim/step.ts`로 되돌린다.
   - 패치 판에서 자동 납품을 끈 판은 `#G`가 패치 없는 판과 20 / 20 같다(표준 · 20시드 — 자동 납품이 아무것도 안 하면 순서가 무관).
-  - 이 패치는 플래그십 후보 메모(`noteCandidateUse`)를 자동 납품 뒤에 두게 된다(기록만 하는 기능 — 판에 영향 없음). 실제 구현에서는 함께 옮겨야 한다(PROD 리스크 ②).
+  - **이 재현 패치는 플래그십 후보 메모(`candidateVolumes` · `noteCandidateUse`)를 옮기지 않았다.** 그래서 순서 바꿈 판에서는 자동 납품이 끝난 뒤 앞뒤를 비교하게 되어 후보 메모가 나오지 않는다. 메모(기록)만 바뀌고 상태 · 숫자는 그대로라 이 표는 유효하다(MGT 대조 · tags.ts 「기록만」). 실제 구현(P-PROD-101)에서는 함께 옮겨야 한다(PROD 리스크 ②).
   - PROD의 패치는 「4단계 `phaseContracts` 바로 앞」으로 같은 자리다. PROD 20시드 표(끔 · 켬 · 켬 + 순서 바꿈)를 이 패치로 BAL이 그대로 재현했다(#1671 리뷰).
 - 명령(4잡 rc=0 · [`raw/META.txt`](raw/META.txt)): `AUTORESTOCK=1 AUTORESTOCK_SCOPE=<one|label3> XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=<standard|micro> XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180`
 - 기준 ①과 순서 그대로 ② · ③은 [`../2026-12-bal-ar2/raw`](../2026-12-bal-ar2/raw/)(main `c682fbdd` · 같은 명령 · 패치 없음)를 쓴다.
@@ -67,7 +67,7 @@
 
 ## 3. 한계 · 반론
 
-- 순서 바꿈은 실험 패치 하나다. 실제 구현(P-PROD-101 (가))은 자리를 `fulfillContracts` 뒤 · `fulfillRetail` 앞으로 할 수 있다(PROD 리스크 ① — 탱크 원액 계약). 위스키는 탱크를 쓰지 않아 이 표에는 영향이 없다고 본다 `[추정]` — 구현 PR에서 다시 잰다.
+- 순서 바꿈은 실험 패치 하나다. 실제 구현(P-PROD-101 (가))은 자리를 `fulfillContracts` 뒤 · `fulfillRetail` 앞으로 할 수 있다(PROD 리스크 ① — 소주 · 진 자동 납품이 탱크 원액을 써서 원액 공급 계약과 맞물린다). X0-R은 위스키만 자동 납품하므로 이 리스크에 닿지 않는다 → **이 표의 결론은 위스키 자동 납품에 한정된다.** 구현 PR에서 다시 잰다.
 - 판정 봇 X0-R만 쟀다.
 - 남은 손해(표준 one −0.8억)의 원인은 나누지 않았다.
 - 반론(PROD): PRD 「납품은 일반 판매보다 먼저」가 「이미 있던 병」에만 뜻이 있었다면 지금 순서는 결함이 아니라 설계다. 그래도 켠 판의 손해는 사람이 자동 납품을 켜는 순간 생긴다 — 오너 판단 몫이다.
@@ -76,4 +76,4 @@
 
 - 오너 물음 ⑦(PM이 올림): P-PROD-101 (가) 순서 바꿈 · (나) 그대로 + 화면 알림.
 - (가)가 되면 코어 구현 PR 뒤 같은 갈래를 다시 재고, T-PROD-1(예비 통 수)의 「자동 납품 판」 판정을 그 위에서 한다.
-- 대조(#467): MGT에 표본 재실행(`raw/x0r-X0R-ar1one-order-standard` — 패치 적용) · `order_pair.py` 재셈을 청한다.
+- 대조(#467) **OK — MGT 2026-12-08:** `cefa2367` + `order-patch.diff`(git apply 깨끗)에서 `raw/x0r-X0R-ar1one-order-standard` 재실행 stdout 바이트 같음(`#G` 40 / 40), `order_pair.py` 재셈 = `pair-out.txt` diff 0, 패치 자리 = PROD #1671 「`phaseContracts` 바로 앞」과 같음. 짚은 것(후보 메모 · 위스키 한정)은 §1 · §3에 넣었다.
