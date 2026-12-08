@@ -1,0 +1,104 @@
+M 1 cash 562 debt 0 nw 726 rev 0 ws 0 casks 0 pf  | 
+M 2 cash 531 debt 0 nw 701 rev 0 ws 0 casks 3 pf s1.10 | 
+M 3 cash 499 debt 0 nw 676 rev 1 ws 0 casks 6 pf s1.00s1.08 | 
+M 4 cash 471 debt 0 nw 647 rev 1 ws 0 casks 9 pf s0.90s0.98 | 
+M 5 cash 446 debt 0 nw 624 rev 1 ws 0 casks 12 pf s0.80s0.88 | 
+M 6 cash 421 debt 0 nw 600 rev 2 ws 0 casks 14 pf s0.76s0.77m1.09 | 
+M 7 cash 396 debt 0 nw 576 rev 2 ws 0 casks 17 pf s0.76s0.75m0.99m1.09 | 
+M 8 cash 370 debt 0 nw 554 rev 3 ws 0 casks 20 pf s0.76s0.75m0.89m0.99s1.11m1.09 | 
+M 9 cash 345 debt 0 nw 530 rev 4 ws 0 casks 23 pf s0.76s0.75m0.78m0.89s1.02m0.99 | 
+M 10 cash 318 debt 0 nw 507 rev 4 ws 0 casks 25 pf s0.66s0.75m0.68m0.79s0.92m0.89 | 
+M 11 cash 294 debt 0 nw 483 rev 4 ws 0 casks 27 pf s0.59s0.75m0.60m0.69s0.83m0.78 | 
+M 12 cash 269 debt 0 nw 460 rev 6 ws 0 casks 30 pf s0.59s0.75m0.60m0.60s0.73m0.68 | 
+M 13 cash 242 debt 0 nw 434 rev 7 ws 0 casks 32 pf s0.59s0.75m0.60m0.60s0.64m0.60 | 
+M 14 cash 213 debt 0 nw 411 rev 5 ws 0 casks 34 pf s0.67s0.66m0.60m0.60s0.64m0.60 | 
+M 15 cash 186 debt 0 nw 389 rev 6 ws 0 casks 36 pf s0.59s0.59m0.62m0.60s0.64m0.60 | 
+M 16 cash 163 debt 0 nw 367 rev 11 ws 623 casks 37 pf s0.59s0.59m0.60m0.60s0.59m0.60w1.10 | 
+M 17 cash 141 debt 0 nw 348 rev 10 ws 487 casks 39 pf s0.59s0.59m0.60m0.65s0.59m0.60w1.00 | 캐스크 K15 누수 — 5.7% 손실
+M 18 cash 120 debt 0 nw 328 rev 13 ws 675 casks 41 pf s0.59s0.59m0.71m0.65s0.59m0.60w0.90w1.10 | 
+M 19 cash 102 debt 0 nw 311 rev 13 ws 501 casks 43 pf s0.59s0.59m0.60m0.65s0.59m0.60w0.80w1.00 | 
+M 20 cash 86 debt 0 nw 295 rev 14 ws 618 casks 44 pf s0.60s0.59m0.60m0.60s0.59m0.60w0.70w0.90w1.10 | 
+M 21 cash 69 debt 0 nw 278 rev 17 ws 321 casks 46 pf s0.60s0.60m0.66m0.67s0.59m0.60w0.60w0.80w1.00 | 
+M 22 cash 351 debt 300 nw 264 rev 15 ws 385 casks 47 pf s0.71s0.71m0.76m0.67s0.59m0.60w0.60w0.70w0.90 | 캐스크 K133 누수 — 3.6% 손실 / 마일스톤: 첫 대출
+M 23 cash 333 debt 300 nw 247 rev 16 ws 415 casks 48 pf s0.77s0.75m0.74m0.72s0.59m0.60w0.60w0.60w0.80 | 
+M 24 cash 317 debt 300 nw 231 rev 20 ws 318 casks 49 pf s0.77s0.78m0.77m0.80s0.59m0.60w0.60w0.60w0.70 | 
+M 25 cash 298 debt 300 nw 211 rev 19 ws 597 casks 49 pf s0.83s0.81m0.81m0.89s0.59m0.60w0.60w0.60w0.61 | 
+M 26 cash 278 debt 300 nw 191 rev 17 ws 605 casks 50 pf s0.84s0.86m0.91m0.96s0.59m0.60w0.60w0.60w0.60 | 
+M 27 cash 260 debt 300 nw 169 rev 17 ws 573 casks 51 pf s0.88s0.86m0.81m0.86s0.59m0.60w0.60w0.60w0.60 | 
+M 28 cash 244 debt 300 nw 150 rev 19 ws 526 casks 52 pf s0.78s0.77m0.72m0.76s0.59m0.60w0.60w0.60w0.60 | 
+M 29 cash 227 debt 300 nw 135 rev 17 ws 511 casks 53 pf s0.69s0.69m0.65m0.66s0.59m0.60w0.60w0.60w0.60 | 캐스크 K160 누수 — 6.9% 손실
+M 30 cash 211 debt 300 nw 117 rev 19 ws 416 casks 54 pf s0.70s0.72m0.62m0.64s0.59m0.60w0.60w0.60w0.60 | QC: 캐스크 K91에서 곰팡이 오염 발견
+M 31 cash 194 debt 300 nw 102 rev 15 ws 453 casks 55 pf s0.75s0.73m0.64m0.61s0.59m0.60w0.60w0.60w0.60 | 
+M 32 cash 180 debt 300 nw 87 rev 18 ws 391 casks 56 pf s0.74s0.75m0.60m0.62s0.59m0.60w0.60w0.60w0.60 | 
+M 33 cash 168 debt 300 nw 72 rev 23 ws 152 casks 57 pf s0.78s0.77m0.71m0.62s0.59m0.60w0.60w0.60w0.60 | 
+M 34 cash 153 debt 300 nw 60 rev 22 ws 778 casks 56 pf s0.78s0.78m0.81m0.62s0.59m0.60w0.60w0.60w0.60 | 
+M 35 cash 136 debt 300 nw 45 rev 16 ws 734 casks 57 pf s0.89s0.88m0.92m0.62s0.59m0.60w0.60w0.60w0.60 | QC: 캐스크 K101에서 곰팡이 오염 발견
+M 36 cash 123 debt 300 nw 28 rev 22 ws 216 casks 59 pf s0.84s0.88m1.02m0.62s0.69m0.60w0.60w0.60w0.60 | 
+M 37 cash 106 debt 300 nw 12 rev 23 ws 802 casks 58 pf s0.94s0.97m1.12m0.62s0.69m0.60w0.60w0.60w0.60 | 
+M 38 cash 93 debt 300 nw 4 rev 25 ws 601 casks 59 pf s1.03s1.06m1.21m0.62s0.69m0.60w0.60w0.60w0.60 | 
+M 39 cash 79 debt 300 nw -5 rev 21 ws 542 casks 60 pf s1.13s1.11m1.11m0.62s0.69m0.60w0.60w0.60w0.60 | 캐스크 K133 누수 — 5.8% 손실 / QC: 캐스크 K168에서 TCA(코르크·곰팡내) 오염 발견
+M 40 cash 66 debt 300 nw -15 rev 22 ws 394 casks 61 pf s1.09s1.11m1.01m0.60s0.69m0.60w0.60w0.60w0.60 | 
+M 41 cash 51 debt 300 nw -29 rev 20 ws 617 casks 61 pf s1.00s1.02m0.91m0.70s0.69m0.60w0.60w0.60w0.60 | 
+M 42 cash 235 debt 500 nw -45 rev 18 ws 583 casks 61 pf s0.92s0.92m0.80m0.74s0.78m0.60w0.60w0.60w0.60 | 
+M 43 cash 224 debt 500 nw -59 rev 23 ws 466 casks 63 pf s1.02s1.02m0.91m0.74s0.78m0.60w0.60w0.60w0.60 | 
+M 44 cash 215 debt 500 nw -70 rev 24 ws 384 casks 64 pf s0.95s0.95m1.01m0.74s0.88m0.60w0.60w0.60w0.60w1.10 | 
+M 45 cash 213 debt 500 nw -73 rev 36 ws 626 casks 64 pf s1.06s0.95m1.11m0.74s0.98m0.60w0.68w0.60w0.60w1.00w1.34 | 
+M 46 cash 214 debt 496 nw -70 rev 39 ws 635 casks 65 pf s1.14s1.05m1.21m0.74s0.98m0.60w0.68w0.60w0.60w1.10w1.44w1.50 | 
+M 47 cash 210 debt 492 nw -64 rev 36 ws 341 casks 67 pf s1.16s1.14m1.27m0.74s0.98m0.60w0.68w0.60w0.60w1.10w1.54w1.60 | 
+M 48 cash 219 debt 488 nw -55 rev 52 ws 208 casks 68 pf s1.22s1.20m1.37m0.74s0.98m0.60w0.68w0.60w0.60w1.21w1.64w1.70 | 
+M 49 cash 214 debt 484 nw -56 rev 39 ws 289 casks 68 pf s1.22s1.23m1.27m0.74s0.98m0.60w0.68w0.60w0.60w1.31w1.74w1.80 | 
+M 50 cash 212 debt 480 nw -57 rev 42 ws 320 casks 68 pf s1.23s1.22m1.18m0.74s0.98m0.60w0.68w0.60w0.60w1.41w1.84w1.90 | 
+M 51 cash 207 debt 476 nw -61 rev 35 ws 324 casks 69 pf s1.22s1.22m1.07m0.74s0.98m0.60w0.68w0.60w0.60w1.50w1.88w1.84 | 
+M 52 cash 207 debt 472 nw -58 rev 42 ws 366 casks 70 pf s1.13s1.13m0.97m0.74s0.98m0.60w0.68w0.60w0.60w1.54w1.83w1.80 | 
+M 53 cash 209 debt 468 nw -51 rev 42 ws 345 casks 71 pf s1.03s1.03m0.87m0.74s0.98m0.60w0.68w0.60w0.60w1.64w1.91w1.70 | 
+M 54 cash 207 debt 464 nw -48 rev 38 ws 401 casks 72 pf s1.03s1.03m0.76m0.74s0.98m0.60w0.68w0.60w0.60w1.65w1.92w1.75 | 
+M 55 cash 205 debt 460 nw -45 rev 36 ws 474 casks 73 pf s1.02s1.03m0.73m0.74s0.98m0.60w0.68w0.60w0.60w1.72w1.82w1.84 | 
+M 56 cash 205 debt 456 nw -42 rev 38 ws 459 casks 74 pf s1.03s1.03m0.75m0.74s0.98m0.60w0.68w0.60w0.60w1.71w1.87w1.89 | 
+M 57 cash 207 debt 452 nw -35 rev 42 ws 216 casks 75 pf s1.02s1.03m0.73m0.74s0.98m0.60w0.68w0.60w0.60w1.78w1.90w1.92 | 캐스크 K415 누수 — 7.4% 손실
+M 58 cash 204 debt 448 nw -28 rev 38 ws 58 casks 75 pf s1.03s1.03m0.72m0.74s0.98m0.60w0.68w0.60w0.60w1.75w1.82w1.91 | 
+M 59 cash 191 debt 444 nw -31 rev 26 ws 468 casks 75 pf s1.13s1.13m0.72m0.74s0.89m0.60w0.68w0.60w0.60w1.76w1.85w1.88 | 
+M 60 cash 195 debt 437 nw -11 rev 51 ws 410 casks 76 pf s1.09s1.13m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.86w1.95w1.88 | 캐스크 K307 누수 — 3.8% 손실
+M 61 cash 193 debt 429 nw -3 rev 46 ws 393 casks 78 pf s1.19s1.22m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.84w1.85w1.96 | 새 기능 열림 — 6년 차 — 시장이 움직이고, 의뢰가 들어온다: 랜덤 이벤트(재해·원재료 값·트렌드·평론가 방문)가 시작되고, 블렌딩 테이블 탭에서 평론가·바이어의 블렌딩 의뢰를 받을 수 있다. 재해에 대비한 방재 설비(배수·제설·난방·제습)도 지을 수 있다
+M 62 cash 184 debt 422 nw -2 rev 38 ws 384 casks 80 pf s1.25s1.28m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.87w1.75w1.87 | 
+M 63 cash 169 debt 414 nw -6 rev 29 ws 455 casks 82 pf s1.30s1.27m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.77w1.65w1.77 | 
+M 64 cash 166 debt 407 nw 4 rev 41 ws 427 casks 84 pf s1.27s1.28m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.67w1.65w1.67 | 
+M 65 cash 155 debt 399 nw -1 rev 30 ws 275 casks 86 pf s1.30s1.28m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.65w1.55w1.57 | 캐스크 K291 누수 — 4.0% 손실
+M 66 cash 144 debt 392 nw -11 rev 32 ws 338 casks 88 pf s1.30s1.30m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.75w1.55w1.57 | 
+M 67 cash 137 debt 384 nw -9 rev 36 ws 255 casks 90 pf s1.20s1.20m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.65w1.45w1.47 | 
+M 68 cash 121 debt 376 nw -15 rev 28 ws 645 casks 91 pf s1.11s1.09m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.55w1.45w1.43 | 
+M 69 cash 119 debt 369 nw -8 rev 37 ws 333 casks 91 pf s1.20s1.19m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.45w1.45w1.38 | 
+M 70 cash 105 debt 361 nw -12 rev 28 ws 430 casks 90 pf s1.30s1.28m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.35w1.35w1.28 | 
+M 71 cash 93 debt 353 nw -12 rev 33 ws 429 casks 92 pf s1.39s1.38m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.25w1.25w1.18 | 캐스크 K548 누수 — 7.0% 손실
+M 72 cash 86 debt 346 nw -12 rev 38 ws 303 casks 94 pf s1.31s1.30m0.74m0.74s0.98m0.60w0.68w0.60w0.60w1.15w1.14w1.11 | 
+M 73 cash 69 debt 338 nw -27 rev 30 ws 531 casks 95 pf s1.22s1.20m0.74m0.74s1.08m0.60w0.68w0.60w0.60w1.05w1.05w1.10 | QC: 캐스크 K75에서 곰팡이 오염 발견
+M 74 cash 57 debt 330 nw -45 rev 42 ws 324 casks 97 pf s1.31s1.30m0.74m0.74s1.08m0.60w0.68w0.60w0.60w0.95w0.98w1.02 | 캐스크 K228 누수 — 5.2% 손실
+M 75 cash 41 debt 322 nw -50 rev 28 ws 519 casks 95 pf s1.30s1.28m0.74m0.74s1.17m0.60w0.68w0.60w0.60w0.85w0.93w0.92 | 캐스크 K424 누수 — 3.2% 손실
+M 76 cash 231 debt 515 nw -52 rev 33 ws 361 casks 96 pf s1.30s1.31m0.74m0.74s1.27m0.60w0.68w0.60w0.60w0.75w1.01w0.87 | 
+M 77 cash 219 debt 507 nw -55 rev 32 ws 486 casks 97 pf s1.34s1.32m0.74m0.74s1.36m0.60w0.68w0.60w0.60w0.73w1.00w0.86 | 
+M 78 cash 208 debt 499 nw -64 rev 33 ws 388 casks 99 pf s1.25s1.23m0.74m0.74s1.27m0.60w0.68w0.60w0.60w0.83w0.90w0.96 | 
+M 79 cash 194 debt 491 nw -71 rev 28 ws 391 casks 101 pf s1.17s1.20m0.74m0.74s1.17m0.60w0.68w0.60w0.60w0.93w1.00w0.86 | 
+M 80 cash 186 debt 484 nw -72 rev 34 ws 282 casks 103 pf s1.16s1.14m0.74m0.74s1.16m0.60w0.68w0.60w0.60w1.02w1.04w0.76 | 
+M 81 cash 181 debt 476 nw -70 rev 41 ws 286 casks 104 pf s1.19s1.17m0.74m0.74s1.16m0.60w0.68w0.60w0.60w1.03w0.94w0.79 | 캐스크 K360 누수 — 4.1% 손실
+M 82 cash 178 debt 468 nw -80 rev 42 ws 508 casks 104 pf s1.17s1.19m0.74m0.74s1.17m0.60w0.68w0.60w0.60w1.13w1.04w0.79 | 
+M 83 cash 177 debt 460 nw -74 rev 46 ws 491 casks 105 pf s1.28s1.28m0.74m0.74s1.17m0.60w0.68w0.60w0.60w1.23w1.14w0.79 | 
+M 84 cash 165 debt 452 nw -83 rev 53 ws 117 casks 105 pf s1.25s1.22m0.74m0.74s1.19m0.60w0.68w0.60w0.60w1.23w1.24w0.86 | 
+M 85 cash 154 debt 444 nw -89 rev 39 ws 659 casks 101 pf s1.30s1.32m0.74m0.74s1.29m0.60w0.68w0.60w0.60w1.33w1.34w0.90 | 
+M 86 cash 131 debt 436 nw -90 rev 47 ws 623 casks 102 pf s1.40s1.43m0.74m0.74s1.29m0.60w0.68w0.60w0.60w1.23w1.34w1.00 | 
+M 87 cash 93 debt 428 nw -113 rev 34 ws 554 casks 104 pf s1.40s1.38m0.74m0.74s1.38m0.60w0.68w0.60w0.60w1.13w1.24w1.10 | 
+M 88 cash 85 debt 417 nw -110 rev 38 ws 462 casks 106 pf s1.30s1.29m0.74m0.74s1.28m0.60w0.68w0.60w0.60w1.03w1.22w1.20 | 
+M 89 cash 84 debt 405 nw -106 rev 43 ws 280 casks 107 pf s1.20s1.19m0.74m0.74s1.22m0.60w0.68w0.60w0.60w0.93w1.12w1.30 | 
+M 90 cash 73 debt 393 nw -146 rev 33 ws 408 casks 107 pf s1.22s1.19m0.74m0.74s1.19m0.60w0.68w0.60w0.60w0.83w1.02w1.20 | 
+M 91 cash 60 debt 381 nw -149 rev 27 ws 424 casks 108 pf s1.22s1.27m0.74m0.74s1.25m0.60w0.68w0.60w0.60w0.87w0.92w1.10 | 
+M 92 cash 57 debt 369 nw -136 rev 35 ws 155 casks 108 pf s1.25s1.24m0.74m0.74s1.27m0.60w0.68w0.60w0.60w0.77w0.91w1.00 | 
+M 93 cash 56 debt 357 nw -124 rev 44 ws 303 casks 108 pf s1.27s1.25m0.74m0.74s1.24m0.60w0.68w0.60w0.60w0.85w1.01w1.00 | 캐스크 K151 누수 — 3.7% 손실
+M 94 cash 59 debt 345 nw -111 rev 45 ws 308 casks 108 pf s1.37s1.35m0.74m0.74s1.33m0.60w0.68w0.60w0.60w0.95w1.11w1.00 | 
+M 95 cash 53 debt 333 nw -103 rev 38 ws 365 casks 108 pf s1.46s1.44m0.74m0.74s1.33m0.60w0.68w0.60w0.60w0.92w1.09w0.90 | 
+M 96 cash 53 debt 321 nw -93 rev 46 ws 220 casks 108 pf s1.37s1.37m0.74m0.74s1.33m0.60w0.68w0.60w0.60w0.98w1.09w1.00 | 
+M 97 cash 36 debt 309 nw -96 rev 41 ws 416 casks 107 pf s1.38s1.37m0.74m0.74s1.33m0.60w0.68w0.60w0.60w0.97w0.99w1.10 | 
+M 98 cash 31 debt 296 nw -88 rev 45 ws 467 casks 104 pf s1.46s1.44m0.74m0.74s1.38m0.60w0.68w0.60w0.60w0.97w1.10w1.10 | 캐스크 K565 누수 — 5.4% 손실
+M 99 cash 26 debt 284 nw -83 rev 42 ws 489 casks 105 pf s1.39s1.44m0.74m0.74s1.42m0.60w0.68w0.60w0.60w0.90w1.15w1.00 | QC: 캐스크 K299에서 TCA(코르크·곰팡내) 오염 발견
+M 100 cash 18 debt 272 nw -75 rev 32 ws 679 casks 105 pf s1.48s1.44m0.74m0.74s1.52m0.60w0.68w0.60w0.60w1.00w1.14w0.98 | 
+M 101 cash 15 debt 260 nw -69 rev 40 ws 511 casks 106 pf s1.39s1.35m0.74m0.74s1.42m0.60w0.68w0.60w0.60w1.04w1.04w1.08 | 
+M 102 cash -8 debt 248 nw -69 rev 35 ws 465 casks 105 pf s1.33s1.32m0.74m0.74s1.32m0.60w0.68w0.60w0.60w1.12w1.05w1.17 | 캐스크 K299 누수 — 5.2% 손실
+M 103 cash -20 debt 235 nw -51 rev 29 ws 261 casks 102 pf s1.29s1.32m0.74m0.74s1.30m0.60w0.68w0.60w0.60w1.08w0.97w1.11 | 
+M 104 cash -31 debt 223 nw -40 rev 27 ws 404 casks 99 pf s1.29s1.27m0.74m0.74s1.30m0.60w0.68w0.60w0.60w1.18w0.92w1.11 | QC: 캐스크 K478에서 TCA(코르크·곰팡내) 오염 발견
