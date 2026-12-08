@@ -1178,6 +1178,7 @@ export function supplyHorizon(s: GameState, p: Product, soonMonths = 12): Supply
  * 블렌디드 비율([결정 #399 C])대로 만들 수 있는 최대 양 — 레시피마다 (쓸 수 있는 양 ÷ 몫)의 최솟값. 몫 0인 레시피는 보지 않는다(없으면 Infinity).
  * 양의 단위(LPA · 원액 L)는 부르는 쪽 것을 그대로 돌려준다. 목표 상한은 없다(자동 납품은 목표로 자르고, MKT 「맞는 원액」은 최대를 본다).
  * 자동 납품(`autoRestockPlan`) · 지금 채울 수 있는 병(`restockableNow`) · MKT `matchingCaskBottles`가 같은 식을 쓰도록 하나로 (11차 판 PM 2026-12-08, P-MKT-69)
+ * 같은 식: `pricePolicy.ts matchingCaskBottles`(MKT, 지금은 한 줄을 따로 가짐) · 갈라짐 막는 시험 `blendedSupply.test.ts`
  */
 export function blendedLimit(mix: readonly { recipeId: string; share: number }[], availByRecipe: ReadonlyMap<string, number>): number {
   return Math.min(...mix.filter((m) => m.share > 0).map((m) => (availByRecipe.get(m.recipeId) ?? 0) / m.share));
