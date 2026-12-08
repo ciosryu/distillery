@@ -23,6 +23,7 @@ import { cooperageLeadMonths } from './prodKnobs';
 import { hidesProductQuality, knownProductQuality } from './productView';
 import { AGE_BANDS, agePolicyFilter, agePolicyOf, bandCounts, type AgeBandId } from './ageBand';
 import { knownReads } from './blendTable';
+import { retailDrawEligible } from './deals'; // P-PROD-100 납품 계약 몫 — 함수 안에서만 써서 순환 안전
 import type { Cask, CaskTypeId, GameState, MonthReport, Product, ProductCategory, Recipe, SpiritKind, SpiritLot } from './types';
 
 /** 표준 병 — 소주는 대중 규격, 몰트는 위스키 규격 (봇·사전 점검과 같은 값) */
@@ -849,6 +850,28 @@ export function autoRestockFloor(s: GameState, p: Pick<Product, 'ageYears' | 'au
  * 가져가는 통 중 그 제품 하한보다 어린 통이 있어야 한다 — 그 통이 몇 해 뒤 그 제품의 재고가 된다(standard 166개월: 1·2년 제품 자동 납품이 3년 계열을 굶김).
  * 실제로 다투는 달에만 참이다(늘 뜨는 경고는 무시된다 — PM 조건). 새 상태 없음 — 지금 상태로 계산한다
  */
+/**
+ * 자동 납품이 대형 유통 납품 계약 몫으로 더 채울 월 병 수 (P-PROD-100 결함 고침).
+ * 납품(`fulfillRetail`)은 일반 판매보다 먼저 `retailDrawOrder` 순서(만든 순서)로 재고를 가져가고 `report.sales`에 안 잡혀,
+ * 판매 속도만 보던 목표가 계약 물량을 몰랐다 → 부족 · 위약금 · 해지. 계약마다 그 범주에서 납품에 낼 수 있는 자동 납품 제품 중
+ * 납품 순서가 가장 앞인 제품 하나가 계약 물량을 맡는다(같은 순서 — 재고 0이어도 자리는 그 제품). 계약이 없으면 0(바이트 동일)
+ */
+export function autoRestockRetailShare(s: GameState, p: Product): number {
+  if (!p.autoRestock || !s.commerce.retailContracts.length || !retailDrawEligible(s, p)) return 0;
+  let share = 0;
+  for (const c of s.commerce.retailContracts) {
+    if (c.category !== p.category) continue;
+    const first = s.commerce.products.filter((x) => x.category === c.category && x.autoRestock && retailDrawEligible(s, x)).sort((a, b) => a.createdMonth - b.createdMonth)[0];
+    if (first?.id === p.id) share += c.bottlesPerMonth;
+  }
+  return share;
+}
+
+/** 자동 납품 목표 재고(병) = (월 판매 속도 + 납품 계약 몫) × 자동 납품 개월 — 계획 · 통 다툼 · 굶음 안내가 같이 쓴다 (P-PROD-100) */
+export function autoRestockTarget(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): number {
+  return Math.ceil((productMonthlyPace(s, p, monthOfYear) + autoRestockRetailShare(s, p)) * (p.autoRestock ?? 0));
+}
+
 export function autoRestockContest(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): { rival: Product; rivalFloor: number; youngCasks: number } | null {
   if (!p.autoRestock || !isWhiskyCategory(p.category) || !autoRestockSupported(p)) return null;
   const floor = autoRestockFloor(s, p);
@@ -861,7 +884,7 @@ export function autoRestockContest(s: GameState, p: Product, monthOfYear = calen
   let best: { rival: Product; rivalFloor: number; youngCasks: number } | null = null;
   for (const q of rivals) {
     const qFloor = autoRestockFloor(s, q);
-    const target = Math.ceil(productMonthlyPace(s, q, monthOfYear) * (q.autoRestock ?? 0));
+    const target = autoRestockTarget(s, q, monthOfYear);
     if (q.stockBottles >= target) continue; // 그 제품은 지금 모자라지 않다
     const perBottle = (q.bottleMl / 1000) * q.abv;
     const ready = autoRestockSources(s, q).reduce((t, x) => t + x.lot.volumeL * x.lot.abv, 0);
@@ -1208,7 +1231,7 @@ export function restockableNow(s: GameState, p: Product): { bottles: number; sou
 /** 이번 달 자동 납품 계획 — 채울 병 수만큼 원액을 고른다. 필요 없거나 원액이 없으면 null */
 export function autoRestockPlan(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): { components: BlendComponent[]; opts: BottleOptions; target: number; need: number } | null {
   if (!p.autoRestock || !autoRestockSupported(p, s)) return null;
-  const target = Math.ceil(productMonthlyPace(s, p, monthOfYear) * p.autoRestock);
+  const target = autoRestockTarget(s, p, monthOfYear);
   const need = target - p.stockBottles;
   if (need < 1) return null;
   const lpaNeed = (need + 1) * (p.bottleMl / 1000) * p.abv; // 병 수 내림을 생각해 1병 여유
@@ -1437,7 +1460,7 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     const plan = autoRestockPlan(s, p, monthOfYear);
     if (!plan) {
       // 원액이 있는데 계획이 빈 달(모자란 양이 1병 안팎이라 원액 0.5L 미만 — 9차 판 65개월째 뉴본 그레인)은 「원액이 없다」가 틀린 안내라 메모하지 않는다(채우는 양은 그대로)
-      if (p.stockBottles < Math.ceil(productMonthlyPace(s, p, monthOfYear) * (p.autoRestock ?? 0)) && (!autoRestockSources(s, p).length || (blendedRestock(p, s) && autoRestockShortReason(s, p)))) report.notes.push(autoRestockStarvedNote(s, p, `${starvedNote(p)}${isWhiskyCategory(p.category) ? whiskyShortText(s, p) : vesselNeedText(s, p) ?? ' (탱크 원액 필요)'}`));
+      if (p.stockBottles < autoRestockTarget(s, p, monthOfYear) && (!autoRestockSources(s, p).length || (blendedRestock(p, s) && autoRestockShortReason(s, p)))) report.notes.push(autoRestockStarvedNote(s, p, `${starvedNote(p)}${isWhiskyCategory(p.category) ? whiskyShortText(s, p) : vesselNeedText(s, p) ?? ' (탱크 원액 필요)'}`));
       continue;
     }
     const pv = previewBlend(s, plan.components, plan.opts);
