@@ -2,7 +2,7 @@
 // mgt-x0r.ts(→ P8 mvp-human.ts)를 그대로 돌리고, 결산 직후(@hook:after-month)에 관측만 얹는다 — 판 결과(#G)는 끈 판과 바이트 같다.
 // 실행(BAL #1647과 같은 갈래): P8_POLICY=D XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mkt-d-cap.ts 40 180
 //   끝(stderr)에 [MKT-D-CAP] 한 줄: ×2 넘은 제품·달 비율 · 그 달 매출 비율 · 병 × (값 − 기준가 × 2) 합(판당) · 범주별 비율.
-//   FROM=<달>이면 그 달부터만 센다(예: FROM=108 — 사람 후반 세이브의 「지난 12개월」과 창을 맞출 때). 기본 1.
+//   FROM=<달>이면 그 달부터만 센다(예: FROM=108 — 사람 후반 세이브의 「지난 12개월」과 창을 맞출 때). 기본 1 — P8 반복은 m = 0부터지만 0월에는 판매가 없어 0과 같다(BAL 메모).
 //   기준가는 결산 뒤 `currentSuggested`라 정책 없는 판에도 몇 %의 잡음 몫이 잡힌다(대조 갈래를 같이 돌린다).
 import { currentSuggested } from '../../src/sim/economics';
 import type { GameState } from '../../src/sim';
