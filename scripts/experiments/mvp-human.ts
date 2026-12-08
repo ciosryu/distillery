@@ -496,8 +496,9 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
   // 옛 판(legacy-v15)에서는 하지 않는다 — 옛 판도 새로 증류한 원액은 원장에 'self'로 남아 적격이 될 수 있지만 승리 판정은 v16만이다(X0L = 승리 시도 없음, 바이트 동일)
   if (p.launch && !t.launchDone && rulesVersionOf(s) === 'v16' && !campaignWon(s) && H.launchGate?.(s, p) !== false) { // @hook:launch-gate
     const reserve = reserveCaskIds(s);
+    const lo = H.caskOrder?.(s, p, 'launch'); // @hook:cask-order — 승리 출시 통 순서(MGT T-a S3 · X0-Q). 없으면 지금 그대로
     const pick = s.inventory.casks.filter((c) => caskEligibility(s, c).eligible)
-      .sort((a, b) => Number(reserve.has(b.id)) - Number(reserve.has(a.id)) || b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id)).slice(0, 2);
+      .sort(lo ?? ((a, b) => Number(reserve.has(b.id)) - Number(reserve.has(a.id)) || b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id))).slice(0, 2);
     if (pick.length) {
       const before = s;
       const comps = pick.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
