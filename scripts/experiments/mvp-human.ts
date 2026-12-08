@@ -193,7 +193,25 @@ const P8_POLICY = (['A', 'B', 'C', 'D'] as const).find((x) => x === process.env.
 //   [결정 #441] 정책 D의 S 드묾을 부분 판 P4(D 켜 보기) 뒤 「오너가 켠 범주만 D」로 재기 위한 자리(PM 2026-11-29)
 const P8_POLICY_KEYS: PriceKey[] = process.env.P8_POLICY_KEYS ? process.env.P8_POLICY_KEYS.split(',').map((k) => k.trim()).filter((k): k is PriceKey => ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'].includes(k)) : ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'];
 if (process.env.P8_POLICY_KEYS && P8_POLICY_KEYS.length !== process.env.P8_POLICY_KEYS.split(',').length) throw new Error(`P8_POLICY_KEYS는 soju_distilled · malt_spirit · whisky · flagship 가운데서 — 받은 값 ${process.env.P8_POLICY_KEYS}`);
-const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>> } : {});
+const p8PolicyBase = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>> } : {});
+// VISITOR_AT=-1|<달> (BAL 2026-12-08 T-MKT-7 — P8 묶음 전부에): -1 = 비지터 센터 · 기프트 샵을 짓지 않는다(D2F와 같은 정의) · <달> = 그 달에 짓는다(기프트 샵이 그보다 이르면 그다음 달로 미룬다).
+//   정책이 이미 visitor: false이면 건드리지 않는다. 없으면 지금 그대로(바이트 같음)
+const VISITOR_AT = process.env.VISITOR_AT == null ? null : Number(process.env.VISITOR_AT);
+if (VISITOR_AT != null && !(VISITOR_AT === -1 || (Number.isInteger(VISITOR_AT) && VISITOR_AT >= 0))) throw new Error(`VISITOR_AT는 -1 또는 0 이상 정수 달 — 받은 값 ${process.env.VISITOR_AT}`);
+// RETAIL_GATE=stock|flow (PM 2026-12-08 · PROD 진단 — 봇이 위스키 소매 제안을 재고를 안 보고 다 받는 것은 측정 정직성 문제): 위스키 제안에도 공급 거름을 건다(P8 묶음 전부에).
+//   stock = 다른 범주와 같은 「병 재고 ≥ 월 물량 × 6」(= retailMode 'selective') · flow = 통 원액 흐름: 앞으로 12개월 안에 병입 하한(표기)에 닿는 몰트 통 + 지금 닿은 통(보호 통 빼고)의 병 수 ÷ 12가
+//   「지난달 위스키 수요 + 지금 위스키 계약 월 물량 + 이 제안 월 물량」 이상일 때만 받는다. 없으면 지금 그대로(바이트 같음)
+const RETAIL_GATE = (process.env.RETAIL_GATE ?? null) as 'stock' | 'flow' | null;
+if (RETAIL_GATE && !['stock', 'flow'].includes(RETAIL_GATE)) throw new Error(`RETAIL_GATE는 stock|flow — 받은 값 ${RETAIL_GATE}`);
+const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => {
+  const x = p8PolicyBase(o);
+  if (VISITOR_AT != null && o.visitor !== false) {
+    if (VISITOR_AT === -1) Object.assign(x, { visitor: false, giftshopAt: undefined });
+    else { const g = o.giftshopAt === undefined && 'giftshopAt' in o ? undefined : (o.giftshopAt ?? 85); Object.assign(x, { visitorAt: VISITOR_AT, ...(g != null && g <= VISITOR_AT ? { giftshopAt: VISITOR_AT + 1 } : {}) }); }
+  }
+  if (RETAIL_GATE === 'stock') x.retailMode = 'selective';
+  return x;
+};
 const P8 = (name: string, o: Partial<Policy>): Policy => P4(name, { mkt: MKT8, order: 'young', labelFrom: LABEL3, protect: 2, giftshopAt: 85, handfillAt: 86, exportFrom: 84, exportMax: 5, exportPrice: 1.25, raiseIfCash: 1_000_000_000, lineup: 3, autoPrice: true, newMake: { from: 5, until: 60, stock: 300 }, exportDemand: true, ...(AUTORESTOCK ? { autoRestock: AUTORESTOCK } : {}), ...o, ...p8PolicyAll(o) });
 /** 새 X0(v16): #320 승리 시도(출시 + 게임 예비 4통) + F5a 대형 유통 납품(84~) + 핵심 전문가(영업) */
 const X0F: Partial<Policy> = { launch: 'new', gameTags: true, retailFrom: 84, specialist: 'sales' };
@@ -544,10 +562,21 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
 function retail(s: GameState, p: Policy): GameState {
   for (const o of [...s.commerce.retailOffers]) {
     if ((o.category !== 'whisky' || p.retailMode === 'selective') && stockOf(s, o.category) < 6 * o.bottlesPerMonth) continue;
+    if (RETAIL_GATE === 'flow' && o.category === 'whisky' && p.retailMode !== 'selective' && !retailFlowOk(s, p, o.bottlesPerMonth)) continue;
     const r = applyAction(s, { type: 'acceptRetail', offerId: o.id });
     if (!r.error) s = r.state;
   }
   return s;
+}
+
+/** RETAIL_GATE=flow — 통 원액 흐름으로 위스키 제안을 받을지(측정 손잡이 · 병 수 = 원액 L × abv ÷ (0.7L × 0.46) 근사) */
+function retailFlowOk(s: GameState, p: Policy, offerPerMonth: number): boolean {
+  const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
+  const kept = keptCasks(s, p);
+  const bottles = s.inventory.casks.filter((c) => c.contents && c.contents.kind === 'malt' && !kept.has(c.id) && c.contents.oakMonths >= minOak - 12)
+    .reduce((t, c) => t + (c.contents!.volumeL * c.contents!.abv) / (0.7 * 0.46), 0);
+  const committed = s.commerce.retailContracts.filter((c) => c.category === 'whisky').reduce((t, c) => t + c.bottlesPerMonth, 0);
+  return bottles / 12 >= demandLast(s, 'whisky') + committed + offerPerMonth;
 }
 
 const has = (s: GameState, id: string) => s.finance.loans.some((l) => l.offerId === id);
