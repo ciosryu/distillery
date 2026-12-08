@@ -283,6 +283,7 @@ const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
 //   #G `ar` = { none: 자동 납품 제품 하나라도 「쓸 원액이 없어 못 채움」이던 달 수(게임 `autoRestockStarvedMonths` > 0 — 결산 메모 · #243 알림과 같은 근거),
 //              months: 자동 납품 켠 제품이 하나라도 있던 달 수(분모), maxMonths: [재고 ÷ 최근 3개월 평균 판매의 판 중 최댓값, 제품 id, 달] — 3개월 판매 0이면 그 달은 건너뜀,
 //              maxPace: [재고 ÷ 게임 판매 속도(`productMonthlyPace` — 자동 납품이 목표 개월분을 셀 때 쓰는 값)의 최댓값, 제품 id, 달] — 거의 안 팔리는 제품에서 maxMonths가 부풀 때 비교용,
+//              over12: 자동 납품 제품 하나라도 재고가 최근 3개월 평균 판매의 12개월치를 넘던 달 수(T-PROD-4 — 3개월 판매 0인 제품은 그 달 빼고 센다),
 //              byProd: { 제품 id: [자동 납품 켠 달, 못 채운 달] } }
 const AR_LOG = process.env.XR_AR === '1';
 // XR_DISASTER=1 — [단계 T 차례 2 · BAL 꼬리 위험] 재해(`category:'disaster'`)마다 #G `dis` = { 이벤트 id: [일어남, 막음(방재 설비), 잃은 원액 LPA, 잃은 통, 그중 12년 승리 적격형 통(목재 말고 적격), 현금 손실(원)] }.
@@ -536,8 +537,8 @@ setP8Hooks({
     if (AR_LOG) {
       const prods = s.commerce.products.filter((x) => x.autoRestock);
       if (prods.length) {
-        const ra = r as Run & { ar?: { none: number; months: number; maxMonths: [number, string, number] | null; maxPace: [number, string, number] | null; byProd: Record<string, [number, number]> } };
-        const ar = (ra.ar ??= { none: 0, months: 0, maxMonths: null, maxPace: null, byProd: {} });
+        const ra = r as Run & { ar?: { none: number; months: number; maxMonths: [number, string, number] | null; maxPace: [number, string, number] | null; over12: number; byProd: Record<string, [number, number]> } };
+        const ar = (ra.ar ??= { none: 0, months: 0, maxMonths: null, maxPace: null, over12: 0, byProd: {} });
         ar.months += 1;
         let starved = false;
         for (const x of prods) {
@@ -548,12 +549,15 @@ setP8Hooks({
         }
         if (starved) ar.none += 1;
         const reps = s.history.reports.slice(-3);
+        let over = false;
         for (const x of prods) {
           const sold = reps.reduce((a, rp) => a + (rp.sales ?? []).filter((y) => y.productId === x.id).reduce((b, y) => b + y.bottles, 0), 0) / Math.max(1, reps.length);
           if (sold <= 0) continue;
           const mo = Math.round((x.stockBottles / sold) * 10) / 10;
           if (!ar.maxMonths || mo > ar.maxMonths[0]) ar.maxMonths = [mo, x.id, s.month];
+          if (mo > 12) over = true;
         }
+        if (over) ar.over12 += 1;
       }
     }
     { const rep = s.history.reports.at(-1); (r as Run & { bulkRev?: number; bulkRevAtWin?: number }).bulkRev = ((r as Run & { bulkRev?: number }).bulkRev ?? 0) + (rep?.bulkRevenue ?? 0); } // 원액 B2B · 스팟 매출 누계(PROD 물음 — 형태별 뉴메이크 값)
