@@ -12,6 +12,7 @@
     "balance": "tsx scripts/balance-sim.ts",
     "ui:reach": "node scripts/ui-reach.cjs",
     "ui:play": "bash scripts/ui-play.sh",
+    "ui:paths": "node scripts/ui-paths.cjs",
     "data:demand": "node scripts/build-demand-data.mjs",
     "bench": "tsx scripts/bench-tick.ts",
     "content:export": "tsx scripts/export-content.ts"

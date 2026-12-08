@@ -86,6 +86,10 @@
 | **MGT** 재무·HR·이벤트·연구 | 연구 노드 전체(공통 4계통 + 주종 브랜치)·효과·실적 보너스·연구 화면·게이트 켜기(`TECH_GATING`), 재무 확장(이사회·헷징·보험) | `cashflow.ts`·**`loans.ts`**(+ 재무 단계)·**`investment.ts`**·`hr.ts`(+ 생애주기·사무직)·`events.ts`·`research.ts`·**`insurance.ts`**(#171)·**`forwards.ts`**(#179)·**`board.ts`**(#180)·**`forecast.ts`**(ENG-3 가격 예측, #188)·**`earlyWarning.ts`**(매크로 조기 경보, #189)·**`actions.mgt.ts`**, **`content/finance.ts`**·`content/events.ts`·`tech.ts`, 테스트 **`finance.test.ts`**·`fixedcost.test.ts`·`board.test.ts`·`repay.test.ts`·`otherincome.test.ts`·`eventrisk.test.ts`·`events.test.ts`·`research.test.ts`·`forecast.test.ts`·`earlyWarning.test.ts`, 화면 `Finance`·`Staff`·`Events`·`Dashboard`·**`Board`**(#180)·**`FixedCost`**·**`staffImpact.ts`**(직원 탭 효과 숫자 계산, #251, 테스트 `staffImpact.test.ts`), 실험 **`scripts/experiments/mgtKnobs.ts`**·**`mgt-stage-t.ts`**·**`capitalCost.ts`**(자본비용, MGT-C)·**`metrics.ts`**(판정 지표 정본 측정, MGT-D)(증류소 탭에 끼움, #181)·`Research`·**`Forecast`**(#188) | §7, §8.1~§8.2, §8.4, §10, tech-tree |
 | **META** 시나리오·진행·경쟁 | 가상 이력 생성기, 면허 취소 규칙, 마일스톤 추가·업적(단계 V), (후속) 경쟁 AI | `progress.ts`·`actions.meta.ts`·`content/milestones.ts`, 테스트 `progress.test.ts`, 화면 `Verdict` | §12, §9.4 |
 
+> **함께 쓰는 파일 — `sim/lateGoals.ts`(후반 목표 사다리, #388 ① G3 · [결정 #480]):** 그릇(정의 읽기 · 열림 · 기록) · 화면 읽기 함수(`lateGoalEarliest` · `lateGoalReachable`)는 **ARCH**, 판정(`lateGoalMet` · `lateGoalProgress` · `agedSold` 셈)은 **MGT**. 한쪽이 다른 쪽 몫을 바꾸면 PR 본문에 상대 동의를 적는다. 같은 뜻의 함수를 따로 만들지 않는다(PM 2026-12-08).
+
+> **그 밖에 표에 없던 파일(PM 2026-12-08):** `ui/continueLabel.ts`(결과 화면 [계속 운영] 버튼 글 — [결정 #480] ②, `Verdict.tsx`에서 떼어 냄) = **ARCH**(화면 · 후반 목표 읽기). `sim/caskStory.ts`(헤리티지 병입 연표 #244 — `ui/panels/HeritageReveal.tsx`의 짝) = **PROD**.
+
 ### 3.3 여러 파트가 나눠 쓰던 파일 — **쪼갰다 (S-4, 결정 #144, 2026-11-06)**
 
 > 굵게 = 쪼개기로 새로 생기거나 역할이 바뀐 파일(§3.1·§3.2). `ops.ts`·`sim.test.ts`는 없어졌다. 남은 것: `scripts/balance-sim.ts`(단계 T에서 BAL). 실행 기록은 [split-plan.md](split-plan.md) §7
