@@ -96,10 +96,10 @@ function fillMalt(s: GameState, maxLPA = Infinity, kind: 'malt' | 'grain' = 'mal
     if (budget <= 0) break;
     const lpa = Math.min(budget, lot.volumeL * lot.abv);
     const need = Math.ceil(lpa / (200 * 0.635));
-    const empty = s.inventory.casks.filter((c) => !c.contents && !c.contamination);
+    const empty = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown);
     // v1.0: 쿠퍼리지 주문은 2개월 걸리므로 모자라면 스팟으로 메운다(웃돈·골빈 통 위험)
     if (empty.length < need && s.finance.cash > 100_000_000) s = act(s, { type: 'buySpotCasks', caskType: 'ex_bourbon_barrel', qty: need - empty.length });
-    s = act(s, { type: 'fillCasks', lotId: lot.id, caskIds: s.inventory.casks.filter((c) => !c.contents && !c.contamination).slice(0, need).map((c) => c.id), entryAbv: 0.635 });
+    s = act(s, { type: 'fillCasks', lotId: lot.id, caskIds: s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown).slice(0, need).map((c) => c.id), entryAbv: 0.635 });
     budget -= lpa;
   }
   return s;
@@ -220,9 +220,9 @@ function exportPolicy(s: GameState, strategy: Strategy): GameState {
 }
 
 function operations(s: GameState, strategy: Strategy): GameState {
-  // 비운 오염 통은 재탄화해서 다시 쓴다
-  for (const c of s.inventory.casks.filter((x) => !x.contents && x.contamination && x.recharCount < 2)) if (s.finance.cash > 100_000_000) s = act(s, { type: 'rechar', caskId: c.id });
-  const empty = s.inventory.casks.filter((c) => !c.contents && !c.contamination).length + s.inventory.caskOrders.reduce((t, o) => t + o.qty, 0);
+  // 비운 오염 통은 재탄화해서 다시 쓴다 — 아는 오염만([P-BAL-7] · balance-spec §10 PlayerView · v16 판의 통입 규칙 `actions.prod.ts`와 같다. 숨은 `contamination`은 플레이어가 못 본다)
+  for (const c of s.inventory.casks.filter((x) => !x.contents && x.contaminationKnown && x.recharCount < 2)) if (s.finance.cash > 100_000_000) s = act(s, { type: 'rechar', caskId: c.id });
+  const empty = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown).length + s.inventory.caskOrders.reduce((t, o) => t + o.qty, 0);
   // 오사카·교토 입지 전략: 싼 미즈나라 캐스크로 인센스 프리미엄을 노린다 (결정 #86)
   const caskType = siteMode && SITE_KEY === 'JP/kansai' && process.env.SITE_NO_MIZ !== '1' ? 'mizunara_hogshead' : 'ex_bourbon_barrel';
   if (empty < 12 && s.finance.cash > 150_000_000) s = act(s, { type: 'buyCasks', caskType, qty: 12 });
