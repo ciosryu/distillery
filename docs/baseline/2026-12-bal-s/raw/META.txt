@@ -1,0 +1,4 @@
+commit 071c8dc0ce5fcf130a362e6a6098b4919d519ea8 start 2026-12-08T04:54:43Z
+g-X-micro rc=0 561s | XR=0 ONLY=X12F,X13F,X22F,X7F TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+g-X-standard rc=0 631s | XR=0 ONLY=X12F,X13F,X22F,X7F TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T05:05:14Z
