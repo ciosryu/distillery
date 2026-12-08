@@ -41,6 +41,8 @@ import { campaignWon, caskEligibility } from '../../src/sim/ledger';
 import { autoRestockStarvedMonths, productMonthlyPace } from '../../src/sim/economics';
 import { FLAGSHIP_RESERVE_TAG, reserveCaskIds } from '../../src/sim/tags';
 import { knownReads } from '../../src/sim/blendTable';
+import { isWhiskyCategory } from '../../src/sim/blending';
+import { retailDrawEligible } from '../../src/sim/deals';
 import { tanninOutlook } from '../../src/sim/warehouse';
 import { Probe } from './probe';
 import { monthlyFixedCost } from '../../src/sim/loans';
@@ -290,6 +292,12 @@ const AR_LOG = process.env.XR_AR === '1';
 //   #G `rd` = { offers: 본 제안 수(서로 다른 id) · contracts: 맺은 계약 수(서로 다른 id) · cMonths: 계약이 걸려 있던 계약·달 수(결산 뒤 남은 계약으로 센다 — 만료 · 파기된 계약의 마지막 달은 빠져 계약 수만큼 적게 셀 수 있다) · delivered: 납품한 병(판매 사건 channel 'retail_deal') ·
 //              short: 납품 부족 병(결산 메모 「납품 부족 n병」) · penalty: 위약금(원 · `expenses.penalty` — 소매 납품만이 아니라 원액 공급 계약(bulk.ts) · 위탁생산(production.ts) 위약금까지 모든 계약 합) · broken: 「계약 파기 — 누적 미납 과다」 수 · expired: 「계약 만료」 수 } — 모든 범주(봇은 위스키 말고는 거의 받지 않는다)
 const RD_LOG = process.env.XR_RD === '1';
+// XR_SUP=1 — [PM · PROD 2026-12-08 소매 납품 부족 원인 가르기] 위스키 공급 흐름 기록(읽기만 — 상태 · 난수 불변). 자동 납품과 무관하게 켤 수 있다(끔 대 켬 대조).
+//   #G `sup` = { end: [달마다 월말(국내 판매 뒤) 납품 가능 위스키 병 재고(`retailDrawEligible`)] · bot: [달마다 그달 병입 병(자동 + 손 — 위스키 제품마다 재고 + 누적 판매의 늘어난 양)] ·
+//                need: [달마다 걸린 위스키 납품 약정 병] · lpa: [병입에 쓰인 통 LPA 합, LPA × 목재 개월 합](월초 · 월말 통 비교 — 원액이 5% 넘게 준 몰트 · 그레인 통만, 12개월째부터) ·
+//                pen: [[위약금 달, 그달 3년 하한(36개월)에 새로 닿은 자사 몰트 통 LPA ÷ 약정 LPA(700ml · 40% = 병당 0.28 LPA 가정)]] }
+const SUP_LOG = process.env.XR_SUP === '1';
+const supPrev = new Map<string, { casks: Map<string, [number, number]>; prod: Map<string, number> }>();
 const rdSeen = new Map<string, { o: Set<string>; c: Set<string> }>();
 // XR_DISASTER=1 — [단계 T 차례 2 · BAL 꼬리 위험] 재해(`category:'disaster'`)마다 #G `dis` = { 이벤트 id: [일어남, 막음(방재 설비), 잃은 원액 LPA, 잃은 통, 그중 12년 승리 적격형 통(목재 말고 적격), 현금 손실(원)] }.
 //   읽기만 한다(상태 · 난수 불변): 결산 `events`(제목) · `lossEvents` 'incident'(LPA) · 소식 로그 글(「덕분에 피해가 없었습니다」 · 「현금 −n원」) · 달 앞뒤 통 id 차이.
@@ -538,6 +546,32 @@ setP8Hooks({
         });
         if (ids.length > 1) dis._multi = [((dis._multi ?? [0])[0] ?? 0) + 1];
       }
+    }
+    if (SUP_LOG) {
+      const rs = r as Run & { sup?: { end: number[]; bot: number[]; need: number[]; lpa: [number, number]; pen: [number, number][] } };
+      const sup = (rs.sup ??= { end: [], bot: [], need: [], lpa: [0, 0], pen: [] });
+      const key = `${r.pol}:${r.seed}`;
+      const prev = supPrev.get(key) ?? { casks: new Map<string, [number, number]>(), prod: new Map<string, number>() };
+      const whisky = s.commerce.products.filter((x) => isWhiskyCategory(x.category));
+      sup.end.push(whisky.filter((x) => retailDrawEligible(s, x)).reduce((a, x) => a + x.stockBottles, 0));
+      let bottled = 0;
+      const prod = new Map<string, number>();
+      for (const x of whisky) { const v = x.stockBottles + x.totalSold; prod.set(x.id, v); bottled += Math.max(0, v - (prev.prod.get(x.id) ?? 0)); }
+      sup.bot.push(bottled);
+      const need = s.commerce.retailContracts.filter((c) => isWhiskyCategory(c.category)).reduce((a, c) => a + c.bottlesPerMonth, 0);
+      sup.need.push(need);
+      const casks = new Map<string, [number, number]>();
+      for (const c of s.inventory.casks) if (c.contents && !c.owner && (c.contents.kind === 'malt' || c.contents.kind === 'grain')) casks.set(c.id, [c.contents.volumeL * c.contents.abv, c.contents.oakMonths]);
+      if (s.month > 12) for (const [id, [lpa0, oak0]] of prev.casks) {
+        const lpa1 = casks.get(id)?.[0] ?? 0;
+        if (lpa1 < lpa0 * 0.95) { const used = lpa0 - lpa1; sup.lpa[0] += used; sup.lpa[1] += used * oak0; }
+      }
+      const rep = s.history.reports.at(-1);
+      if ((rep?.notes ?? []).some((n) => /납품 부족 \d+병/.test(n))) {
+        const reached = s.inventory.casks.filter((c) => c.contents && !c.owner && c.contents.kind === 'malt' && c.contents.oakMonths >= 36 && (prev.casks.get(c.id)?.[1] ?? 99) < 36).reduce((a, c) => a + c.contents!.volumeL * c.contents!.abv, 0);
+        sup.pen.push([s.month, need > 0 ? Math.round((reached / (need * 0.28)) * 100) / 100 : -1]);
+      }
+      supPrev.set(key, { casks, prod });
     }
     if (RD_LOG) {
       const rr = r as Run & { rd?: { offers: number; contracts: number; cMonths: number; delivered: number; short: number; penalty: number; broken: number; expired: number } };
