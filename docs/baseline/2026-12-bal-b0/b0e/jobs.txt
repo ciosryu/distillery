@@ -1,0 +1,4 @@
+verdict-X-standard|VERDICT=1 P8=1 METRICS=1 TIER=standard ONLY=X12F,X13F,X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+verdict-X-micro|VERDICT=1 P8=1 METRICS=1 TIER=micro ONLY=X12F,X13F,X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+verdict-D-standard|VERDICT=1 P8=1 DV=1 METRICS=1 TIER=standard ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+verdict-D-micro|VERDICT=1 P8=1 DV=1 METRICS=1 TIER=micro ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
