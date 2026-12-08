@@ -1,4 +1,5 @@
 import { SCENARIOS, type LateGoalDef } from './content/scenarios';
+import { VISITOR_EQUIPMENT } from './content/market';
 import { campaignWon, caskEligibility, ledgerEligibility } from './ledger';
 import { bandCounts, THIN_BAND_CASKS } from './ageBand';
 import { vesselMaterial } from './maturation';
@@ -88,7 +89,11 @@ export function lateGoalProgress(s: GameState, id: LateGoalDef['id']): { have: n
  */
 export function lateGoalEarliest(s: GameState, id: LateGoalDef['id']): { month: number; fromNewFill: boolean; afterWindow: boolean } | null {
   if (id !== 'aged15_sold' && id !== 'aged18_sold') return null;
-  const need = AGED_GOAL_MONTHS[id];
+  return woodReach(s, AGED_GOAL_MONTHS[id]);
+}
+
+/** 목재 `need`개월에 가장 빨리 닿는 달 — 목재 말고는 지금 적격인 통 가운데 가장 오래된 것 기준(없으면 지금 통에 넣으면) */
+function woodReach(s: GameState, need: number): { month: number; fromNewFill: boolean; afterWindow: boolean } {
   let best = -1;
   for (const c of s.inventory.casks) {
     if (!c.contents) continue;
@@ -99,6 +104,27 @@ export function lateGoalEarliest(s: GameState, id: LateGoalDef['id']): { month: 
   }
   const month = best < 0 ? s.month + need : s.month + Math.max(0, need - best);
   return { month, fromNewFill: best < 0, afterWindow: !!s.scenario && month >= s.scenario.goal.months };
+}
+
+/** VIP 라운지 공사 개월(카탈로그 값) */
+const LOUNGE_LEAD_MONTHS = VISITOR_EQUIPMENT.visitor_vip?.leadMonths ?? 6;
+
+/**
+ * [결정 #480] ② 「닿는 목표」인가 — 열렸고 결과가 없고 기한이 남았으며, 다음을 넘지 않는다(화면만 · 판정 · 보상 그대로 — MGT 동의 P-ARCH-104).
+ * - 15 · 18년: 가장 빨리 닿는 달이 15년 측정 창 안
+ * - flagship_300: 12년 적격 로트 재고가 있거나, 목재 12년(캠페인 연수)에 닿는 통이 측정 창 안에 있다(MGT 보탬)
+ * - lounge_3: 라운지가 없으면 공사 + 관광 12개월이 기한 안에 들어간다(MGT 보탬)
+ * - ladder_mid: 기한만
+ */
+export function lateGoalReachable(s: GameState, g: LateGoalDef): boolean {
+  if (recordOf(s, g.id) || !lateGoalOpen(s, g) || skippedLate(s, g)) return false;
+  if (g.byMonth != null && s.month + 1 > g.byMonth) return false;
+  switch (g.id) {
+    case 'aged15_sold': case 'aged18_sold': return !lateGoalEarliest(s, g.id)!.afterWindow;
+    case 'flagship_300': return (s.commerce.lots ?? []).some((l) => l.eligibleAtBottling && l.bottles > 0) || !woodReach(s, campaignMinOakMonths(s)).afterWindow;
+    case 'lounge_3': return loungeReady(s) || s.production.equipment.some((e) => e.catalogId === 'visitor_vip') || g.byMonth == null || s.month + LOUNGE_LEAD_MONTHS + 12 <= g.byMonth;
+    default: return true;
+  }
 }
 
 /** 화면에 보일 목표 — 열렸고 아직 결과가 없거나, 결과가 있는 것(달성 ✓ · 놓침 ✗). 늦게 본 목표(기록 없이 기한이 지남)는 보이지 않는다 */
