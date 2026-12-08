@@ -59,7 +59,7 @@ import { EVENTS } from '../../src/sim/content/events';
 import { cashAlert } from '../../src/ui/alerts';
 import { campaignMinOakMonths, netWorth, netWorthLegacy } from '../../src/sim/progress';
 import { usesObservedValuation } from '../../src/sim/valuation';
-import type { Cask } from '../../src/sim/types';
+import type { Cask, Product } from '../../src/sim/types';
 import { monthlyFixedCost } from '../../src/sim/loans';
 import { isFlagshipCandidate } from '../../src/sim/delegateCheck';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -115,6 +115,13 @@ const AUTORESTOCK = process.env.P8 && process.env.AUTORESTOCK === '1' ? Number(p
 // AUTORESTOCK_RETIRE=1 (자동 납품 어긋남 조사 — 결정 #296 H1 · PM 요청 2026-11-12): 3년 표기 계열을 시작하는 달(labelFrom)부터
 //   그보다 짧은 표기(1·2년)의 옛 위스키 제품은 자동 납품을 끈다 — 옛 제품의 하한(법정 12개월·표기 24개월)이 낮아 자동 납품이 3년이 되기 전의 통을 계속 쓰는지 가린다
 const AUTORESTOCK_RETIRE = process.env.AUTORESTOCK_RETIRE === '1';
+// AUTORESTOCK_SCOPE=label3|one (자동 납품 변형 예비 — PM · PROD 2026-12-08 「사람이 켤 법한 설정」): 자동 납품을 켤 제품을 줄인다. AUTORESTOCK=1과 함께만 쓴다.
+//   label3 = 3년 표기(labelFrom[1]개월 이상) 위스키 제품에만 켠다 — 옛 1·2년 제품은 처음부터 켜지 않는다. 3년 계열이 차면(lineup) 봇 손 보충을 멈춘다(지금 규칙 그대로)
+//   one    = 3년 표기 제품 중 가장 먼저 만든 하나에만 켠다. 나머지는 봇이 손으로 보충한다(계열이 차도 손 보충을 멈추지 않는다)
+//   두 갈래 모두 「병입할 때 범주의 꺼진 제품을 다시 켜는」 자리(bottleAs)가 고른 제품만 켠다 — RETIRE로 끈 제품이 다시 켜지는 새는 자리(PROD 지적)를 막는다. 없으면 지금 그대로(바이트 같음)
+const AUTORESTOCK_SCOPE = (process.env.AUTORESTOCK_SCOPE ?? null) as 'label3' | 'one' | null;
+if (AUTORESTOCK_SCOPE && !['label3', 'one'].includes(AUTORESTOCK_SCOPE)) throw new Error(`AUTORESTOCK_SCOPE는 label3|one — 받은 값 ${AUTORESTOCK_SCOPE}`);
+if (AUTORESTOCK_SCOPE && !AUTORESTOCK) throw new Error('AUTORESTOCK_SCOPE는 AUTORESTOCK=1(P8)과 함께만 쓴다');
 
 interface Policy { name: string; /** 「플래그십 출시」 승리 시도 (결정 #320 — 'new' 새 제품 · 'restock' 기존 제품 보충) */ launch?: 'new' | 'restock'; /** 게임 예비 보호(#260 4통 · 'reserve' 144)를 읽는다 — v16 판에서만(옛 판 X0L은 자기 규칙 그대로, 바이트 동일) */ gameTags?: boolean; /** 대형 유통 납품 수락(v16 `y7_retail` — MKT §1-c 규칙 사본): 그 달부터 위스키 제안은 받고 병입 목표에 납품량을 더한다, 다른 범주는 재고 6개월치↑일 때만 */ retailFrom?: number; /** 핵심 전문가 1인(#316): 열리면 이 직군을 고른다 · 'none' = 안 고름 */ specialist?: SpecialistRole | 'none'; soju: 'stock' | 'all'; loans: 'bot' | 'banner' | 'cheap' | 'none'; cut: 'none' | 'onCrisis' | 'at27' | 'y2to5' | 'p3'; visitor: boolean; farm: boolean; bigMalt: boolean; maltB?: number; sojuB?: number; sellNewMake?: boolean; mkt?: [number, number][]; fillEvery?: number; fillStopAt?: number; wipeAt?: number; maltOff?: [number, number]; skipBelow?: number; order?: 'old' | 'young'; labelFrom?: [number, number]; protect?: number; giftshopAt?: number; handfillAt?: number; exportFrom?: number; exportMax?: number; raiseIfCash?: number; exportPrice?: number; autoPrice?: boolean; lineup?: number; newMake?: { from: number; until: number; stock: number }; exportDemand?: boolean; maltFrom?: [number, number]; autoRestock?: number; visitorAt?: number; equipAt?: number; b2b?: { share: number; until: number }; flagship?: boolean; price?: 'table' | 'markup'; markup?: number; sojuOff?: [number, number]; overprod?: [number, number]; loansFrom?: number; fixAt?: number; buyAt?: [number, string][]; repayAt?: number; protectFrom?: [number, number]; salesAt?: number; pricePolicy?: Partial<Record<PriceKey, PriceGoal>>; engineA?: boolean; supplyHint?: boolean; /** 래퍼 고유 정책 값(p8Hooks.ts — interface를 글자로 고치지 않는다) */ ext?: Record<string, unknown>; /** 납품 수락 방식(F7 C-2): 'selective' = 위스키 제안도 재고 6개월치↑일 때만(기본 = 위스키는 늘 받음) */ retailMode?: 'selective' }
 /** 자동 가격 3정책(#288 — AP3) 봇 흉내: 범주별로 고른다. 플래그십 제품은 따로 */
@@ -451,13 +458,23 @@ function bottleAs(s: GameState, p: Policy, comps: { source: 'lot' | 'cask'; id: 
     if (x) s = manualPrice(s, p, x);
   }
   // 게임 자동 납품(AUTORESTOCK): 새로 만든 위스키 제품에 켠다 — 쓸 통의 최소 숙성은 표기(기본)
-  if (p.autoRestock && isWhiskyCategory(cat)) for (const x of s.commerce.products.filter((y) => y.category === cat && !y.autoRestock && !y.dutyFreeOnly && !y.name.startsWith('플래그십'))) s = act(s, { type: 'setAutoRestock', productId: x.id, months: p.autoRestock });
+  if (p.autoRestock && isWhiskyCategory(cat)) for (const x of s.commerce.products.filter((y) => y.category === cat && !y.autoRestock && !y.dutyFreeOnly && !y.name.startsWith('플래그십') && (!AUTORESTOCK_SCOPE || arScoped(s, p, y)))) s = act(s, { type: 'setAutoRestock', productId: x.id, months: p.autoRestock });
   // ⚠ prod-hold-p8 「-L」이 이 자리에서 아래 가격 처리 줄들을 같은 순서로 대신한다 — 바꾸면 PROD에 알릴 것(p8Hooks.ts priceAfterBottle)
   { const h = H.priceAfterBottle?.(s, p, opts, cat, P8_API); if (h) return h; } // @hook:price-after-bottle
   if (p.pricePolicy) s = policyAfterBottle(s, p, cat);
   // engineA(CALIB H4): 같은 자리에서 옛 명령(setAutoPrice) 대신 3정책 엔진의 A(setPricePolicy turnover, 결정 #291 ②)를 켠다 — 둘이 같은 판을 내는지 본다
   else if (p.autoPrice) for (const x of s.commerce.products.filter((y) => y.category === cat && !y.autoPrice && !y.dutyFreeOnly)) s = act(s, p.engineA ? { type: 'setPricePolicy', productId: x.id, mode: 'turnover' } : { type: 'setAutoPrice', productId: x.id, on: true });
   return s;
+}
+
+/** AUTORESTOCK_SCOPE가 자동 납품을 켜는 제품인가 — label3: 3년 표기 이상 · one: 그중 가장 먼저 만든 것(만든 달 → id 순) */
+function arScoped(s: GameState, p: Policy, x: Product): boolean {
+  if (!p.labelFrom) return false;
+  const long = (y: Product) => isWhiskyCategory(y.category) && !y.dutyFreeOnly && !y.name.startsWith('플래그십') && (y.ageYears ?? 0) * 12 >= p.labelFrom![1];
+  if (!long(x)) return false;
+  if (AUTORESTOCK_SCOPE === 'label3') return true;
+  const first = s.commerce.products.filter(long).sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))[0];
+  return first?.id === x.id;
 }
 
 function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?: boolean; launchDone?: boolean; winFail?: number[] }): GameState {
@@ -521,7 +538,7 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
   const target = Math.max(600, (demandLast(s, 'whisky') + exportLast + retailWhisky) * 1.5);
   // 게임 자동 납품을 쓰면 계열이 찬 뒤에는 봇이 위스키를 직접 보충하지 않는다
   const wName = p.lineup ? (p.labelFrom && s.month >= p.labelFrom[0] && p.labelFrom[1] >= 36 ? '싱글 몰트 3년' : '싱글 몰트') : '';
-  const familyFull = !!p.autoRestock && (p.lineup ? s.commerce.products.filter((x) => x.category === 'whisky' && x.name.startsWith(`${wName} `)).length >= p.lineup : s.commerce.products.some((x) => x.category === 'whisky'));
+  const familyFull = !!p.autoRestock && AUTORESTOCK_SCOPE !== 'one' && (AUTORESTOCK_SCOPE !== 'label3' || wName === '싱글 몰트 3년') && (p.lineup ? s.commerce.products.filter((x) => x.category === 'whisky' && x.name.startsWith(`${wName} `)).length >= p.lineup : s.commerce.products.some((x) => x.category === 'whisky'));
   if (stock < target && !familyFull) {
     const n = Math.min(10, Math.max(1, Math.ceil((target - stock) / 330)));
     const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
