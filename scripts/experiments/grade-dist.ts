@@ -7,6 +7,9 @@
 //              F5d 전 빌드에는 그 필드가 없어 base와 같다. 면세 전용 제품은 짝 일반 제품의 추정을 빌리므로 같이 지워진다(MKT 확인 2026-11-21)
 //   truepick — [T-a S3 · PM 2026-12-08] 승리 출시 통을 **참값 품질 높은 순**으로 고른다(적격 통 가운데 `lotQuality(통 원액)` 내림차순 — 지금 봇은 예비 → 목재 긴 순).
 //              「샘플이 완벽했다면」의 상한 — 자동 샘플은 그대로 둔다. 다른 병입(일반 · 자동 납품)은 그대로
+// BOTTLE_ORDER=age|known|true — [T-a X0-Q · PM 범위 ⓑ] 봇 **일반 병입**(mvp-human `ready` — 집합은 그대로: 몰트 · 표기 하한 이상 · 보호 통 제외)의 통 순서만 바꾼다.
+//   age = 지금 순서 그대로(비교 기준 — `rev`만 더 적는다) · known = 아는 추정 높은 순(`knownReads(s).get(id).estQuality` — PROD `byKnownEstimate`와 같은 뜻 · 추정 없는 통은 뒤로, 그 안은 지금처럼 어린 순) · true = 참값 높은 순(상한).
+//   GRADE_MODE=base(S1 자동 샘플 켬) · nosample(S0)와 함께 쓴다. 승리 출시 · 자동 납품 통 고르기는 그대로. #G에 `rev`(판 매출 누계)를 더한다(켰을 때만)
 // GRADE_AC=1 — #G `v`에 판정 품질 정의 두 칸을 더한다([T-b] A · C — PM 2026-12-08): qA = 지금 판정 품질(승리 제품 `p.quality` 참값 = verdict.flagshipQuality) ·
 //   qC = 판정 달의 표기값(`knownProductQuality(s, 승리 제품).q` — 화면이 보이던 추정) · gC = C 정의일 때의 등급(S 조건 = 순자산 ≥ 문턱 ∧ qC ≥ 80 ∧ 인지도 ≥ 20%).
 //   B · D(병입 로트 참값)는 PROD 병입 품질 기록이 필요해 아직 없다
@@ -16,10 +19,11 @@ import { setP8Hooks } from './p8Hooks';
 import { GRADE, netWorth } from '../../src/sim/progress';
 import { lotQuality } from '../../src/sim/bulk';
 import { knownProductQuality } from '../../src/sim/productView';
+import { knownReads } from '../../src/sim/blendTable';
 import type { GameState } from '../../src/sim';
 
 type Verdict = { month: number; nw: number; q?: number; aw: number; grade?: string; st?: number; qA?: number; qC?: number; gC?: string };
-interface Run { pol: string; seed: number; target: number; v?: Verdict; retail: number; retailAtVerdict?: number; nwEnd: number; months: number }
+interface Run { pol: string; seed: number; target: number; v?: Verdict; retail: number; retailAtVerdict?: number; nwEnd: number; months: number; rev?: number }
 
 export const MODES = ['base', 'nosample', 'oracle', 'truepick'] as const;
 export type Mode = (typeof MODES)[number];
@@ -57,8 +61,18 @@ export function summarize(rows: Run[]): Record<string, string | number> {
 const runs = new Map<string, Run>();
 /** A · C 열은 `GRADE_AC=1`일 때만 더한다 — 끄면 옛 #G와 바이트 같다 */
 const AC = process.env.GRADE_AC === '1';
+const BOTTLE_ORDER = process.env.BOTTLE_ORDER ?? null;
+if (BOTTLE_ORDER && !['age', 'known', 'true'].includes(BOTTLE_ORDER)) throw new Error(`BOTTLE_ORDER는 age|known|true — 받은 값 ${BOTTLE_ORDER}`);
+type C = { id: string; contents?: Parameters<typeof lotQuality>[0] };
+const young = (a: C, b: C) => (a.contents!.oakMonths - b.contents!.oakMonths) || a.id.localeCompare(b.id);
+function bottleOrder(s: GameState): (a: C, b: C) => number {
+  if (BOTTLE_ORDER === 'true') return (a, b) => lotQuality(b.contents!) - lotQuality(a.contents!) || young(a, b);
+  const kr = knownReads(s);
+  return (a, b) => { const qa = kr.get(a.id)?.estQuality, qb = kr.get(b.id)?.estQuality; if (qa == null || qb == null) return qa == null && qb == null ? young(a, b) : qa == null ? 1 : -1; return qb - qa || young(a, b); };
+}
 setP8Hooks({
-  ...(MODE === 'truepick' ? { caskOrder: (_s: GameState, _p: unknown, purpose: string) => (purpose === 'launch' ? (a: { id: string; contents?: unknown }, b: { id: string; contents?: unknown }) => lotQuality((b as { contents: Parameters<typeof lotQuality>[0] }).contents) - lotQuality((a as { contents: Parameters<typeof lotQuality>[0] }).contents) || a.id.localeCompare(b.id) : undefined) } : {}),
+  ...(BOTTLE_ORDER ? { caskOrder: (s: GameState, _p: unknown, purpose: string) => (purpose === 'bottle' ? (BOTTLE_ORDER === 'age' ? undefined : bottleOrder(s)) : MODE === 'truepick' && purpose === 'launch' ? (a: C, b: C) => lotQuality(b.contents!) - lotQuality(a.contents!) || a.id.localeCompare(b.id) : undefined) } : {}),
+  ...(MODE === 'truepick' && !BOTTLE_ORDER ? { caskOrder: (_s: GameState, _p: unknown, purpose: string) => (purpose === 'launch' ? (a: { id: string; contents?: unknown }, b: { id: string; contents?: unknown }) => lotQuality((b as { contents: Parameters<typeof lotQuality>[0] }).contents) - lotQuality((a as { contents: Parameters<typeof lotQuality>[0] }).contents) || a.id.localeCompare(b.id) : undefined) } : {}),
   afterCreate: (s: GameState) => { if (MODE === 'nosample') s.inventory.autoSample = { off: true }; return s; },
   beforeAdvance: (s: GameState) => { if (MODE === 'oracle') wipeKnown(s); },
   afterMonth: (s: GameState, p: { name: string }, m: number, seed: number) => {
@@ -67,6 +81,7 @@ setP8Hooks({
     const r = runs.get(k) ?? { pol, seed, target: (s.scenario?.equity ?? 0) * (s.scenario?.goal.netWorthMultiple ?? 0), retail: 0, nwEnd: 0, months: 0 };
     runs.set(k, r);
     r.retail += s.history.reports.at(-1)?.retailDealRevenue ?? 0;
+    if (BOTTLE_ORDER) r.rev = (r.rev ?? 0) + (s.history.reports.at(-1)?.revenue ?? 0);
     const v = s.progress.verdict;
     if (v && !r.v && v.result === 'heritage') {
       r.v = { month: v.month, nw: v.netWorth ?? netWorth(s), q: v.flagshipQuality, aw: v.awareness, grade: v.grade ?? undefined };

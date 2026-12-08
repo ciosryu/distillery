@@ -526,8 +526,9 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
     const n = Math.min(10, Math.max(1, Math.ceil((target - stock) / 330)));
     const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
     const kept = keptCasks(s, p);
+    const bo = H.caskOrder?.(s, p, 'bottle'); // @hook:cask-order — 일반 병입 통 순서(MGT T-a X0-Q · PM 2026-12-08 범위 ⓑ). 집합은 그대로, 순서만. 없으면 나이 순 그대로
     const ready = s.inventory.casks.filter((c) => c.contents && !H.bottleSkip?.(s, p, c) && c.contents.kind === 'malt' && c.contents.oakMonths >= minOak && !kept.has(c.id)) // @hook:bottle-skip
-      .sort((a, b) => (p.order === 'young' ? 1 : -1) * (a.contents!.oakMonths - b.contents!.oakMonths)).slice(0, n);
+      .sort(bo ?? ((a, b) => (p.order === 'young' ? 1 : -1) * (a.contents!.oakMonths - b.contents!.oakMonths))).slice(0, n);
     if (ready.length) {
       const comps = ready.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
       const opts = { name: p.lineup ? (minOak >= 36 ? '싱글 몰트 3년' : '싱글 몰트') : `싱글 몰트 ${s.month}`, targetAbv: 0.46, bottleMl: 700, chillFilter: false, packagingId: 'standard' };
