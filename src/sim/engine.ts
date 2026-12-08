@@ -1,6 +1,6 @@
 import { applyAction, type Action, type ActionResult } from './actions';
 import { advanceMonth } from './step';
-import type { GameState, MonthReport } from './types';
+import type { GameState, MonthReport, PendingEvent } from './types';
 import { campaignWon, caskEligibility } from './ledger';
 import { rulesVersionOf } from './rules';
 import { autoRestockStarvedMonths } from './economics';
@@ -10,7 +10,7 @@ import { autoRestockStarvedMonths } from './economics';
 // Godot 이식(Phase G)에서는 C# 라이브러리가 같은 모양을 구현한다. 화면·store는 이 계약만 안다.
 
 /** 자동 진행이 멈추는 이유 (PRD §2.1 "다음 이벤트·알림까지 진행") */
-export type StopReason = 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'gameOver' | 'verdict' | 'equipmentReady' | 'forecast' | 'commission' | 'flagshipReady' | 'caskBid' | 'goalDone' | 'stockout' | 'restockStarved' | 'retailOffer' | 'offerExpiring' | 'maxMonths';
+export type StopReason = 'pendingEvent' | 'cashWarning' | 'bankrupt' | 'gameOver' | 'verdict' | 'equipmentReady' | 'forecast' | 'commission' | 'flagshipReady' | 'caskBid' | 'goalDone' | 'stockout' | 'restockStarved' | 'retailOffer' | 'offerExpiring' | 'blockingChoice' | 'maxMonths';
 
 export const DEFAULT_STOPS: StopReason[] = ['pendingEvent', 'cashWarning', 'bankrupt', 'gameOver', 'verdict', 'equipmentReady', 'forecast', 'commission', 'flagshipReady'];
 
@@ -22,7 +22,20 @@ export const DEFAULT_STOPS: StopReason[] = ['pendingEvent', 'cashWarning', 'bank
 // 「제품 하나가 0병이 될 때마다」는 넣지 않았다 — 40시드 측정에서 그런 달이 53%라 분기 진행이 0 ~ 2%만 끝까지 갔다(`ui-volume.md` 8절)
 export const OPS_STOPS: StopReason[] = ['cashWarning', 'bankrupt', 'gameOver', 'verdict', 'flagshipReady', 'pendingEvent', 'commission', 'caskBid', 'goalDone', 'retailOffer', 'stockout', 'restockStarved'];
 /** [결정 #471] 운영 모드가 아닌 여러 달 진행의 멈춤 — 안전 멈춤 + 「받을 제안이 이번 달까지」(`EXPIRY_STOP_KINDS`). 운영 모드는 제안이 도착한 달에 이미 멈춘다 — 두 번 멈추지 않게 여기에만 둔다 */
-export const SAFETY_STOPS: StopReason[] = ['cashWarning', 'bankrupt', 'gameOver', 'verdict', 'flagshipReady', 'offerExpiring'];
+// [결정 #490] ① 'blockingChoice' — 증류기 1대의 고장 카드가 생긴 달에 멈춘다(운영 모드 · 다음 알림까지는 'pendingEvent'로 이미 멈춘다)
+export const SAFETY_STOPS: StopReason[] = ['cashWarning', 'bankrupt', 'gameOver', 'verdict', 'flagshipReady', 'offerExpiring', 'blockingChoice'];
+
+/**
+ * [결정 #490] ① 진행 전에 답해야 하는 선택 카드 — **증류기가 1대(가동 중)일 때의 증류기 고장**(`still_breakdown`). 고르지 않고 넘기면 기본값 「일반 수리」가
+ * 하나뿐인 증류기를 2개월 멈춘다 — 사람 판 고장 4번 모두 카드를 안 누르고 기본값을 먹었다(PROD playlog). 화면의 모든 진행(1개월 · 분기 · 1년 · 다음 알림까지)이 이것을 읽고 막는다.
+ * 규칙 · 기본 고름은 그대로다 — 봇 · 헤드리스(`advanceUntil` · `advanceMonth`)는 읽지 않는다(출력 불변)
+ */
+export function blockingChoice(s: Pick<GameState, 'events' | 'production' | 'month'>): PendingEvent | undefined {
+  const stills = s.production.equipment.filter((e) => e.feintsLPA != null && e.readyMonth <= s.month).length;
+  return stills <= 1 ? s.events.pending.find((p) => p.defId === 'still_breakdown') : undefined;
+}
+/** 막힌 진행 버튼 · 알림 글 */
+export const blockingChoiceText = (p: Pick<PendingEvent, 'title'>) => `「${p.title}」를 먼저 고른다 — 증류기가 1대라 고르지 않고 넘기면 기본값(일반 수리)으로 하나뿐인 증류기가 멈춘다`;
 
 const doneGoals = (s: GameState) => (s.progress.midGoals ?? []).filter((g) => g.result === 'done').length + (s.progress.lateGoals ?? []).filter((g) => g.result === 'done').length;
 
@@ -95,6 +108,7 @@ export function stopReasonOf(prev: GameState, next: GameState, stopOn: StopReaso
   // 목표 판정이 막 나왔다 (S-9) — 결과 화면
   if (on.has('verdict') && next.progress.verdict && !prev.progress.verdict) return 'verdict';
   if (on.has('pendingEvent') && next.events.pending.some((p) => !prev.events.pending.some((q) => q.id === p.id))) return 'pendingEvent';
+  if (on.has('blockingChoice') && blockingChoice(next) && !blockingChoice(prev)) return 'blockingChoice';
   if (on.has('cashWarning') && next.finance.negativeCashMonths > prev.finance.negativeCashMonths) return 'cashWarning';
   if (on.has('equipmentReady') && next.production.equipment.some((e) => e.readyMonth === next.month && e.readyMonth > prev.month)) return 'equipmentReady';
   if (on.has('forecast') && next.events.forecasts.some((f) => !prev.events.forecasts.some((g) => g.id === f.id))) return 'forecast';
