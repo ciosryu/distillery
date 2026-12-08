@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { BANKRUPT_AFTER_MONTHS, campaignWon, isLocked, monthLabel, type GameState, type RegionId, rulesVersionOf } from './sim';
+import { BANKRUPT_AFTER_MONTHS, blockingChoice, blockingChoiceText, campaignWon, isLocked, monthLabel, type GameState, type RegionId, rulesVersionOf } from './sim';
 
 import { OPS_MODE_FROM } from './ui/newChoices'; // [#388 ① A1] 운영 모드를 켤 수 있는 달 — 맨 위 「새로 열림」(#416)과 같은 값
 import { REGIONS, siteOf } from './sim/content/regions';
@@ -64,6 +64,8 @@ export default function App() {
   const [, setAckTick] = useState(0);
   const drift = s.scenario ? buildDrift(getPlaylog(), s.scenario.startBuild, BUILD_ID) : null;
   const advance = useGame((g) => g.advance);
+  const block = blockingChoice(s); // [결정 #490] ① 증류기 1대의 고장 카드 — 고르기 전에는 모든 진행 버튼이 꺼진다
+  const blockTitle = block ? blockingChoiceText(block) : undefined;
   const advanceUntil = useGame((g) => g.advanceUntil);
   const undo = useGame((g) => g.undo);
   const undoInfo = useGame((g) => g.undoInfo);
@@ -130,12 +132,13 @@ export default function App() {
                 <input type="checkbox" checked={opsMode} onChange={(e) => setOpsMode(e.target.checked)} className="accent-amber-700" /> 운영 모드
               </label>
             )}
-            <Button variant={opsOn ? undefined : 'primary'} disabled={!running || !!advancing} onClick={() => advance(1)}>1개월 진행</Button>
-            <Button variant={opsOn ? 'primary' : undefined} disabled={!running || !!advancing} onClick={() => advance(3, opsOn)}>분기 진행</Button>
-            <Button disabled={!running || !!advancing} onClick={() => advance(12, opsOn)}>1년 진행</Button>
+            <Button variant={opsOn ? undefined : 'primary'} disabled={!running || !!advancing || !!block} title={blockTitle} onClick={() => advance(1)}>1개월 진행</Button>
+            <Button variant={opsOn ? 'primary' : undefined} disabled={!running || !!advancing || !!block} title={blockTitle} onClick={() => advance(3, opsOn)}>분기 진행</Button>
+            <Button disabled={!running || !!advancing || !!block} title={blockTitle} onClick={() => advance(12, opsOn)}>1년 진행</Button>
             {advancing
               ? <Button variant="ghost" onClick={cancelAdvance}>자동 진행 중 {advancing.done}/{advancing.total} — 멈춤</Button>
-              : <Button disabled={!running} onClick={() => void advanceUntil(24)} title="선택 이벤트·예보·현금 경고·설비 가동 시작·블렌딩 의뢰·12년 적격 통 중 하나가 생기면 멈춘다 (최대 24개월)">다음 알림까지</Button>}
+              : <Button disabled={!running || !!block} onClick={() => void advanceUntil(24)} title={blockTitle ?? "선택 이벤트·예보·현금 경고·설비 가동 시작·블렌딩 의뢰·12년 적격 통 중 하나가 생기면 멈춘다 (최대 24개월)"}>다음 알림까지</Button>}
+            {block && <span role="status" className="text-xs font-medium text-rose-700 dark:text-rose-400">「{block.title}」를 먼저 고른다(증류소 탭 맨 위)</span>}
             {/* 한 턴 되돌리기 (3차 MVP 플레이테스트 오너 요청 — 실수로 분기 진행을 누를 때) */}
             <Button variant="ghost" disabled={!undoInfo || !!advancing} onClick={undo} title={undoInfo ? `${monthLabel(s.startYear, undoInfo.month)}로 되돌린다 — 직전 진행 ${undoInfo.months}개월과 그 뒤에 한 행동이 사라진다(한 번만)` : '되돌릴 진행이 없다'}>↶ 되돌리기{undoInfo && undoInfo.months > 1 ? ` (${undoInfo.months}개월)` : ''}</Button>
             <Button variant="ghost" onClick={() => { setPlanOpen((v) => !v); setNewGameOpen(false); }}>새 게임</Button>

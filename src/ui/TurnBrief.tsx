@@ -3,7 +3,7 @@
 // 고를 것은 창 안에서 바로 고른다. [확인]을 누르면 닫히고, 같은 달에는 다시 뜨지 않는다(고를 것이 남아 있으면 증류소 탭 맨 위에 계속 보인다 — #216).
 // 화면만 바꾼다(코어 UI). 브라우저 저장이 막혀도 돈다
 import { useEffect, useState } from 'react';
-import { monthLabel } from '../sim';
+import { blockingChoice, monthLabel } from '../sim';
 import { EVENTS } from '../sim/content/events';
 import { useGame } from '../store/game';
 import { Badge, Button } from './kit';
@@ -131,7 +131,7 @@ export function TurnBrief() {
             {feed.total > 0 && <div title="이번 진행 동안의 커뮤니티 글 — 화제 글은 가격 신호(💡) 글이 먼저, 없으면 댓글이 가장 많은 글">커뮤니티 — 글 {feed.total}개(좋음 {feed.pos} · 나쁨 {feed.neg}){feed.top ? <> · 화제: 「{feed.top.productName}」 {feed.top.community} "{feed.top.text.length > 40 ? `${feed.top.text.slice(0, 40)}…` : feed.top.text}"</> : null}</div>}
           </div>
         )}
-        {pending > 0 && <div className="mb-3"><PendingEventChoices /><p className="mt-1 text-xs text-stone-500">고르지 않으면 다음 달 기본값(파란 버튼)으로 처리된다. 창을 닫아도 증류소 탭 맨 위에 남는다.</p></div>}
+        {pending > 0 && <div className="mb-3"><PendingEventChoices /><p className="mt-1 text-xs text-stone-500">{blockingChoice(s) ? '증류기가 1대라 증류기 고장은 고르기 전에는 진행하지 않는다' : '고르지 않으면 다음 달 기본값(파란 버튼)으로 처리된다'}. 창을 닫아도 증류소 탭 맨 위에 남는다.</p></div>}
         {unlocks.length > 0 && (
           <ul className="mb-3 grid gap-1.5">
             {unlocks.map((u, i) => (

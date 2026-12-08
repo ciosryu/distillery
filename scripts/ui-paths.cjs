@@ -25,6 +25,7 @@ async function press(p, name, scope = p.locator('main')) {
   const b = scope.getByRole('button', { name }).filter({ visible: true });
   if (!(await b.count())) throw SKIP;
   const first = b.first();
+  if (name === '1개월 진행' && await first.isDisabled()) { const fix = p.getByRole('button', { name: '일반 수리' }).first(); if (await fix.count()) { await fix.click(); await p.waitForTimeout(300); } } // [결정 #490] ① 증류기 1대의 고장 카드 — 기본값을 고르고 진행
   if (await first.isDisabled()) throw SKIP;
   await first.click(); await p.waitForTimeout(700);
   // 되돌릴 수 없는 행동은 같은 자리에 확인 버튼이 한 번 더 뜬다(「정말 판매」 · 「한 번 더 누르면 실행」) — 사람처럼 한 번 더 누른다
