@@ -2805,3 +2805,34 @@ BAL 40시드(mgt-x0r · 180개월)에서 `AUTORESTOCK=1 AUTORESTOCK_RETIRE=1`이
 - 측정 방식 차이: 이 표는 `mvp-human.ts` P8 X0 · 166개월이다. BAL은 `mgt-x0r.ts` · 180개월 · 40시드다. 크기를 바로 견주지 않는다(방향은 같다).
 - 다음: PM 지시로 X0-R 표준 20시드 자동 납품 변형 2개를 예비로 잰다. 설정은 PROD가 「사람이 켤 법한 설정」으로 고른다.
 
+### 3. BAL #1647(정책 D) 대조 곁 — X0-R D 표준 시드 18 파산 원인 (MGT, 2026-12-08 · PM 요청)
+
+한 줄: **D로 5 ~ 8년 차 매출이 약 15% 낮아 싼 대출 사슬을 일찍 · 많이 썼고, 89개월부터 원금 상환이 겹쳐 104개월에 파산했다(사고 · 재해 아님).**
+
+| 항목 (X0-R 표준 · 시드 18 · main `b1dc7a9b`) | 정책 없음 | D |
+|---|---|---|
+| 61 ~ 104개월 매출 누계 | 19.1억 | 16.2억 |
+| 61개월 부채 | 2.32억 | 4.29억 |
+| 77개월 부채 | 1.67억 | 5.07억(+1.9억 새 대출) |
+| 89개월 뒤 원금 상환 | 월 400만 | 월 1,200만 |
+| 결과 | 180개월 생존(순자산 22.98억) | 102개월 현금 음수 → 3개월 연속 부족 → 104개월 파산 |
+
+재현: 아래 래퍼를 `scripts/experiments/_s18.ts`로 두고 `[P8_POLICY=D] XR=1 ONLY=X0 TIER=standard npx tsx scripts/experiments/_s18.ts 18 110 2> s18.log`(시드 1 ~ 18을 돌리고 시드 18만 61개월부터 매달 stderr에 적는다 · 읽기만).
+
+```ts
+// _s18.ts — 시드 18만 매달 현금 · 부채 · 매출 · 큰 지출 다섯 · 위험 메모를 stderr에 적는다(mgt-x0r 훅 위에 덧씌움 · 읽기만)
+const KEY = '__P8_HOOKS'; // p8Hooks.ts의 등록 자리
+let h: any;
+Object.defineProperty(globalThis, KEY, { configurable: true, get() { return h; }, set(v: any) {
+  h = { ...v, afterMonth: (s: any, p: any, m: number, seed: number) => {
+    v.afterMonth?.(s, p, m, seed);
+    if (seed !== 18 || m < 60) return;
+    const r = s.history.reports.at(-1);
+    const ex = Object.entries(r?.expenses ?? {}).sort((a: any, b: any) => b[1] - a[1]).slice(0, 5).map(([k, x]: any) => `${k}:${(x / 1e6).toFixed(0)}`).join(',');
+    const debt = s.finance.loans.reduce((t: number, l: any) => t + (l.balance ?? 0), 0);
+    console.error(`M${s.month} cash ${(s.finance.cash / 1e8).toFixed(2)} debt ${(debt / 1e8).toFixed(2)} rev ${((r?.revenue ?? 0) / 1e6).toFixed(0)}M ex[${ex}] notes ${(r?.notes ?? []).filter((n: string) => /파산|경고|위약|대출|부족|고장|화재|홍수|지진|한파|폭설|파기/.test(n)).join(' / ').slice(0, 300)}`);
+  } };
+} });
+await import('./mgt-x0r');
+```
+
