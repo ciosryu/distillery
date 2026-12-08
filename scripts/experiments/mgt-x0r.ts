@@ -286,6 +286,11 @@ const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
 //              over12: 자동 납품 제품 하나라도 재고가 최근 3개월 평균 판매의 12개월치를 넘던 달 수(T-PROD-4 — 3개월 판매 0인 제품은 그 달 빼고 센다),
 //              byProd: { 제품 id: [자동 납품 켠 달, 못 채운 달] } }
 const AR_LOG = process.env.XR_AR === '1';
+// XR_RD=1 — [PM 2026-12-08 자동 납품 원인 가르기] 대형 유통(소매) 납품 기록(읽기만 — 상태 · 난수 불변). 자동 납품과 무관하게 켤 수 있다(끈 판 대조용).
+//   #G `rd` = { offers: 본 제안 수(서로 다른 id) · contracts: 맺은 계약 수(서로 다른 id) · cMonths: 계약이 걸려 있던 계약·달 수 · delivered: 납품한 병(판매 사건 channel 'retail_deal') ·
+//              short: 납품 부족 병(결산 메모 「납품 부족 n병」) · penalty: 위약금(원 · `expenses.penalty`) · broken: 「계약 파기 — 누적 미납 과다」 수 · expired: 「계약 만료」 수 } — 모든 범주(봇은 위스키 말고는 거의 받지 않는다)
+const RD_LOG = process.env.XR_RD === '1';
+const rdSeen = new Map<string, { o: Set<string>; c: Set<string> }>();
 // XR_DISASTER=1 — [단계 T 차례 2 · BAL 꼬리 위험] 재해(`category:'disaster'`)마다 #G `dis` = { 이벤트 id: [일어남, 막음(방재 설비), 잃은 원액 LPA, 잃은 통, 그중 12년 승리 적격형 통(목재 말고 적격), 현금 손실(원)] }.
 //   읽기만 한다(상태 · 난수 불변): 결산 `events`(제목) · `lossEvents` 'incident'(LPA) · 소식 로그 글(「덕분에 피해가 없었습니다」 · 「현금 −n원」) · 달 앞뒤 통 id 차이.
 //   한 달에 재해가 둘 이상이면 LPA · 통은 첫 재해에 붙이고 `dis._multi`에 그 달 수를 센다. 통 차이는 통 판매가 없는 봇 전제(X0 계열은 통을 팔지 않는다)
@@ -533,6 +538,24 @@ setP8Hooks({
         });
         if (ids.length > 1) dis._multi = [((dis._multi ?? [0])[0] ?? 0) + 1];
       }
+    }
+    if (RD_LOG) {
+      const rr = r as Run & { rd?: { offers: number; contracts: number; cMonths: number; delivered: number; short: number; penalty: number; broken: number; expired: number } };
+      const rd = (rr.rd ??= { offers: 0, contracts: 0, cMonths: 0, delivered: 0, short: 0, penalty: 0, broken: 0, expired: 0 });
+      const key = `${r.pol}:${r.seed}`;
+      const seen = rdSeen.get(key) ?? { o: new Set<string>(), c: new Set<string>() }; rdSeen.set(key, seen);
+      for (const o of s.commerce.retailOffers) seen.o.add(o.id);
+      for (const c of s.commerce.retailContracts) seen.c.add(c.id);
+      const rep = s.history.reports.at(-1);
+      for (const e of rep?.saleEvents ?? []) if (e.channel === 'retail_deal') rd.delivered += e.bottles;
+      rd.penalty += rep?.expenses.penalty ?? 0;
+      for (const n of rep?.notes ?? []) {
+        const m = /납품 부족 (\d+)병/.exec(n); if (m) rd.short += Number(m[1]);
+        if (n.includes('납품 계약 파기')) rd.broken += 1;
+        if (n.includes('납품 계약 만료')) rd.expired += 1;
+      }
+      rd.cMonths += s.commerce.retailContracts.length;
+      rd.offers = seen.o.size; rd.contracts = seen.c.size;
     }
     if (AR_LOG) {
       const prods = s.commerce.products.filter((x) => x.autoRestock);
