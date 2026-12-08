@@ -5,16 +5,23 @@
 //   nosample — 판 시작 때 자동 샘플을 끈다(`inventory.autoSample = { off: true }`) — 「봇이 샘플을 안 떠서 생긴 몫」
 //   oracle   — 매달 advance 직전·직후에 제품·보관 제품의 `qualityKnown`을 지운다(F5d의 「아는 품질 없음 = 공개」 길 — 정보를 가린 몫의 상한).
 //              F5d 전 빌드에는 그 필드가 없어 base와 같다. 면세 전용 제품은 짝 일반 제품의 추정을 빌리므로 같이 지워진다(MKT 확인 2026-11-21)
+//   truepick — [T-a S3 · PM 2026-12-08] 승리 출시 통을 **참값 품질 높은 순**으로 고른다(적격 통 가운데 `lotQuality(통 원액)` 내림차순 — 지금 봇은 예비 → 목재 긴 순).
+//              「샘플이 완벽했다면」의 상한 — 자동 샘플은 그대로 둔다. 다른 병입(일반 · 자동 납품)은 그대로
+// GRADE_AC=1 — #G `v`에 판정 품질 정의 두 칸을 더한다([T-b] A · C — PM 2026-12-08): qA = 지금 판정 품질(승리 제품 `p.quality` 참값 = verdict.flagshipQuality) ·
+//   qC = 판정 달의 표기값(`knownProductQuality(s, 승리 제품).q` — 화면이 보이던 추정) · gC = C 정의일 때의 등급(S 조건 = 순자산 ≥ 문턱 ∧ qC ≥ 80 ∧ 인지도 ≥ 20%).
+//   B · D(병입 로트 참값)는 PROD 병입 품질 기록이 필요해 아직 없다
 // 판마다 `#G {…}` 한 줄(판정 달 verdict · 판정 달까지·끝까지 납품 매출 · 끝 순자산)과, 정책마다 요약 표를 낸다.
 // 순자산은 `progress.ts netWorth`(처분 예상액 #317) — 등급 판정과 같은 함수. 성과 기준은 시나리오 자본금 × 배수(지금 규칙), S 순자산은 × GRADE.sNetWorthRatio
 import { setP8Hooks } from './p8Hooks';
 import { GRADE, netWorth } from '../../src/sim/progress';
+import { lotQuality } from '../../src/sim/bulk';
+import { knownProductQuality } from '../../src/sim/productView';
 import type { GameState } from '../../src/sim';
 
-type Verdict = { month: number; nw: number; q?: number; aw: number; grade?: string };
+type Verdict = { month: number; nw: number; q?: number; aw: number; grade?: string; st?: number; qA?: number; qC?: number; gC?: string };
 interface Run { pol: string; seed: number; target: number; v?: Verdict; retail: number; retailAtVerdict?: number; nwEnd: number; months: number }
 
-export const MODES = ['base', 'nosample', 'oracle'] as const;
+export const MODES = ['base', 'nosample', 'oracle', 'truepick'] as const;
 export type Mode = (typeof MODES)[number];
 const MODE = (process.env.GRADE_MODE ?? 'base') as Mode; // MODE는 Vite·Vitest가 쓰는 이름이라 피한다
 if (!MODES.includes(MODE)) throw new Error(`MODE는 ${MODES.join('·')} 중 하나 — 받은 값 ${MODE}`);
@@ -48,7 +55,10 @@ export function summarize(rows: Run[]): Record<string, string | number> {
 }
 
 const runs = new Map<string, Run>();
+/** A · C 열은 `GRADE_AC=1`일 때만 더한다 — 끄면 옛 #G와 바이트 같다 */
+const AC = process.env.GRADE_AC === '1';
 setP8Hooks({
+  ...(MODE === 'truepick' ? { caskOrder: (_s: GameState, _p: unknown, purpose: string) => (purpose === 'launch' ? (a: { id: string; contents?: unknown }, b: { id: string; contents?: unknown }) => lotQuality((b as { contents: Parameters<typeof lotQuality>[0] }).contents) - lotQuality((a as { contents: Parameters<typeof lotQuality>[0] }).contents) || a.id.localeCompare(b.id) : undefined) } : {}),
   afterCreate: (s: GameState) => { if (MODE === 'nosample') s.inventory.autoSample = { off: true }; return s; },
   beforeAdvance: (s: GameState) => { if (MODE === 'oracle') wipeKnown(s); },
   afterMonth: (s: GameState, p: { name: string }, m: number, seed: number) => {
@@ -58,7 +68,16 @@ setP8Hooks({
     runs.set(k, r);
     r.retail += s.history.reports.at(-1)?.retailDealRevenue ?? 0;
     const v = s.progress.verdict;
-    if (v && !r.v && v.result === 'heritage') { r.v = { month: v.month, nw: v.netWorth ?? netWorth(s), q: v.flagshipQuality, aw: v.awareness, grade: v.grade ?? undefined }; r.retailAtVerdict = r.retail; }
+    if (v && !r.v && v.result === 'heritage') {
+      r.v = { month: v.month, nw: v.netWorth ?? netWorth(s), q: v.flagshipQuality, aw: v.awareness, grade: v.grade ?? undefined };
+      if (AC) {
+        const wp = s.commerce.products.find((x) => x.id === s.progress.win?.productId);
+        const qC = wp ? Math.round(knownProductQuality(s, wp).q * 10) / 10 : undefined;
+        const st = v.sNetWorthTarget;
+        Object.assign(r.v, { st, qA: v.flagshipQuality, qC, gC: qC == null || st == null ? undefined : r.v.nw >= st && qC >= GRADE.sFlagshipQuality && v.awareness >= GRADE.sAwareness ? 'S' : 'A' });
+      }
+      r.retailAtVerdict = r.retail;
+    }
     r.nwEnd = netWorth(s);
     r.months = m + 1;
     if (MODE === 'oracle') wipeKnown(s);

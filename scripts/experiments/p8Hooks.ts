@@ -28,7 +28,7 @@ export interface P8Api<P = any> {
   stockOf(s: S, cat: ProductCategory): number;
 }
 /** 통 고르기의 용도 — `caskOrder`가 받는다 */
-export type CaskPurpose = 'kept' | 'flagship' | 'handfill';
+export type CaskPurpose = 'kept' | 'flagship' | 'handfill' | 'launch';
 /** P = mvp-human.ts의 Policy, R = Row — 스크립트 안 타입이라 제네릭으로 받는다 */
 export interface P8Hooks<P = any, R = any> {
   /** P8 정책 목록을 바꾼다(추가·교체). `make`는 P8(name, partial) 생성기, `base`는 새 X0 묶음(X0F) — @hook:policies.
