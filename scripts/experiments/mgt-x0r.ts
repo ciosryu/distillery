@@ -30,6 +30,7 @@ import { setP8Hooks } from './p8Hooks';
 import { drainTarget, PRICE_POLICY } from '../../src/sim/pricePolicy';
 import { applyAction } from '../../src/sim/actions';
 import { EQUIPMENT } from '../../src/sim/content/catalog';
+import { EVENTS } from '../../src/sim/content/events';
 import { facilityRisks } from '../../src/sim/events';
 import { STILL_SHAPE_PRESETS } from '../../src/sim/stillShape';
 import { boughtMonthOf } from '../../src/sim/valuation';
@@ -277,6 +278,12 @@ const GUIDE = process.env.XR_GUIDE === '1';
 //   log  = 아무것도 바꾸지 않고 기록만
 //   #G `bd` = { n: 고장 횟수, rush: 긴급 수리 고른 횟수, down: 「증류기가 준비되지 않아 생산 중단」 메모가 있던 달 수 }
 const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
+// XR_DISASTER=1 — [단계 T 차례 2 · BAL 꼬리 위험] 재해(`category:'disaster'`)마다 #G `dis` = { 이벤트 id: [일어남, 막음(방재 설비), 잃은 원액 LPA, 잃은 통, 그중 12년 승리 적격형 통(목재 말고 적격), 현금 손실(원)] }.
+//   읽기만 한다(상태 · 난수 불변): 결산 `events`(제목) · `lossEvents` 'incident'(LPA) · 소식 로그 글(「덕분에 피해가 없었습니다」 · 「현금 −n원」) · 달 앞뒤 통 id 차이.
+//   한 달에 재해가 둘 이상이면 LPA · 통은 첫 재해에 붙이고 `dis._multi`에 그 달 수를 센다. 통 차이는 통 판매가 없는 봇 전제(X0 계열은 통을 팔지 않는다)
+const DISASTER = process.env.XR_DISASTER === '1';
+const DIS_BY_TITLE = new Map(EVENTS.filter((e) => e.category === 'disaster').map((e) => [e.title, e.id]));
+const disSnap = new Map<object, { month: number; ids: Set<string>; elig: Set<string> }>();
 const guideBook = new Map<number, Map<string, { ref: number; minA: number; minG: number; months: number }>>();
 // XR_RESERVE=1 — [결정 #444] ③ P-ARCH-96 측정(2026-12-04): 자동 「플래그십 예비」 구성(tags.ts reserveCaskIds)을 첫 적격 달과 승리 직전 달에 #G 줄에 더한다 —
 // 통마다 [id, 통 종류, 채움 횟수, 목재 개월, 12년 탄닌 감점(tanninOutlook)]. 꺼 두면 출력은 바이트 동일
@@ -443,6 +450,12 @@ setP8Hooks({
       return t === s ? undefined : t;
     },
   } : {}),
+  ...(DISASTER ? {
+    beforeAdvance: (s: GameState, p: { name: string }, _m: number, seed: number) => {
+      const filled = s.inventory.casks.filter((c) => c.contents);
+      disSnap.set(runOf(s, p, seed), { month: s.month, ids: new Set(filled.map((c) => c.id)), elig: new Set(filled.filter((c) => caskEligibility(s, c, 0).eligible).map((c) => c.id)) });
+    },
+  } : {}),
   afterFill: (s0: GameState, p: { name: string }, m: number) => { let h = HOLD ? holdPrices(s0) : s0;
     if (BREAKDOWN === 'off' && h.scenario && !h.scenario.locked.includes('event:still_breakdown')) h = { ...h, scenario: { ...h.scenario, locked: [...h.scenario.locked, 'event:still_breakdown'] } };
     if (BREAKDOWN === 'rush') { const ev = h.events.pending.find((e) => e.defId === 'still_breakdown'); if (ev) { const a = applyAction(h, { type: 'resolveEvent', eventId: ev.id, choice: 0 }); if (!a.error) { h = a.state; const rb = runOf(h, p, h.seed) as Run & { bd?: { n: number; rush: number; down: number } }; rb.bd ??= { n: 0, rush: 0, down: 0 }; rb.bd.rush += 1; } } } if (R_ON) h = r1r2(h, m, runOf(h, p, h.seed)); const u = afterFillCore(h, p, m); return u ?? (h !== s0 ? h : undefined); },
@@ -490,6 +503,28 @@ setP8Hooks({
       rb.bd ??= { n: 0, rush: 0, down: 0 };
       if (rep?.events.some((e) => e.startsWith('증류기 고장') && !e.includes(' → '))) rb.bd.n += 1; // 선택 이벤트는 고른 달에 「제목 → 고른 것」이 한 번 더 적힌다 — 발생만 센다
       if (rep?.notes.some((n) => n.includes('증류기가 준비되지 않아 생산 중단'))) rb.bd.down += 1;
+    }
+    if (DISASTER) {
+      const rep = s.history.reports.at(-1); const snap = disSnap.get(r);
+      const ids = (rep?.events ?? []).flatMap((e) => (DIS_BY_TITLE.has(e) ? [DIS_BY_TITLE.get(e)!] : []));
+      if (rep && snap && ids.length) {
+        const rd = r as Run & { dis?: Record<string, number[]> };
+        const dis = (rd.dis ??= {});
+        const now = new Set(s.inventory.casks.map((c) => c.id));
+        const lostIds = [...snap.ids].filter((id) => !now.has(id));
+        const lpa = (rep.lossEvents ?? []).filter((x) => x.kind === 'incident').reduce((a, x) => a + x.lpa, 0);
+        const logs = s.events.log.filter((l) => l.month >= snap.month);
+        ids.forEach((id, i) => {
+          const title = EVENTS.find((e) => e.id === id)!.title;
+          const mine = logs.filter((l) => l.title === title);
+          const row = (dis[id] ??= [0, 0, 0, 0, 0, 0]);
+          row[0] += 1;
+          if (mine.some((l) => l.text.includes('덕분에 피해가 없었습니다'))) row[1] += 1;
+          for (const l of mine) for (const mm of l.text.matchAll(/현금 (-[\d,]+)원/g)) row[5] += -Number(mm[1]!.replace(/,/g, ''));
+          if (i === 0) { row[2] += Math.round(lpa); row[3] += lostIds.length; row[4] += lostIds.filter((x) => snap.elig.has(x)).length; }
+        });
+        if (ids.length > 1) dis._multi = [((dis._multi ?? [0])[0] ?? 0) + 1];
+      }
     }
     { const rep = s.history.reports.at(-1); (r as Run & { bulkRev?: number; bulkRevAtWin?: number }).bulkRev = ((r as Run & { bulkRev?: number }).bulkRev ?? 0) + (rep?.bulkRevenue ?? 0); } // 원액 B2B · 스팟 매출 누계(PROD 물음 — 형태별 뉴메이크 값)
     const v = s.progress.verdict;
