@@ -337,6 +337,12 @@ const DV_POLICIES: Policy[] = [
   P8('D0F X0(= P8 묶음 X0 — DV 묶음 안 짝 비교의 기준 행)', X0F),
   P8('D1F X0 − 대출', { ...X0F, loans: 'none' }),
   P8('D2F X0 − 비지터 센터(기프트 샵 포함)', { ...X0F, visitor: false, giftshopAt: undefined }),
+  // D11F ~ D13F([제안 P-BAL-11] · MKT [제안 P-MKT-72] · PM 2026-12-08): 비지터 없이 대안 수입으로 메우는 길. 대출은 모두 X0F 그대로(cheap).
+  //   ⚠ P8 기본 SOJU_BATCHES = 2라 옛 D10의 「소주 2배치」는 증산이 아니었다(옛 D10 = D2 + B2B · 무차입). 그래서 소주는 3 · 4로 둔다.
+  //   D11F = 소주 증산만(MKT 대표 길) · D12F = D11F + B2B 25%(REQ-MKT-5 정상 사례 사본 · D12F − D11F = B2B 몫) · D13F = D12F의 소주 4(감도)
+  P8('D11F X0 − 비지터 센터 + 소주 3배치(대안 수입 대표 길)', { ...X0F, visitor: false, giftshopAt: undefined, sojuB: 3 }),
+  P8('D12F D11F + 제한적 B2B(몰트 원액 25% · 60개월)', { ...X0F, visitor: false, giftshopAt: undefined, sojuB: 3, b2b: { share: 0.25, until: 60 } }),
+  P8('D13F D12F의 소주 4배치(감도)', { ...X0F, visitor: false, giftshopAt: undefined, sojuB: 4, b2b: { share: 0.25, until: 60 } }),
 ];
 // 회복 가능성 (G05-MGT-1, GAME 프로그램 — P8=1 RC=1): 초반 실수를 넣고 fixAt 달에 바로잡는다. 기준은 X19(X0 + 플래그십 병입 — 플래그십 달성률을 재려고)
 const FL = { flagship: true } as const;
@@ -402,10 +408,15 @@ function buyEquip(s: GameState, p: Policy): GameState {
 
 /** F5b 측정: 지금 판의 숨은 오염 통 통입 카운터 — play()가 판마다 건다(fill의 기본 인자) */
 let FILL_COUNTER: { contamFills: number } | null = null;
+/** 측정만: B2B 현물 판매 기록 자리(래퍼가 `globalThis.__P8_B2B_LOG`에 함수를 두면 판 LPA · 원가를 받는다 — 없으면 아무 일도 하지 않음) */
+const B2B_LOG = (globalThis as Record<string, unknown>).__P8_B2B_LOG as ((month: number, lpa: number, cost: number) => void) | undefined;
 function fill(s: GameState, p?: Policy, cnt: { contamFills: number } | null = FILL_COUNTER): GameState {
   if (p?.fillStopAt != null && s.month >= p.fillStopAt) return s;
   // 제한적 원액 B2B (MGT-A): until 달 전까지 그달 몰트 원액의 share만 현물로 팔고 나머지는 통에 넣는다
-  if (p?.b2b && s.month < p.b2b.until) for (const lot of s.inventory.lots.filter((l) => l.kind === 'malt')) { const liters = Math.floor(lot.volumeL * p.b2b.share); if (liters > 0) s = act(s, { type: 'sellBulk', source: 'lot', id: lot.id, liters }); }
+  if (p?.b2b && s.month < p.b2b.until) for (const lot of s.inventory.lots.filter((l) => l.kind === 'malt')) {
+    const liters = Math.floor(lot.volumeL * p.b2b.share);
+    if (liters > 0) { const before = s; s = act(s, { type: 'sellBulk', source: 'lot', id: lot.id, liters }); if (s !== before) B2B_LOG?.(s.month, liters * lot.abv, liters * lot.abv * lot.costPerLPA); } // 측정만(래퍼 XR_SOJU — 끄면 아무 일도 안 함)
+  }
   if (p?.fillEvery && s.month % p.fillEvery !== 0) return s;
   if (p?.sellNewMake && s.month >= 48) { for (const lot of s.inventory.lots.filter((l) => l.kind === 'malt')) s = act(s, { type: 'sellBulk', source: 'lot', id: lot.id }); return s; }
   const cap = warehouseCapacity(s);
