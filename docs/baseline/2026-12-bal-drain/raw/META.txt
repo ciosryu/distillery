@@ -1,0 +1,17 @@
+commit 6c1e1e583b8205228a2c651d8d714be0eef0e82b start 2026-12-09T07:14:14Z
+x0r-X0RD-hard-micro-80 rc=0 589s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-micro-80 rc=0 610s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-standard-80 rc=0 642s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-standard-d0.7-80 rc=0 652s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard DRAIN_MIN=0.7 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-standard-d0.7-80 rc=0 532s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=standard DRAIN_MIN=0.7 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-standard-d0.7-80 rc=0 611s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=standard DRAIN_MIN=0.7 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-standard-d0.8-80 rc=0 622s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard DRAIN_MIN=0.8 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-standard-d0.8-80 rc=0 613s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=standard DRAIN_MIN=0.8 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-micro-d0.7-80 rc=0 583s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro DRAIN_MIN=0.7 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-micro-d0.7-80 rc=0 564s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=micro DRAIN_MIN=0.7 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-micro-d0.7-80 rc=0 551s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro DRAIN_MIN=0.7 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-micro-d0.8-80 rc=0 560s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro DRAIN_MIN=0.8 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0R-normal-standard-d0.8-80 rc=0 378s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=standard DRAIN_MIN=0.8 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-micro-d0.8-80 rc=0 548s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=micro DRAIN_MIN=0.8 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-micro-d0.8-80 rc=0 535s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro DRAIN_MIN=0.8 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+end 2026-12-09T07:52:33Z
