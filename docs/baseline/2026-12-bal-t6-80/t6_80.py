@@ -25,16 +25,18 @@ for k, (f, old) in runs.items():
 print()
 D = {k: load(f'{R}/{f}') for k, (f, _) in runs.items()}; N = D['Normal']; nb = sum(map(BK, N.values()))
 print('## 80시드 — X0RD 표준')
-print('| 갈래 | 시드 | 파산 | 파산 달 범위 | 승리 도달 | S | 판정 순자산 중앙(억) | 180개월 평균(억) | N − H 짝 차(억 · t) | 문턱 ㄴ(80시드: 파산 ≤ Normal + 12 · 승리 ≥ 64) |')
-print('|---|---|---|---|---|---|---|---|---|---|')
+print('| 갈래 | 시드 | 파산 | 파산 달 범위 | 승리 도달 | S | 판정 순자산 중앙(억) | 180개월 평균(억) | N − H 짝 차(억 · t) | 지금 Hard 대비 살린 판 · 새 파산(짝) | 문턱 ㄴ(80시드: 파산 ≤ Normal + 12 · 승리 ≥ 64) |')
+print('|---|---|---|---|---|---|---|---|---|---|---|')
+HB = {s for s, x in D['지금 Hard'].items() if BK(x)}
 for k, a in D.items():
     for lab, ss in (('1 ~ 40', range(1, 41)), ('41 ~ 80', range(41, 81)), ('1 ~ 80', range(1, 81))):
         g = [a[s] for s in ss]; n = [N[s] for s in ss]
         bk = sorted(x.get('endMonth') for x in g if BK(x)); w = [x for x in g if W(x)]
         nbs = sum(map(BK, n)); gap = [(N[s]['nwEnd'] - a[s]['nwEnd']) / 1e8 for s in ss]
-        ok = ''
+        ok = ''; cb = {s for s in ss if BK(a[s])}; hb = HB & set(ss)
+        pair = '—' if k in ('Normal', '지금 Hard') else f'{len(hb - cb)} · {len(cb - hb)}'
         if k != 'Normal':
             lim = nbs + round(6 * len(g) / 40); wl = round(32 * len(g) / 40)
             ok = f"파산 {len(bk)} ≤ {lim} {'O' if len(bk) <= lim else 'X'} · 승리 {len(w)} ≥ {wl} {'O' if len(w) >= wl else 'X'}"
         print(f"| {k} | {lab} | {len(bk)} | {(f'{bk[0]} ~ {bk[-1]}') if bk else '—'} | {len(w)} | {sum(x['v'].get('grade') == 'S' for x in w)} | "
-              f"{st.median(x['v']['nw'] for x in w) / 1e8:.2f} | {st.mean(x['nwEnd'] for x in g) / 1e8:.2f} | {'—' if k == 'Normal' else f'{st.mean(gap):+.2f} ({t(gap):+.1f})'} | {ok or '—'} |")
+              f"{st.median(x['v']['nw'] for x in w) / 1e8:.2f} | {st.mean(x['nwEnd'] for x in g) / 1e8:.2f} | {'—' if k == 'Normal' else f'{st.mean(gap):+.2f} ({t(gap):+.1f})'} | {pair} | {ok or '—'} |")
