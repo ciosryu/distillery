@@ -66,4 +66,4 @@
 
 ## 5. 오너 답 (2026-12-09 · [결정 #498])
 
-갈래 ② — 안 (3)(`finance.laborMul` Hard 1.05 · `finance.wageDrift` Hard 1.5)을 `[잠정]`으로 넣는다. X0RD 표준 Hard는 붕괴 문턱 ㄴ 미달 **예외**로 기록한다(예외 문구 · [`../../design/bal-turn6.md`](../../design/bal-turn6.md) §6). 나머지 7줄은 ㄴ 그대로 · `[제안 P-BAL-14]`와 예외 유지 여부는 문턱 2. 이 기록의 안 (3) raw(`raw/x0r-X0RD-hard3-standard-80.txt`)가 새 Hard 값의 X0RD 표준 80시드 판과 같다(값이 같고 `KNOB_CAND`로 덮은 것과 표를 바꾼 것은 바이트 같아야 함 — 수치 PR에서 확인).
+갈래 ② — 안 (3)(`finance.laborMul` Hard 1.05 · `finance.wageDrift` Hard 1.5)을 `[잠정]`으로 넣는다. X0RD 표준 Hard는 붕괴 문턱 ㄴ 미달 **예외**로 기록한다(예외 문구 · [`../../design/bal-turn6.md`](../../design/bal-turn6.md) §6). 나머지 7줄은 ㄴ 그대로 · `[제안 P-BAL-14]`와 예외 유지 여부는 문턱 2. 이 기록의 안 (3) raw(`raw/x0r-X0RD-hard3-standard-80.txt`)가 새 Hard 값의 X0RD 표준 80시드 판과 같다(값이 같고 `KNOB_CAND`로 덮은 것과 표를 바꾼 것은 바이트 같아야 함). **수치 PR에서 확인:** 표를 바꾼 판 `DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log … 40 180`이 t6fin `raw/x0r-X0RD-hard3-labor1.05-wage1.5-standard.txt`와 파일 전체 바이트 같다(sha256 `bb9d72adf92ee373…`). Normal 판은 X0RD 표준 4시드 · X0-R 마이크로 4시드 결과가 앞 raw와 같다(Normal은 값을 읽지 않음).
