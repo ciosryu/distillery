@@ -52,7 +52,7 @@
 
 ## 2. 검산
 
-- **X0-R future = off:** 06c83051에서 `YOUNG_SPLIT=future`로 X0-R Normal 표준 · 마이크로 80판을 돌렸다. `../2026-12-bal-t6/raw80/x0r-X0R-normal-*-80.txt`와 #G 줄이 같다(`raw/x0r-X0R-*-fut-80.txt`).
+- **X0-R future = off:** 06c83051에서 `YOUNG_SPLIT=future`로 X0-R Normal 표준 · 마이크로 80판을 돌렸다. `../2026-12-bal-t6/raw80/x0r-X0R-normal-*-80.txt`와 **파일 전체 바이트가 같다**(`raw/x0r-X0R-*-fut-80.txt` · `raw/META-x0r-check.txt`).
   - youngSplit은 정책 D 가격만 바꾸므로 기대한 대로다.
 - **off 쪽 바이트 동일:** 스위치를 끄면 바이트가 같다는 점은 #1735 대조(Normal · Hard 20/20 SAME)에서 이미 보였다.
 - `python3 t_ys.py --off`의 ⓐ ~ ⓒ는 th2 `out.txt`와 같다.
