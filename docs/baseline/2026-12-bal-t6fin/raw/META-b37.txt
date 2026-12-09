@@ -1,0 +1,4 @@
+commit 84b515df14712d8c48627587a40db7da2127a07a (src · scripts = afc75cca) start 2026-12-09T02:17:24Z
+x0r-X0R-hard2-wage1.0-standard rc=0 164s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard2-wage1.0.json XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hard2-wage1.0-standard rc=0 206s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard2-wage1.0.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-09T02:20:50Z
