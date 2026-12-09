@@ -1,0 +1,5 @@
+commit 598cf5a327128d01caea307fc2139ccdc82cd77d (src · scripts = afc75cca) start 2026-12-09T02:04:19Z
+x0r-X0RD-fin-all-standard rc=0 207s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-all.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-labor2-standard rc=0 258s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-labor2.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-loans3-standard rc=0 271s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-loans3.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-09T02:08:50Z
