@@ -1,0 +1,8 @@
+commit 6c1e1e583b8205228a2c651d8d714be0eef0e82b start 2026-12-09T06:42:51Z
+x0r-X0RD-hard-standard-80 rc=0 505s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-from24-standard-80 rc=0 511s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log P8_POLICY_FROM=24 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-from36-standard-80 rc=0 593s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log P8_POLICY_FROM=36 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-from48-standard-80 rc=0 593s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log P8_POLICY_FROM=48 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-drain0.8-standard-80 rc=0 500s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log DRAIN_MIN=0.8 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-drain1.0-standard-80 rc=0 520s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log DRAIN_MIN=1.0 npx tsx scripts/experiments/mgt-x0r.ts 80 180
+end 2026-12-09T07:01:24Z
