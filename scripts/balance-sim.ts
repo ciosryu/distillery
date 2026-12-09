@@ -65,6 +65,8 @@ const DF_SOUVENIR_BOTTLES = Number(process.env.DF_SOUVENIR_BOTTLES ?? 300);
  *  strict: 버틸 개월 < 24면 긴축 — loose 전부 + 몰트 배치를 월 3까지 줄인다. 긴축이 풀리면 마케팅 · 몰트 배치를 되돌린다 */
 const LEAN = process.env.LEAN as 'loose' | 'strict' | undefined;
 if (LEAN && LEAN !== 'loose' && LEAN !== 'strict') throw new Error(`LEAN=${LEAN} — loose · strict 중 하나`);
+const START_CASH = process.env.START_CASH != null ? Number(process.env.START_CASH) : undefined;
+if (START_CASH != null && !(START_CASH > 0)) throw new Error(`START_CASH=${process.env.START_CASH} — 0보다 큰 원 단위 수`);
 const LEAN_RUNWAY = LEAN === 'strict' ? 24 : 12;
 const LEAN_MALT = 3;
 const LEAN_BLOCK = new Set<Action['type']>(['buyEquipment', 'hire', 'buyBrokerCask', 'rechar']);
@@ -565,7 +567,7 @@ function diag(strategy: Strategy, seed: number, s: GameState): void {
   const cash = s.history.reports.map((r) => Math.round(r.cashEnd / 1e6));
   const firstNeg = cash.findIndex((c) => c < 0);
   console.error(JSON.stringify({
-    strategy, seed, region: REGION, site: SITE ?? null, bankrupt: s.status === 'bankrupt', endMonth: s.month, firstNeg, ...(LEAN ? { lean: LEAN, leanMonths, leanFirst } : {}),
+    strategy, seed, region: REGION, site: SITE ?? null, bankrupt: s.status === 'bankrupt', endMonth: s.month, firstNeg, ...(LEAN ? { lean: LEAN, leanMonths, leanFirst } : {}), ...(START_CASH != null ? { startCash: START_CASH } : {}),
     cash, rev: s.history.reports.map((r) => Math.round(r.revenue / 1e6)), spot: s.history.reports.map((r) => Math.round((r.spotBulkRevenue ?? 0) / 1e6)), bulkRev: s.history.reports.map((r) => Math.round(r.bulkRevenue / 1e6)), debt: s.history.reports.map((r) => Math.round(((r.expenses.principal ?? 0) + (r.expenses.interest ?? 0)) / 1e6)),
     loans: s.finance.loans.map((l) => ({ id: l.offerId, bal: Math.round(l.balance / 1e6), start: l.startMonth, pay: Math.round(l.monthlyPayment / 1e6), grace: l.graceMonths })), investorShare: s.finance.investorShare,
     y1_3: sumBy(0, 36), y4_5: sumBy(36, 60), all: sumBy(0, s.month),
@@ -604,7 +606,8 @@ function diag(strategy: Strategy, seed: number, s: GameState): void {
 interface Result { strategy: Strategy; bankrupt: boolean; minCash: number; netWorth: number; bookWorth: number; gameWorth: number; firstPositive: number; y5retail: number; y5bulk: number; exportShare: number; markets: number }
 
 function play(strategy: Strategy, seed: number): Result {
-  let s = applyDifficulty(newGame({ seed, region: REGION, site: SITE })); // DIFF=(F6c, MGT) — 없으면 그대로
+  // START_CASH=<원> ([결정 #503] · P-BAL-15 시작 현금 축 — 캠페인 mvp_kr 8억 대 샌드박스 5억을 가른다 · 측정만 · 없으면 그대로)
+  let s = applyDifficulty(newGame({ seed, region: REGION, site: SITE, ...(START_CASH != null ? { startingCash: START_CASH } : {}) })); // DIFF=(F6c, MGT) — 없으면 그대로
   closedMarkets = new Set();
   exportLog = [];
   let lo = s.finance.cash;
