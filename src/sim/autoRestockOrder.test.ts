@@ -33,7 +33,6 @@ describe('[결정 #492] 자동 납품 → 대형 유통 납품 순서', () => {
     expect(c.delivered).toBe(60);
     expect(c.shortfall).toBe(0);
     expect(r.notes.some((n) => n.startsWith('시험 유통 납품 부족'))).toBe(false);
-    // 메모 순서도 틱 순서를 따른다 — 자동 납품 메모가 납품보다 앞
   });
   it('플래그십 후보 메모(#261)는 그대로 남는다 — 4단계로 옮겨도 자동 납품이 후보 통을 쓴 달에 메모', () => {
     let s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1, rules: 'legacy-v15' });
