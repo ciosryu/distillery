@@ -1,0 +1,42 @@
+{
+ "finance.loanRate": {
+  "easy": 1,
+  "hard": 1
+ },
+ "finance.loanLimit": {
+  "easy": 1,
+  "hard": 1
+ },
+ "finance.loanGrace": {
+  "easy": 1,
+  "hard": 1
+ },
+ "finance.inventoryLtv": {
+  "easy": 1,
+  "hard": 1
+ },
+ "finance.fees": {
+  "easy": 1,
+  "hard": 1
+ },
+ "finance.laborMul": {
+  "easy": 1,
+  "hard": 1.1
+ },
+ "finance.wageDrift": {
+  "easy": 1,
+  "hard": 2
+ },
+ "finance.eventChance": {
+  "easy": 1,
+  "hard": 1
+ },
+ "finance.eventMagnitude": {
+  "easy": 1,
+  "hard": 1
+ },
+ "finance.eventDuration": {
+  "easy": 1,
+  "hard": 1
+ }
+}
