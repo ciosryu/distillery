@@ -13,7 +13,7 @@ def S(g, tier, rc): return W(g) and g['v'].get('grade') == 'S' and (not rc or g[
 def t(xs): sd = st.stdev(xs); return st.mean(xs) / (sd / math.sqrt(len(xs))) if sd else float('nan')
 DOM = [('macro', '거시'), ('taste', '취향'), ('supply', '원자재'), ('inc', '사고'), ('fin', '금융')]
 BOTS = [('X0-R', 'X0R'), ('X0RD', 'X0RD')]; TIERS = ['standard', 'micro']
-TH = 0.5  # 효과 없음 어림: |짝 차| < 0.5억 그리고 |t| < 2 (Easy · Hard 둘 다)
+TH = 0.5  # 효과 세 칸(MGT 제안): 없음 = |짝 차| < 0.5억 · |t| < 2(Easy · Hard 둘 다) / 있음 = |t| ≥ 2 하나 이상 / 판별 불가 = 그 밖(차는 크나 잡음 안)
 def summ(a, tier, rc):
     w = [g for g in a.values() if W(g)]
     return dict(bk=sum(map(BK, a.values())), win=len(w), s=sum(S(g, tier, rc) for g in a.values()),
@@ -42,8 +42,8 @@ for tier in TIERS:
         if not (e['bk'] <= n['bk'] <= h['bk']): flags.append(f'방향(파산): {tier} {name} E {e["bk"]} · N {n["bk"]} · H {h["bk"]}')
 print()
 print('## ② · ③ 영역 단독 — 180개월 순자산 짝 차(대 Normal · 억 · t) · 파산')
-print('| 규모 | 봇 | 영역 | Easy 짝 차 | Hard 짝 차 | 파산 E · N · H | 방향 Easy ≥ N ≥ Hard | 효과 |')
-print('|---|---|---|---|---|---|---|---|')
+print('| 규모 | 봇 | 영역 | Easy 짝 차 | Hard 짝 차 | Hard − Easy 짝 차(보고) | 파산 E · N · H | 방향 Easy ≥ N ≥ Hard | 효과(세 칸 · MGT 제안) |')
+print('|---|---|---|---|---|---|---|---|---|')
 for tier in TIERS:
     for name, tag in BOTS:
         N = load(f'{T5}/x0r-{tag}-{tier}.txt'); nb = sum(map(BK, N.values())); dsum = 0
@@ -53,11 +53,13 @@ for tier in TIERS:
             me, mh = st.mean(de), st.mean(dh); te, tt = t(de), t(dh); dsum += mh
             # 방향: 뜻 있는 차가 거꾸로면 결함(|t| ≥ 2) — 작은 거꾸로는 잡음
             bad = (me < 0 and abs(te) >= 2) or (mh > 0 and abs(tt) >= 2)
+            dhe = [(Hd[s]['nwEnd'] - E[s]['nwEnd']) / 1e8 for s in N]
             none = abs(me) < TH and abs(mh) < TH and abs(te) < 2 and abs(tt) < 2
+            eff = '**효과 없음**' if none else ('있음' if (abs(te) >= 2 or abs(tt) >= 2) else '판별 불가')
             if bad: flags.append(f'영역 방향 거꾸로: {tier} {name} {dl} Easy {me:+.2f}({te:+.1f}) · Hard {mh:+.2f}({tt:+.1f})')
-            print(f"| {tier} | {name} | {dl} | {me:+.2f} ({te:+.1f}) | {mh:+.2f} ({tt:+.1f}) | {sum(map(BK, E.values()))} · {nb} · {sum(map(BK, Hd.values()))} | {'**거꾸로**' if bad else ('지킴' if me >= 0 >= mh else '지킴(잡음 안 거꾸로)')} | {'**효과 없음**' if none else '있음'} |")
+            print(f"| {tier} | {name} | {dl} | {me:+.2f} ({te:+.1f}) | {mh:+.2f} ({tt:+.1f}) | {st.mean(dhe):+.2f} ({t(dhe):+.1f}) | {sum(map(BK, E.values()))} · {nb} · {sum(map(BK, Hd.values()))} | {'**거꾸로**' if bad else ('지킴' if me >= 0 >= mh else '지킴(잡음 안 거꾸로)')} | {eff} |")
         rows, ss = pres[(tier, name)]; Hp = rows['Hard'][0]; dp = st.mean((Hp[s]['nwEnd'] - N[s]['nwEnd']) / 1e8 for s in N)
-        print(f"| {tier} | {name} | (쌓임 · 보고만) | — | 영역 Hard 합 {dsum:+.2f} 대 프리셋 Hard {dp:+.2f} | — | — | {('쌓임 비 ' + format(dp / dsum, '.2f')) if dsum else '—'} |")
+        print(f"| {tier} | {name} | (쌓임 · 보고만) | — | 영역 Hard 합 {dsum:+.2f} 대 프리셋 Hard {dp:+.2f} | — | — | — | {('쌓임 비 ' + format(dp / dsum, '.2f')) if dsum else '—'} |")
 print()
 print('## 보고만 — 간격 (E − N) ÷ (N − H) (180개월 짝 평균)')
 for tier in TIERS:
