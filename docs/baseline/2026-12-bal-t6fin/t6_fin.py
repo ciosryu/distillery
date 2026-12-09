@@ -31,3 +31,13 @@ print('|---|---|---|---|---|')
 for name, a in (('Normal', XN), ('금융만 Hard', X), ('Hard 전체', XH)):
     bk = sorted((k, g.get('endMonth')) for k, g in a.items() if BK(g)); dd = [(a[k]['nwEnd'] - XN[k]['nwEnd']) / 1e8 for k in XN]
     print(f"| {name} | {len(bk)} | {bk if bk else '—'} | {sum(map(W, a.values()))} | {'—' if name == 'Normal' else f'{st.mean(dd):+.2f} ({t(dd):+.1f})'} |")
+print()
+C = os.path.join(H, 'check')
+print('## 확인 3잡(X0RD 표준 · DIFF=custom:222223 + KNOB_CAND) — 묶음별')
+print('| 갈래 | 파산 | 파산 달 | 승리 도달 | 180개월 짝 차(Normal 대비 · 억 · t) | sha256(파일 전체) |')
+print('|---|---|---|---|---|---|')
+import hashlib
+for name, f in (('fin-all(금융 10개 Hard = 금융만 Hard와 같아야)', 'fin-all'), ('loans3(한도 · 금리 · 거치만 Hard)', 'fin-loans3'), ('labor2(인건비 · 임금 상승만 Hard)', 'fin-labor2')):
+    p = f'{C}/x0r-X0RD-{f}-standard.txt'; a = load(p); bk = sorted(g.get('endMonth') for g in a.values() if BK(g))
+    dd = [(a[k]['nwEnd'] - N[k]['nwEnd']) / 1e8 for k in N]
+    print(f"| {name} | {len(bk)} | {bk if bk else '—'} | {sum(map(W, a.values()))} | {st.mean(dd):+.2f} ({t(dd):+.1f}) | `{hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]}…` |")
