@@ -1,0 +1,12 @@
+commit ac7907293b3e2625f191a9834e23b469021f2308 start 2026-12-09T10:09:32Z
+cash8-off-KR rc=143 14s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+cash8-off-KR-andong rc=143 14s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+cash8-strict-KR rc=143 9s | START_CASH=800000000 LEAN=strict DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+cash8-strict-KR-andong rc=143 9s | START_CASH=800000000 LEAN=strict DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+cash8-off-KR-andong rc=0 589s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+cash8-off-KR rc=0 722s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+cash8-strict-KR rc=0 557s | START_CASH=800000000 LEAN=strict DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+cash8-strict-KR-andong rc=0 509s | START_CASH=800000000 LEAN=strict DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+cash8-loose-KR-andong rc=0 593s | START_CASH=800000000 LEAN=loose DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+cash8-loose-KR rc=0 721s | START_CASH=800000000 LEAN=loose DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+off2-KR rc=0 615s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
