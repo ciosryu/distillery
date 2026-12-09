@@ -209,6 +209,7 @@ if (process.env.P8_POLICY_KEYS && P8_POLICY_KEYS.length !== process.env.P8_POLIC
 // P8_POLICY_FROM=<달> ([결정 #498] 남은 원인 조사 · PM · MKT 2026-12-09 — 측정 도구, 규칙 · 수치 불변): P8_POLICY로 정한 정책을 그 달부터 쓰고, 그 전에는 A(현금회전)를 쓴다.
 //   「정책 D의 초반(첫 채움 통이 한꺼번에 공급으로 잡혀 값이 바닥까지 내려가는 24 ~ 42개월)을 빼면 Hard X0RD 붕괴가 사라지나」를 가른다. P8_POLICY와 함께만 쓴다(아니면 오류).
 //   그 달에 진열 제품의 정책을 다시 건다(setPricePolicy는 기존 정책 칸을 펼쳐 두어 lastFactor가 남는다 — 가드가 한 단계씩만 움직인다). 없으면 지금 그대로(바이트 같음)
+//   ⚠ P8_POLICY가 붙는 행에만 닿는다(p8PolicyBase 조건 — 정책을 직접 정한 행(o.pricePolicy) · 손 가격 행(autoPrice: false)에는 조용히 안 붙는다). 봇 행동은 루프 변수 m과 s.month가 같은 전제다(지금 그렇다)
 const P8_POLICY_FROM = process.env.P8_POLICY_FROM == null ? null : process.env.P8_POLICY_FROM.trim() === '' ? NaN : Number(process.env.P8_POLICY_FROM);
 if (P8_POLICY_FROM != null && !(Number.isInteger(P8_POLICY_FROM) && P8_POLICY_FROM >= 1)) throw new Error(`P8_POLICY_FROM은 1 이상 정수 달 — 받은 값 ${process.env.P8_POLICY_FROM}`);
 if (P8_POLICY_FROM != null && !P8_POLICY) throw new Error('P8_POLICY_FROM은 P8_POLICY와 함께만 쓴다');
