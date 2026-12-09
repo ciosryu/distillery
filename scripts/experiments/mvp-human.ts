@@ -365,6 +365,8 @@ const LC_POLICIES: Policy[] = [
   P8('L1 랙 숙성고 +100통(96개월, 1.5억)', { buyAt: [[96, 'warehouse_rack_100']] }),
   P8('L2 더니지 숙성고 +45통(96개월, 1.2억)', { buyAt: [[96, 'warehouse_dunnage_45']] }),
   P8('L3 VIP 라운지(108개월, 2억·월 400만)', { buyAt: [[108, 'visitor_vip']] }),
+  // [제안 midgame.md M2] VIP 해금 108 → 84 — 열리자마자 산다. 해금 전에는 사기가 막혀 열린 달에 산다(buyAt는 될 때까지 다시 해 본다)
+  P8('L3b VIP 라운지(84개월 — 해금 달, 2억·월 400만)', { buyAt: [[84, 'visitor_vip']] }),
   P8('L4 영업 1명(120개월, HR 열림)', { salesAt: 120 }),
   P8('L5 증산 6배치(96개월) = X17', { maltFrom: [96, 6] }),
   P8('L6 L5 + 랙 숙성고(96개월)', { maltFrom: [96, 6], buyAt: [[96, 'warehouse_rack_100']] }),
