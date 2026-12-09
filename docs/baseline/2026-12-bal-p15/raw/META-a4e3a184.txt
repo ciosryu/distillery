@@ -1,0 +1,17 @@
+commit a4e3a1841cc9760ceb1cabddafac6e823295cf1e start 2026-12-09T09:56:41Z
+lean-strict-KR rc=0 466s | LEAN=strict DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+lean-strict-KR-andong rc=0 467s | LEAN=strict DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+lean-loose-KR rc=143 319s | LEAN=loose DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+lean-loose-KR-andong rc=143 318s | LEAN=loose DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+off-KR rc=143 9s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+off-KR-andong rc=143 9s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+lean-loose-KR-andong rc=0 471s | LEAN=loose DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+lean-loose-KR rc=0 483s | LEAN=loose DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+off-KR-andong rc=0 489s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+off-KR rc=0 549s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+off-KR-jeju rc=0 508s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+off-JP rc=0 733s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+off-JP-kansai rc=0 736s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+off-JP-hokkaido rc=0 750s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+off-TW rc=0 527s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+off-TW-kinmen rc=0 537s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen

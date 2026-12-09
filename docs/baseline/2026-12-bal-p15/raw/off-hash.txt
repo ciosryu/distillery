@@ -1,0 +1,9 @@
+2d29fb2185968dad 2d29fb2185968dad SAME a4e3a184 off-off-JP-hokkaido.txt vs 2026-12-bal-q6/raw/sbx-JP-hokkaido.txt
+ae0f2655de762bd4 ae0f2655de762bd4 SAME a4e3a184 off-off-JP-kansai.txt vs 2026-12-bal-q6/raw/sbx-JP-kansai.txt
+29abd7707c5e87da 29abd7707c5e87da SAME a4e3a184 off-off-JP.txt vs 2026-12-bal-q6/raw/sbx-JP.txt
+f09c7f27a01f2267 f09c7f27a01f2267 SAME a4e3a184 off-off-KR-andong.txt vs 2026-12-bal-q6/raw/sbx-KR-andong.txt
+a35e78bb198b257b a35e78bb198b257b SAME a4e3a184 off-off-KR-jeju.txt vs 2026-12-bal-q6/raw/sbx-KR-jeju.txt
+18a7d23f86b73f51 18a7d23f86b73f51 SAME a4e3a184 off-off-KR.txt vs 2026-12-bal-q6/raw/sbx-KR.txt
+c5aa9bc213f73fb2 c5aa9bc213f73fb2 SAME a4e3a184 off-off-TW-kinmen.txt vs 2026-12-bal-q6/raw/sbx-TW-kinmen.txt
+7daecd91c76fbbe5 7daecd91c76fbbe5 SAME a4e3a184 off-off-TW.txt vs 2026-12-bal-q6/raw/sbx-TW.txt
+18a7d23f86b73f51 18a7d23f86b73f51 SAME ac790729 off2-KR.txt vs 2026-12-bal-q6/raw/sbx-KR.txt
