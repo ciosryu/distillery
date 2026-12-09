@@ -1,0 +1,8 @@
+commit e0cca869c5bfe48e3bbc8c7d8f5008609c7e1806 start 2026-12-09T06:22:14Z
+x0r-X0R-tasteE-micro-80 rc=0 315s | DIFF=custom:221222 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0R-normal-micro-80 rc=0 316s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0R-tasteH-micro-80 rc=0 317s | DIFF=custom:223222 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-micro-80 rc=0 480s | XR=1 P8_POLICY=D ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-tasteE-micro-80 rc=0 462s | DIFF=custom:221222 XR=1 P8_POLICY=D ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-tasteH-micro-80 rc=0 462s | DIFF=custom:223222 XR=1 P8_POLICY=D ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+end 2026-12-09T06:35:12Z
