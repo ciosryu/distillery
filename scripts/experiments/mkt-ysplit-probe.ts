@@ -16,9 +16,10 @@ function observe(s: GameState, a: Acc) {
   const shown = s.commerce.products.filter((p) => isWhiskyCategory(p.category) && !p.dutyFreeOnly && p.stockBottles > 0);
   a.months++; a.prods += shown.length;
   for (const p of shown) {
+    const was = PRICE_POLICY.youngSplit; // 견준 뒤 이전 값으로 되돌린다(BAL #1744 대조)
     set('h'); const h = matchingCaskBottles(s, p, PRICE_POLICY.drainHorizon);
     set('future'); const f = matchingCaskBottles(s, p, PRICE_POLICY.drainHorizon);
-    set('h');
+    set(was);
     a.pm++; a.hSum += h; a.fSum += f;
     if (h !== f) { a.diff++; if (h > 0) a.ratios.push(f / h); }
   }
@@ -35,6 +36,8 @@ if (process.env.SAVES) {
     const a = blank(); observe(r.save, a); console.log(line(f.replace(/^.*playtest\//, ''), a));
   }
 } else {
+  // 끈 판에서만 잰다 — 켠 판(YOUNG_SPLIT=future)이면 판 쪽 셈과 관측의 뜻이 섞인다
+  if (process.env.YOUNG_SPLIT && process.env.YOUNG_SPLIT !== 'h') throw new Error('mkt-ysplit-probe는 끈 판(YOUNG_SPLIT 없음)에서만 돌린다');
   const KEY = '__P8_HOOKS';
   const UNTIL = Number(process.env.UNTIL ?? 72);
   const acc: Acc[] = [];
