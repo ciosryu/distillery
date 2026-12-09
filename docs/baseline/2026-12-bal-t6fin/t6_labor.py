@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MGT [제안 P-MGT-80] Hard 인건비 안 셋 — Hard 전체 위에 KNOB_CAND로 (2) wageDrift 2 → 1.5 · (3) laborMul 1.1 → 1.05 + wageDrift 1.5 · X0-R · X0RD × 두 규모 × 40시드 (판정 아님).
+"""MGT [제안 P-MGT-80] Hard 인건비 안 셋 — Hard 전체 위에 KNOB_CAND로 (2) wageDrift 2 → 1.5 · (2') 2 → 1.0(표준만 · 기울기) · (3) laborMul 1.1 → 1.05 + wageDrift 1.5 · X0-R · X0RD × 두 규모 × 40시드 (판정 아님).
 (1) 지금 Hard = ../2026-12-bal-t6pre/raw · Normal = ../2026-12-bal-t5/raw(S는 새 문턱으로 다시 셈).
 쓰는 법: python3 t6_labor.py"""
 import json, os, statistics as st, math
@@ -17,7 +17,8 @@ for tier in ('standard', 'micro'):
     for name, tag in (('X0-R', 'X0R'), ('X0RD', 'X0RD')):
         n = load(f'{T5}/x0r-{tag}-{tier}.txt'); base = None
         for lab, p, rc in (('Normal', f'{T5}/x0r-{tag}-{tier}.txt', True), ('(1) 지금 Hard', f'{P}/raw/x0r-{tag}-hard-{tier}.txt', False),
-                           ('(2) 임금 ×1.5', f'{H}/raw/x0r-{tag}-hard2-wage1.5-{tier}.txt', False), ('(3) 인건비 1.05 + 임금 ×1.5', f'{H}/raw/x0r-{tag}-hard3-labor1.05-wage1.5-{tier}.txt', False)):
+                           ('(2) 임금 ×1.5', f'{H}/raw/x0r-{tag}-hard2-wage1.5-{tier}.txt', False), ("(2') 임금 ×1.0", f'{H}/raw/x0r-{tag}-hard2-wage1.0-{tier}.txt', False), ('(3) 인건비 1.05 + 임금 ×1.5', f'{H}/raw/x0r-{tag}-hard3-labor1.05-wage1.5-{tier}.txt', False)):
+            if not os.path.exists(p): continue
             a = load(p); bk = sorted(g.get('endMonth') for g in a.values() if BK(g)); wins = [g for g in a.values() if W(g)]
             gap = [(n[k]['nwEnd'] - a[k]['nwEnd']) / 1e8 for k in n]
             if lab.startswith('(1)'): base = st.mean(gap)
