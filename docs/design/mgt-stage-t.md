@@ -2854,3 +2854,39 @@ await import('./mgt-x0r');
 - PM 처리(2026-12-08): (가) X0 출시 규칙은 그대로 둔다. X0의 S는 출시 규칙의 산물이라 D 류 갈래에서는 참고만 한다(작업 규약 · 오너 물음 ⓪ 판정 봇 = X0-R에 딸림). (나) 「예비 통이 적격이 될 때까지 최대 N개월 기다림」은 X0를 문턱 2 잣대로 다시 쓰자는 결정이 날 때만 잰다.
 - 재현: `[P8_POLICY=D] [LAUNCH_QFLOOR=80] XR=0 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180`
 
+### 5. 차례 6 예비 — X0RD 표준 Hard 파산 21/40의 금융 안 분해 (MGT, 2026-12-09 · PM 요청 · 측정만 · `[예비]`)
+
+까닭: BAL #1699(`docs/baseline/2026-12-bal-t6pre`)에서 정책 D 판 X0RD 표준이 Hard에서 21/40 파산했다(Normal 1 · X0-R Hard 2). 영역 하나씩 Hard로 둔 분해(영역 = BAL · split/)에서는 **금융만 13/40**, 나머지 영역은 0 ~ 1이었다. MGT가 금융 안을 손잡이 하나씩 가른다(PM: 영역 분해 = BAL · 금융 안 = MGT). 금융 13 · 사고 1은 MGT 독립 실행이 BAL split raw와 stdout 바이트 같다(두 세션 대조).
+
+측정: main `afc75cca` · `DIFF=custom:222223`(금융만 Hard) + `KNOB_CAND`로 금융 손잡이 가운데 고른 것만 Hard 값, 나머지는 hard = 1 · `XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log` · 40시드 × 180개월 · 같은 시드 짝(기준 = Normal · 차례 5 raw `2026-12-bal-t5/raw/x0r-X0RD-standard`). Hard가 1이 아닌 금융 손잡이는 여섯이다(`content/difficulty.ts` — eventChance 1.5 · loanRate 1.25 · loanLimit 0.85 · loanGrace 0.5 · laborMul 1.1 · wageDrift 2). inventoryLtv · fees · eventMagnitude · eventDuration은 Hard도 1이다.
+
+| 갈래(Hard로 둔 금융 손잡이) | 파산 | 파산 달 | 180개월 평균 | Normal 대비 짝 차(억 · t) |
+|---|---|---|---|---|
+| 없음(Normal) | 1 | 104 | 30.93억 | — |
+| 대출 한도 0.85만 | 1 | 100 | 30.98억 | +0.05 (+0.1) |
+| 거치 0.5만 | 1 | 102 | 31.04억 | +0.11 (+0.3) |
+| 금리 1.25만 | 1 | 103 | 30.82억 | −0.11 (−0.6) |
+| 대출 셋 묶음(한도 · 거치 · 금리) | 1 | 89 | 30.96억 | +0.03 (+0.1) |
+| 인건비 laborMul 1.1만 | 1 | 88 | 28.26억 | −2.67 (−6.5) |
+| 임금 상승 wageDrift 2만 | 1 | 97 | 29.19억 | −1.75 (−5.2) |
+| 인건비 둘(laborMul + wageDrift) | 4 | 86 ~ 90 | 24.84억 | −6.09 (−4.8) |
+| 세무조사 발생 1.5만 | 1 | 104 | 30.91억 | −0.02 (−0.6) |
+| **금융 전체 Hard** | **13** | 72 ~ 92 | 17.83억 | −13.10 (−7.1) |
+| (참고) Hard 전체 | 21 | 72 ~ 103 | 10.82억 | −20.12 (−10.1) |
+
+- **대출 손잡이는 혼자서는 효과가 없다**(셋을 묶어도 +0.03억 · 파산 1). X0RD는 싼 정책자금(`cheap`)만 쓰고, Normal 인건비에서는 한도 · 거치 · 금리가 걸릴 만큼 돈이 마르지 않는다.
+- **인건비가 금융 Hard의 주 손잡이다:** laborMul −2.7억 · wageDrift −1.8억, 둘을 합치면 −6.1억 · 파산 4로 합보다 크다.
+- **상호작용이 크다:** 인건비 둘(4판 · −6.1억) + 대출 셋(1판 · +0.0억) + 세무조사(0) < 금융 전체(13판 · −13.1억). 인건비로 현금이 마른 판에서 Hard 한도 · 거치가 버팀을 잘라 파산으로 넘기는 몫이 약 +9판 · −7억이다 `[추정 — 기제]`. 영역 사이 상호작용(금융 13 → Hard 전체 21 · BAL split 「차이 +9」)도 같은 꼴로 보인다(사고 · 거시가 60개월 뒤 현금을 깎음 `[추정]`).
+- **정정:** MGT가 2026-12-09 처음 PM · BAL에 보낸 「Hard 금융 = 대출 한도 0.85 · 거치 0.5」는 틀렸다. 주 손잡이는 인건비이고, 대출은 인건비와 겹칠 때만 닿는다.
+- 정책 D와의 겹침: 같은 Hard 전체에서 X0-R은 2/40이다. D가 초반 매출을 낮춰 인건비 상승을 버틸 현금이 적은 몫으로 보인다 `[추정 — D 초반 바닥 손잡이가 없어(P-MKT-66 · bal-plan 169행) 직접 가르지 못함]`.
+- 함의(차례 6 · 오너 물음 6-1 근거): Hard X0RD 붕괴는 「D 판 × Hard 인건비(+ 겹친 대출)」다. 손잡이를 고친다면 후보는 `finance.laborMul`(1.1) · `finance.wageDrift`(2)이지 대출 손잡이가 아니다. 값 변경은 BAL · 오너 몫이다(MGT는 측정만).
+
+재현(KNOB_CAND 파일 — 금융 여섯 손잡이 중 고른 것만 Hard 값, 나머지 hard 1 · easy는 원래 값). 예: `kc/labor.json`(인건비 둘만 Hard):
+
+```json
+{ "finance.eventChance": { "easy": 0.5, "hard": 1 }, "finance.loanRate": { "easy": 0.8, "hard": 1 }, "finance.loanLimit": { "easy": 1.25, "hard": 1 },
+  "finance.loanGrace": { "easy": 1.5, "hard": 1 }, "finance.laborMul": { "easy": 0.9, "hard": 1.1 }, "finance.wageDrift": { "easy": 0, "hard": 2 } }
+```
+
+`KNOB_CAND=kc/<갈래>.json DIFF=custom:222223 XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180`
+
