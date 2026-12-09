@@ -1,0 +1,10 @@
+commit 0ad03202fd6cb03b6e5ca7680889f3be14eb4f4c (src · scripts = afc75cca) start 2026-12-09T02:08:16Z
+x0r-X0R-hard2-wage1.5-standard rc=0 271s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard2-wage1.5.json XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-hard2-wage1.5-micro rc=0 275s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard2-wage1.5.json XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-hard3-labor1.05-wage1.5-standard rc=0 275s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard3-labor1.05-wage1.5.json XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hard2-wage1.5-standard rc=0 319s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard2-wage1.5.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hard3-labor1.05-wage1.5-standard rc=0 360s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard3-labor1.05-wage1.5.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hard2-wage1.5-micro rc=0 367s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard2-wage1.5.json XR=1 P8_POLICY=D ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-hard3-labor1.05-wage1.5-micro rc=0 185s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard3-labor1.05-wage1.5.json XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hard3-labor1.05-wage1.5-micro rc=0 264s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard3-labor1.05-wage1.5.json XR=1 P8_POLICY=D ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-09T02:17:15Z
