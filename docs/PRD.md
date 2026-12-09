@@ -1490,12 +1490,12 @@ X_bc = (Σ_{i∈b,c} x_i^ρin)^(1/ρin)     T_c = (Σ_b X_bc^ρout)^(1/ρout)
 
 - 숙성고를 빠듯하게 시작해 중반의 결정을 공간이 만든다(#137). 비지터 센터 베이직 투어는 MVP에 들어 있다(#139)
 
-**⑤ 난이도 `[결정 #313 · #314 · #329 · #330 · #331]`** — 정본 [core-integration.md](design/core-integration.md) §3 · [architecture.md](design/architecture.md) §10.10(F6). 값은 `src/sim/content/difficulty.ts`, 이벤트의 영역 태그 표는 [difficulty-event-domains.md](design/difficulty-event-domains.md)
+**⑤ 난이도 `[결정 #313 · #314 · #329 · #330 · #331 · #494 · #497 · #498]`** — 정본 [core-integration.md](design/core-integration.md) §3 · [architecture.md](design/architecture.md) §10.10(F6). 값은 `src/sim/content/difficulty.ts`, 이벤트의 영역 태그 표는 [difficulty-event-domains.md](design/difficulty-event-domains.md)
 
 - **Easy / Normal / Hard / Custom.** 네 모드는 같은 엔진의 설정 묶음이다. 영역 6개 × 3단계 — 거시경제 · 시장 경쟁 · 소비자 취향 · 원자재/공급망 · 사고/재난 · 금융 환경. 프리셋은 6값의 묶음이고 Custom은 영역마다 따로 고른다
 - **"경쟁" 영역은 잠겨 있다**(#329) — 경쟁 AI가 들어올 때까지 Normal 고정이고, 화면에는 "준비 중"으로 보인다
 - **소비자 취향:** 향미 유행이 바뀌는 속도 · 폭 · 지속성만 조절한다 — Easy 거의 고정 · Normal 점진 · Hard 급격(#313)
-- **임금:** Normal의 임금 상승률 연 1%는 v16 규칙 상수이고, 난이도 손잡이는 그 상승분의 배수다(#330 — #327의 "기본 규칙에 넣지 않는다"를 고침). Easy · Hard 값은 `difficulty.ts`에 있다(#331 `[튜닝]`)
+- **임금:** Normal의 임금 상승률 연 1%는 v16 규칙 상수이고, 난이도 손잡이는 그 상승분의 배수다(#330 — #327의 "기본 규칙에 넣지 않는다"를 고침). Easy · Hard 값은 `difficulty.ts`에 있다(#331 `[튜닝]`) — Hard 인건비는 차례 6에서 고쳤다: 인건비 배수 1.1 → 1.05 · 임금 상승 배수 2 → 1.5(연 2% → 1.5%) `[결정 #498]` `[잠정]`. 그래도 정책 D 판정 봇(X0RD) 표준 Hard는 붕괴 문턱 ㄴ(#497)을 80시드에서 못 넘어 **예외로 기록**한다 — 남은 몫의 원인은 조사 대상이고, 예외 유지 여부는 문턱 2(#498)
 - **값은 판 시작 때 세이브에 저장한다.** 플레이 중에는 바꿀 수 없다. 값이 없던 옛 세이브는 1로 고정한다(#331)
 - 난이도로 없애지 않는 것: 숙성 물리 · 숨은 참 품질 · 샘플 오차 · 승리 자격. 봇 측정으로는 효과가 큰 영역이 사고 · 금융뿐이라, 난이도 화면에 영역별 영향 크기를 그대로 보인다(#331)
 
