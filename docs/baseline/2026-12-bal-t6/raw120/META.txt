@@ -1,0 +1,5 @@
+commit 6c1e1e583b8205228a2c651d8d714be0eef0e82b start 2026-12-09T07:01:28Z
+x0r-X0R-normal-standard-120 rc=0 558s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 120 180
+x0r-X0R-tasteE-standard-120 rc=0 562s | DIFF=custom:221222 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 120 180
+x0r-X0R-tasteH-standard-120 rc=0 566s | DIFF=custom:223222 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 120 180
+end 2026-12-09T07:10:54Z
