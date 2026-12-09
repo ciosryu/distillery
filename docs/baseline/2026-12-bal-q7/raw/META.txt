@@ -1,0 +1,6 @@
+commit 6c1e1e583b8205228a2c651d8d714be0eef0e82b start 2026-12-09T08:58:49Z
+x0r-X0R-best-micro rc=0 197s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=micro XR_LAUNCH=best npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-best-standard rc=0 201s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=standard XR_LAUNCH=best npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-best-micro rc=0 297s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=micro XR_LAUNCH=best P8_POLICY=D npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-best-standard rc=0 310s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=standard XR_LAUNCH=best P8_POLICY=D npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-09T09:03:59Z
