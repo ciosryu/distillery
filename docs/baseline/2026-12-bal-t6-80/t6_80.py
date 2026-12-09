@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""[결정 #497] (가) 80시드 확인 — X0RD 표준 × Normal · 지금 Hard · 안 (3)(laborMul 1.05 · wageDrift 1.5) × 시드 1 ~ 80 (판정: 붕괴 문턱 ㄴ을 80시드 같은 비율로).
+"""[결정 #497] (가) 80시드 확인 — X0RD 표준 × Normal · 지금 Hard · 안 (3)(laborMul 1.05 · wageDrift 1.5) × 시드 1 ~ 80 + PM 청 (3'') laborMul 1.0만 · (4) laborMul 1.0 + wageDrift 1.5 (판정: 붕괴 문턱 ㄴ을 80시드 같은 비율로 · 1 ~ 40 = 고른 반쪽 · 41 ~ 80 = 확인 반쪽).
 앞 40시드는 기존 40시드 raw(차례 5 · t6pre · t6fin)와 #G 줄이 같아야 한다(재현 확인).
 쓰는 법: python3 t6_80.py"""
 import json, os, statistics as st, math
@@ -10,9 +10,13 @@ W = lambda g: bool(g.get('v')); BK = lambda g: g.get('status') == 'bankrupt'
 def t(xs): sd = st.stdev(xs); return st.mean(xs) / (sd / math.sqrt(len(xs))) if sd else float('nan')
 runs = {'Normal': ('x0r-X0RD-normal-standard-80.txt', '2026-12-bal-t5/raw/x0r-X0RD-standard.txt'),
         '지금 Hard': ('x0r-X0RD-hard-standard-80.txt', '2026-12-bal-t6pre/raw/x0r-X0RD-hard-standard.txt'),
-        '안 (3)': ('x0r-X0RD-hard3-standard-80.txt', '2026-12-bal-t6fin/raw/x0r-X0RD-hard3-labor1.05-wage1.5-standard.txt')}
+        '안 (3)': ('x0r-X0RD-hard3-standard-80.txt', '2026-12-bal-t6fin/raw/x0r-X0RD-hard3-labor1.05-wage1.5-standard.txt'),
+        "안 (3'') 인건비 1.0만": ('x0r-X0RD-hard4-labor1.0-standard-80.txt', '2026-12-bal-t6fin/raw/x0r-X0RD-hard4-labor1.0-standard.txt'),
+        '안 (4) 인건비 1.0 + 임금 ×1.5': ('x0r-X0RD-hard5-labor1.0-wage1.5-standard-80.txt', None)}
+runs = {k: v for k, v in runs.items() if os.path.exists(f'{R}/{v[0]}')}
 print('## 재현 — 80시드 판의 시드 1 ~ 40 #G 줄 = 기존 40시드 raw')
 for k, (f, old) in runs.items():
+    if old is None: print(f'- {k}: 앞 40시드 raw 없음(새 후보)'); continue
     a = load(f'{R}/{f}'); o = load(f'{B}/{old}')
     full = all(json.dumps(a[s], sort_keys=True) == json.dumps(o[s], sort_keys=True) for s in o)
     proj = lambda g: (g.get('status'), g.get('endMonth'), g['nwEnd'], g.get('retail'), (g.get('v') or {}).get('nw'), (g.get('v') or {}).get('month'))
