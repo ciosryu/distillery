@@ -206,7 +206,13 @@ const P8_POLICY = (['A', 'B', 'C', 'D'] as const).find((x) => x === process.env.
 //   [결정 #441] 정책 D의 S 드묾을 부분 판 P4(D 켜 보기) 뒤 「오너가 켠 범주만 D」로 재기 위한 자리(PM 2026-11-29)
 const P8_POLICY_KEYS: PriceKey[] = process.env.P8_POLICY_KEYS ? process.env.P8_POLICY_KEYS.split(',').map((k) => k.trim()).filter((k): k is PriceKey => ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'].includes(k)) : ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'];
 if (process.env.P8_POLICY_KEYS && P8_POLICY_KEYS.length !== process.env.P8_POLICY_KEYS.split(',').length) throw new Error(`P8_POLICY_KEYS는 soju_distilled · malt_spirit · whisky · flagship 가운데서 — 받은 값 ${process.env.P8_POLICY_KEYS}`);
-const p8PolicyBase = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>> } : {});
+// P8_POLICY_FROM=<달> ([결정 #498] 남은 원인 조사 · PM · MKT 2026-12-09 — 측정 도구, 규칙 · 수치 불변): P8_POLICY로 정한 정책을 그 달부터 쓰고, 그 전에는 A(현금회전)를 쓴다.
+//   「정책 D의 초반(첫 채움 통이 한꺼번에 공급으로 잡혀 값이 바닥까지 내려가는 24 ~ 42개월)을 빼면 Hard X0RD 붕괴가 사라지나」를 가른다. P8_POLICY와 함께만 쓴다(아니면 오류).
+//   그 달에 진열 제품의 정책을 다시 건다(setPricePolicy는 기존 정책 칸을 펼쳐 두어 lastFactor가 남는다 — 가드가 한 단계씩만 움직인다). 없으면 지금 그대로(바이트 같음)
+const P8_POLICY_FROM = process.env.P8_POLICY_FROM == null ? null : process.env.P8_POLICY_FROM.trim() === '' ? NaN : Number(process.env.P8_POLICY_FROM);
+if (P8_POLICY_FROM != null && !(Number.isInteger(P8_POLICY_FROM) && P8_POLICY_FROM >= 1)) throw new Error(`P8_POLICY_FROM은 1 이상 정수 달 — 받은 값 ${process.env.P8_POLICY_FROM}`);
+if (P8_POLICY_FROM != null && !P8_POLICY) throw new Error('P8_POLICY_FROM은 P8_POLICY와 함께만 쓴다');
+const p8PolicyBase = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>>, ...(P8_POLICY_FROM != null ? { ext: { ...(o.ext ?? {}), policyFrom: P8_POLICY_FROM } } : {}) } : {});
 // VISITOR_AT=-1|<달> (BAL 2026-12-08 T-MKT-7 — P8 묶음 전부에): -1 = 비지터 센터 · 기프트 샵을 짓지 않는다(D2F와 같은 정의) · <달> = 그 달에 짓는다(기프트 샵이 그보다 이르면 그다음 달로 미룬다).
 //   정책이 이미 visitor: false이면 건드리지 않는다. 없으면 지금 그대로(바이트 같음). **0은 「없음」과 같다**(기본 판은 0월에 이미 짓는다 — 0을 달로 받으면 월 반복 안에서 지어 상태 순서가 달라진다 · BAL #1656 메모 ①).
 //   <달>(1 이상)일 때는 비지터 · 기프트 샵 · 핸드필을 「그 달부터, 못 사면 다음 달에 다시」 산다(현금이 빠듯해 조용히 안 짓는 판을 막는다 · BAL 메모 ②). 핸드필도 비지터 다음 달 뒤로 미룬다
@@ -224,7 +230,7 @@ const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => {
     else if (VISITOR_AT > 0) {
       const g = o.giftshopAt === undefined && 'giftshopAt' in o ? undefined : (o.giftshopAt ?? 85);
       const hf = o.handfillAt === undefined && 'handfillAt' in o ? undefined : (o.handfillAt ?? 86);
-      Object.assign(x, { visitorAt: VISITOR_AT, ext: { ...(o.ext ?? {}), visitorRetry: true }, ...(g != null && g <= VISITOR_AT ? { giftshopAt: VISITOR_AT + 1 } : {}), ...(hf != null && hf <= VISITOR_AT ? { handfillAt: VISITOR_AT + 1 } : {}) });
+      Object.assign(x, { visitorAt: VISITOR_AT, ext: { ...(x.ext ?? o.ext ?? {}), visitorRetry: true }, ...(g != null && g <= VISITOR_AT ? { giftshopAt: VISITOR_AT + 1 } : {}), ...(hf != null && hf <= VISITOR_AT ? { handfillAt: VISITOR_AT + 1 } : {}) });
     }
   }
   if (RETAIL_GATE === 'stock') x.retailMode = 'selective';
@@ -447,8 +453,10 @@ const goalOf = (p: Policy, x: { name: string; category: ProductCategory }): Pric
 /** 병입·보충 직후 — 이 범주 제품에 고른 정책을 엔진으로 건다(이미 같은 정책이면 그대로). 정책이 없는 범주는 autoPrice면 A */
 function policyAfterBottle(s: GameState, p: Policy, cat: ProductCategory): GameState {
   for (const x of s.commerce.products.filter((y) => y.category === cat && !y.dutyFreeOnly)) {
-    const g = goalOf(p, x) ?? (p.autoPrice ? 'A' : undefined);
-    if (!g) continue;
+    const g0 = goalOf(p, x) ?? (p.autoPrice ? 'A' : undefined);
+    if (!g0) continue;
+    const from = p.ext?.policyFrom as number | undefined; // P8_POLICY_FROM: 그 달 전에는 A
+    const g: PriceGoal = from != null && s.month < from ? 'A' : g0;
     const mode = ENGINE_MODE[g];
     if (x.autoPrice && (x.pricePolicy?.mode ?? 'turnover') === mode) continue;
     s = act(s, { type: 'setPricePolicy', productId: x.id, mode });
@@ -767,6 +775,7 @@ function play(p: Policy, seed: number): Row {
     if (p.specialist && p.specialist !== 'none' && specialistOffers(s)) s = act(s, { type: 'pickSpecialist', role: p.specialist });
     // 손 가격 정책(price): 분기마다 재고 있는 제품 값을 다시 매긴다(MKT-B — 자동 가격을 분기 1번 손으로 하는 것)
     if (p.supplyHint) s = policySupply(s);
+    if (p.pricePolicy && p.ext?.policyFrom === s.month) for (const cat of [...new Set(s.commerce.products.map((x) => x.category))]) s = policyAfterBottle(s, p, cat); // P8_POLICY_FROM: 그 달에 진열 제품의 정책을 다시 건다
     if (!p.autoPrice && p.price && m > 0 && m % 3 === 0) for (const x of [...s.commerce.products]) if (x.stockBottles > 0 && !x.autoPrice && !x.dutyFreeOnly) s = manualPrice(s, p, x);
     s = H.beforeBottle?.(s, p, m, P8_API) || s; // @hook:before-bottle
     s = bottle(s, p, t);

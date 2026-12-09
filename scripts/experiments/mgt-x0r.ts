@@ -374,6 +374,9 @@ const RESERVE = process.env.XR_RESERVE === '1';
 const reserveOf = (s: GameState) => [...reserveCaskIds(s)].map((id) => { const c = s.inventory.casks.find((x) => x.id === id)!; return [id, c.typeId, c.fills ?? 0, c.contents?.oakMonths ?? 0, tanninOutlook(s, c)?.penalty ?? null]; });
 if (process.env.DRAIN_MAX && 'drainMax' in PRICE_POLICY) (PRICE_POLICY as unknown as Record<string, number>).drainMax = Number(process.env.DRAIN_MAX); // D 상한(MKT 물음 2026-11-28)
 if (process.env.NEAR && 'profitNearShare' in PRICE_POLICY) (PRICE_POLICY as unknown as Record<string, number>).profitNearShare = Number(process.env.NEAR);
+// DRAIN_MIN=<배수> ([결정 #498] 남은 원인 조사 · MKT 2026-12-09): `PRICE_POLICY.drainMin`(정책 D 바닥 · 기준가 배수 0.6)을 바꾼다 — 측정 도구, 규칙 · 수치 불변.
+//   실제 바닥은 max(drainMin, 「병당 공헌 > 0」인 가장 낮은 배수)라 **올리는 쪽(0.8 · 1.0)만** 뜻이 있다(낮추면 공헌 바닥이 이겨 효과가 없을 수 있다). 없으면 지금 그대로
+if (process.env.DRAIN_MIN != null) { const v = Number(process.env.DRAIN_MIN); if (!(v > 0 && v <= PRICE_POLICY.drainMax)) throw new Error(`DRAIN_MIN은 0 초과 · drainMax(${PRICE_POLICY.drainMax}) 이하 배수 — 받은 값 ${process.env.DRAIN_MIN}`); (PRICE_POLICY as unknown as Record<string, number>).drainMin = v; }
 /** 판(시드)마다 제품별 지난 출고가 · 지난 방향 */
 const lastPrice = new Map<number, Map<string, { price: number; dir: number }>>();
 type R1 = { fac?: Record<string, number>; vip?: number; still?: number; stillId?: string; orders0?: number; orders?: number; racks?: number; ferms?: number; plan?: (number | string)[]; planEnd?: (number | string)[]; err?: string };
