@@ -67,6 +67,20 @@ describe('[결정 #441] D 원액 소화', () => {
     expect(t.factor).toBeGreaterThanOrEqual(drainBounds(ks, p)!.lo / sug - 1e-9);
   });
 
+  it('[결정 #505 `[잠정]`] D 바닥은 기준가 × 0.75 아래로 가지 않는다 — 범위 아래 끝 = max(drainMin, 이익 나는 배수)', () => {
+    expect(PRICE_POLICY.drainMin).toBe(0.75);
+    const s = load(S153); const ks = knownState(s);
+    let n = 0;
+    for (const p of ks.commerce.products) {
+      const sug = currentSuggested(ks, p); const b = drainBounds(ks, p);
+      if (!b || !(sug > 0)) continue;
+      n++;
+      expect(b.lo / sug).toBeGreaterThanOrEqual(PRICE_POLICY.drainMin - 1e-9);
+      const t = drainTarget(ks, p, moy(s), 12);
+      if (t) expect(t.factor).toBeGreaterThanOrEqual(PRICE_POLICY.drainMin - 1e-9);
+    }
+    expect(n).toBeGreaterThan(3);
+  });
   it('[같은 숫자] 한 화면 가격표(병 + 맞는 원액 · 같은 기간)의 다 팔 값 = D의 목표 값', () => {
     const s = load(S153); const ks = knownState(s);
     for (const h of [6, 12, 24]) {
