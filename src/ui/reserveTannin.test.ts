@@ -38,7 +38,7 @@ describe('#411 reserveTanninNote', () => {
     const k74 = s.inventory.casks.find((c) => c.id === 'K74')!;
     const o = caskOutlookQuality(s, k74 as typeof k74 & { contents: NonNullable<typeof k74.contents> })!;
     const r = refillOutlookQuality(s, k74 as typeof k74 & { contents: NonNullable<typeof k74.contents> });
-    expect(t.text).toBe(`12년 후보 K74 외 1통 — 지금 통 그대로 12년이면 품질 어림 약 ${Math.round(o.q)}점(나무 맛이 넘쳐 약 ${Math.round(o.woodLoss)}점 깎임)${r && r.q - o.q >= 3 ? ` · 리필(한 번 쓴) 통이었다면 약 ${Math.round(r.q)}점` : ''}`);
+    expect(t.text).toBe(`플래그십 예비 K74 외 1통 — 지금 통 그대로 12년이면 품질 어림 약 ${Math.round(o.q)}점(나무 맛이 넘쳐 약 ${Math.round(o.woodLoss)}점 깎임)${r && r.q - o.q >= 3 ? ` · 리필(한 번 쓴) 통이었다면 약 ${Math.round(r.q)}점` : ''}`);
     expect(t.text).not.toMatch(/감점/);
     expect(t.text).not.toMatch(/통에$|제품용/); // 권고는 오너 확인 전(#367)
     expect(t.target).toEqual({ anchor: 'mvp-warehouse' });

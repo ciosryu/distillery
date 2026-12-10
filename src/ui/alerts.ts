@@ -935,7 +935,8 @@ export function monthTodos(s: GameState): Todo[] {
     const rt = reserveTanninNote(s);
     if (rt) {
       // [H1] 10차 오너: 「12년 감점 약 19」를 "무슨 말인지 이해가 안 갔다" → 품질 점수와 리필 비교로. 숫자는 PROD `caskOutlookQuality`(병입 탭 「12년 전망」과 같은 식 — 공개 값)
-      const head = `12년 후보 ${rt.ids[0]}${rt.ids.length > 1 ? ` 외 ${rt.ids.length - 1}통` : ''}`;
+      // [결정 #525] 대리 판 표 #5 — 대상은 플래그십 예비 통(`reserveCaskIds` · #411)이다. 대시보드 · 통 표의 「12년 후보」(목재 108개월↑ 적격)와 뜻이 달라 이름을 가른다
+      const head = `플래그십 예비 ${rt.ids[0]}${rt.ids.length > 1 ? ` 외 ${rt.ids.length - 1}통` : ''}`;
       const c0 = s.inventory.casks.find((c) => c.id === rt.ids[0]);
       const o = c0?.contents ? caskOutlookQuality(s, c0 as typeof c0 & { contents: NonNullable<typeof c0.contents> }) : null;
       const r = c0?.contents ? refillOutlookQuality(s, c0 as typeof c0 & { contents: NonNullable<typeof c0.contents> }) : null;

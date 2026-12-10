@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { winChannelLabel } from './winLabel'; // F5c-2 승리 채널 문구
 import { handfillCask, hasHandfillZone } from '../sim/handfill';
 import { CaskTagBar, CaskTagChips } from './CaskTags';
-import { TurnBrief } from './TurnBrief';
 import { AutoFillRow } from './panels/AutoFill';
 import { AGE_BANDS, agePolicyRows, agePolicyRuleText, bandCounts, thinBands, THIN_BAND_CASKS } from '../sim/ageBand'; // #380 연령 띠 정의 · #399 띠 정책(PROD)
 import { AgePolicyRow } from './panels/AgePolicy'; // #399 띠 정책 줄(PROD)
@@ -25,6 +24,7 @@ import { CATEGORY } from '../sim/content/categories';
 import { equipmentCost } from '../sim/sites';
 import { equipmentSalvage } from '../sim/valuation'; // [결정 #398]
 import { sNetWorthTarget } from '../sim/progress'; // [결정 #393]
+import { autoRestockTarget } from '../sim/economics'; // [결정 #525] overstock — 자동 납품 목표 안의 재고는 과잉으로 세지 않는다
 import { caskSlots, pendingOrderSlots, slotsDifferFromCasks, slotsUsed, campaignMinOakMonths, campaignWon, caskTagIds, HINT_HORIZON_MONTHS, rulesVersionOf, reserveCaskIds, isLocked, monthLabel, netWorth, regionalCaskPrice, warehouseCapacity, whiskyMinMonths, type Cask, type CaskTypeId, type GameState, type SpiritLot } from '../sim';
 import { useGame } from '../store/game';
 import { markFacilitiesSeen, useUnseenFacilities } from './seenFacilities'; // #388 ① A3
@@ -75,6 +75,9 @@ export function overstock(s: GameState): { category: string; stock: number; perM
   if (!recent.length) return [];
   const byCat = new Map<string, { stock: number; sold: number }>();
   for (const p of s.commerce.products) {
+    // [결정 #525] 대리 판 표 #6(MKT 안 ②) — 자동 납품이 스스로 채운 양(목표 = 수요 × n개월 · `autoRestockTarget`) 안이면 과잉으로 세지 않는다.
+    // 분모가 최근 결산 판매(제품이 생기기 전 달 0 포함)라 자동 납품 3개월분이 「약 8개월치」로 불렸다. 손 과잉 병입 경고(#178)는 그대로
+    if (p.autoRestock && p.stockBottles <= autoRestockTarget(s, p)) continue;
     const e = byCat.get(p.category) ?? { stock: 0, sold: 0 };
     e.stock += p.stockBottles;
     e.sold += recent.reduce((t, r) => t + r.sales.filter((x) => x.productId === p.id).reduce((a, x) => a + x.bottles, 0), 0);
@@ -88,8 +91,7 @@ export function MvpHome() {
   return (
     // grid-cols-1 = minmax(0, 1fr) — 열이 가장 긴 할 일 줄 폭만큼 커져 홈 전체가 창보다 넓어지던 것(7차 판 고정 빌드: 1280px 창에서 문서 폭 1,506px, 할 일 버튼이 화면 밖)을 막는다
     <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
-      {/* 이번 달 소식 창 — 진행 뒤 고를 것·이벤트·새 기능이 있으면 (5차 오너 요청) */}
-      <TurnBrief />
+      {/* 이번 달 소식 창은 App.tsx로 옮겼다 — 어느 탭에서 진행해도 뜬다([결정 #525] 대리 판 막힘 ①) */}
       {/* [결정 #416] 새 시설 · 새 선택 — 첫 화면 맨 위 강조(본 뒤 닫힘). 9차 판: VIP 라운지 · 운영 모드를 "못봤다" */}
       <NewChoicesBanner />
       {/* 선택 대기 이벤트 — 고르지 않으면 다음 달 기본값 (5차 MVP 플레이테스트: 대시보드에만 있어 못 찾았다) */}
