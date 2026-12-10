@@ -1,0 +1,10 @@
+commit 99b0f6b0d113c13fe84c7f139c6200a99e71db6c start 2026-12-10T07:11:24Z nproc 4
+gl-standard-b4 rc=0 591s :: P8=1 LC=v16 LATE=seeds TIER=standard ONLY=L0F,L9F,L11,L12 npx tsx scripts/experiments/mvp-human.ts 40 180
+gl-standard-b1 rc=0 593s :: P8=1 LC=v16 LATE=seeds TIER=standard ONLY=L0F,L1F,L2F,L3F npx tsx scripts/experiments/mvp-human.ts 40 180
+gl-standard-b3 rc=0 608s :: P8=1 LC=v16 LATE=seeds TIER=standard ONLY=L0F,L6F,L7F,L8F npx tsx scripts/experiments/mvp-human.ts 40 180
+gl-standard-b2 rc=0 611s :: P8=1 LC=v16 LATE=seeds TIER=standard ONLY=L0F,L4W,L4B,L5F npx tsx scripts/experiments/mvp-human.ts 40 180
+gl-micro-b1 rc=0 570s :: P8=1 LC=v16 LATE=seeds TIER=micro ONLY=L0F,L1F,L2F,L3F npx tsx scripts/experiments/mvp-human.ts 40 180
+gl-micro-b2 rc=0 574s :: P8=1 LC=v16 LATE=seeds TIER=micro ONLY=L0F,L4W,L4B,L5F npx tsx scripts/experiments/mvp-human.ts 40 180
+gl-micro-b4 rc=0 564s :: P8=1 LC=v16 LATE=seeds TIER=micro ONLY=L0F,L9F,L11,L12 npx tsx scripts/experiments/mvp-human.ts 40 180
+gl-micro-b3 rc=0 580s :: P8=1 LC=v16 LATE=seeds TIER=micro ONLY=L0F,L6F,L7F,L8F npx tsx scripts/experiments/mvp-human.ts 40 180
+end 2026-12-10T07:31:12Z
