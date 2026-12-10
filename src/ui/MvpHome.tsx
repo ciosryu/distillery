@@ -24,6 +24,7 @@ import { CATEGORY } from '../sim/content/categories';
 import { equipmentCost } from '../sim/sites';
 import { equipmentSalvage } from '../sim/valuation'; // [결정 #398]
 import { sNetWorthTarget } from '../sim/progress'; // [결정 #393]
+import { autoRestockTarget } from '../sim/economics'; // [결정 #525] overstock — 자동 납품 목표 안의 재고는 과잉으로 세지 않는다
 import { caskSlots, pendingOrderSlots, slotsDifferFromCasks, slotsUsed, campaignMinOakMonths, campaignWon, caskTagIds, HINT_HORIZON_MONTHS, rulesVersionOf, reserveCaskIds, isLocked, monthLabel, netWorth, regionalCaskPrice, warehouseCapacity, whiskyMinMonths, type Cask, type CaskTypeId, type GameState, type SpiritLot } from '../sim';
 import { useGame } from '../store/game';
 import { markFacilitiesSeen, useUnseenFacilities } from './seenFacilities'; // #388 ① A3
@@ -74,6 +75,9 @@ export function overstock(s: GameState): { category: string; stock: number; perM
   if (!recent.length) return [];
   const byCat = new Map<string, { stock: number; sold: number }>();
   for (const p of s.commerce.products) {
+    // [결정 #525] 대리 판 표 #6(MKT 안 ②) — 자동 납품이 스스로 채운 양(목표 = 수요 × n개월 · `autoRestockTarget`) 안이면 과잉으로 세지 않는다.
+    // 분모가 최근 결산 판매(제품이 생기기 전 달 0 포함)라 자동 납품 3개월분이 「약 8개월치」로 불렸다. 손 과잉 병입 경고(#178)는 그대로
+    if (p.autoRestock && p.stockBottles <= autoRestockTarget(s, p)) continue;
     const e = byCat.get(p.category) ?? { stock: 0, sold: 0 };
     e.stock += p.stockBottles;
     e.sold += recent.reduce((t, r) => t + r.sales.filter((x) => x.productId === p.id).reduce((a, x) => a + x.bottles, 0), 0);
