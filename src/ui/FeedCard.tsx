@@ -5,6 +5,7 @@ import { hidesProductQuality, knownProductQuality } from '../sim/productView';
 import type { GameState } from '../sim/types';
 import { useGame } from '../store/game';
 import { Badge, Card, Empty } from './kit';
+import { qualityShown } from './format';
 
 // 가상 주류 커뮤니티 피드 카드 ([결정 #247]) — 파트 MKT. 글은 판매에 영향 없음. 판매 화면(Sales.tsx)이 붙인다.
 // F5d(#338 ⑥): v16 판에서는 병입 품질이 가려져 있고, 위스키베이스 리뷰가 그 추정을 좁히는 **정보 채널**이다 — 머리에 "리뷰 n건 → 품질 약 q ±σ"
@@ -53,7 +54,7 @@ function KnownLine({ s, productId }: { s: GameState; productId: string }) {
   if (k.public) return null;
   return (
     <p className="mb-2 text-xs text-stone-600 dark:text-stone-300">
-      {p.name} — {k.reviews > 0 ? `리뷰 ${k.reviews}건 → 품질 약 ${Math.round(k.q)} (±${Math.round(k.sigma)})` : `아직 리뷰 없음 — 병입 때 추정 품질 약 ${Math.round(k.q)} (±${Math.round(k.sigma)})`}
+      {p.name} — {k.reviews > 0 ? `리뷰 ${k.reviews}건 → 품질 약 ${Math.round(qualityShown(k.q))} (±${Math.round(k.sigma)})` : `아직 리뷰 없음 — 병입 때 추정 품질 약 ${Math.round(qualityShown(k.q))} (±${Math.round(k.sigma)})`}
     </p>
   );
 }
