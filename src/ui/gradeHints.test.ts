@@ -33,7 +33,8 @@ describe('결과 화면 문구 (#339, 문구 MGT)', () => {
   it('세 줄 — 숫자 없음 · 최고 품질 약속 · 요령 없음([결정 #433] once 줄은 「명작」 칭호를 알린다)', () => {
     for (const t of Object.values(GRADE_NOTE)) { expect(t).not.toMatch(/\d+억|최고 품질|채웠다/); }
     expect(GRADE_NOTE.once).toContain('명작'); // [결정 #433] 재판정 폐지 — 등급은 승리한 달에 한 번, 명작은 따로
-    expect(GRADE_NOTE.netWorthShort).toContain('15년(180개월)');
+    expect(GRADE_NOTE.netWorthShort).toContain('승리한 달'); // v16 S 순자산 = 승리 달 규모별 고정 기준(#491 · #516 · #517) — 옛 「15년(180개월) 잣대」 문구는 지움(#532)
+    expect(GRADE_NOTE.netWorthShort).not.toContain('15년');
   });
   it('7차 완료 세이브는 순자산 미달(14.14억 / 36억) → 미달 줄을 보일 조건', () => {
     const v = load(P7END).progress.verdict!;
