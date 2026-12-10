@@ -20,7 +20,9 @@ export interface NewGameOptions {
   stillShape?: StillShape;
 }
 
-export const DEFAULT_STARTING_CASH = 500_000_000;
+/** 샌드박스(시나리오 아님) 시작 현금 `[튜닝]` — [결정 #519] 5억 → 7억: 8입지 「전멸 시드」([결정 #501] F-SBX) 0이 되는 가장 낮은 값(시드 1 ~ 40 · BAL `docs/baseline/2026-12-bal-cash67`) · 시드 41 ~ 80 확인 통과(`2026-12-bal-cash7c`).
+ *  #519는 「확인 시드 전멸 0이면 확정으로 본다」— 확인 통과. 캠페인(MVP)은 시나리오 `tier.equity`를 쓰므로 이 값과 무관하다(`newScenario.ts`). (지난 값) 5억 */
+export const DEFAULT_STARTING_CASH = 700_000_000;
 
 /** 새 게임 프리셋 레시피 = 입지 원료 프리셋 + 지역 프리셋 (데이터: content/regions.ts·presets.ts, S-3). 깊은 복사 — 콘텐츠 상수를 공유하지 않는다 */
 export function presetRecipes(stillId: string, region: RegionId = 'KR', site?: string): Omit<Recipe, 'id'>[] {
