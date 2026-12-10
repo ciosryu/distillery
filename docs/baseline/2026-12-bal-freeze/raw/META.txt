@@ -1,0 +1,32 @@
+commit e489bd61c953f48d93c1c843356df7a8fac57723 start 2026-12-10T05:53:55Z
+x0r-X0R-normal-standard rc=0 140s :: XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-easy-standard rc=0 143s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-normal-standard rc=0 218s :: XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-easy-standard rc=0 221s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-hard-standard rc=0 133s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hard-standard rc=0 200s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-R1-standard rc=0 144s :: XR=0 ONLY=X0 XR_BREAKDOWN=log TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-R3-standard rc=0 169s :: XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 XR_BREAKDOWN=log TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-easy-micro rc=0 135s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-D-standard rc=0 289s :: P8=1 METRICS=1 DV=1 TIER=standard ONLY=D0F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0RD-easy-micro rc=0 198s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-normal-micro rc=0 132s :: XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+surv-standard rc=0 492s :: MVP=standard npx tsx scripts/experiments/mvp-survival.ts 40 180
+x0r-X0R-hard-micro rc=0 130s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X-standard rc=0 641s :: P8=1 METRICS=1 TIER=standard ONLY=X12F,X13F,X7F,X22F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0RD-normal-micro rc=0 196s :: XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-R1-micro rc=0 144s :: XR=0 ONLY=X0 XR_BREAKDOWN=log TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hard-micro rc=0 198s :: XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-R3-micro rc=0 166s :: XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 XR_BREAKDOWN=log TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-D-micro rc=0 292s :: P8=1 METRICS=1 DV=1 TIER=micro ONLY=D0F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+p8-X-micro rc=0 560s :: P8=1 METRICS=1 TIER=micro ONLY=X12F,X13F,X7F,X22F npx tsx scripts/experiments/mvp-human.ts 40 180
+surv-micro rc=0 436s :: MVP=micro npx tsx scripts/experiments/mvp-survival.ts 40 180
+sbx-KR rc=0 469s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+sbx-KR-andong rc=0 388s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+sbx-KR-jeju rc=0 385s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+sbx-JP rc=0 534s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+sbx-JP-kansai rc=0 548s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+sbx-TW rc=0 352s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+sbx-JP-hokkaido rc=0 533s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+sbx-TW-kinmen rc=0 331s :: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen
+end 2026-12-10T06:33:08Z
