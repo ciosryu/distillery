@@ -1,0 +1,39 @@
+## 0. 재현 — 시드 1 ~ 80 #G가 앞 기록과 같은가
+
+- X0-R micro easy: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0R-easy-micro-80.txt)
+- X0-R micro hard: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0R-hard-micro-80.txt)
+- X0-R micro normal: 80/80 같음 (2026-12-bal-t6/raw80/x0r-X0R-normal-micro-80.txt)
+- X0-R standard easy: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0R-easy-standard-80.txt)
+- X0-R standard hard: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0R-hard-standard-80.txt)
+- X0-R standard normal: 80/80 같음 (2026-12-bal-t6/raw80/x0r-X0R-normal-standard-80.txt)
+- X0RD micro easy: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0RD-easy-micro-d0.75-80.txt)
+- X0RD micro hard: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0RD-hard-micro-d0.75-80.txt)
+- X0RD micro normal: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0RD-normal-micro-d0.75-80.txt)
+- X0RD standard easy: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0RD-easy-standard-d0.75-80.txt)
+- X0RD standard hard: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0RD-hard-standard-d0.75-80.txt)
+- X0RD standard normal: 80/80 같음 (2026-12-bal-th2/raw/x0r-X0RD-normal-standard-d0.75-80.txt)
+
+## ⓐ S 문턱 — 고르기 1 ~ 80 · 확인 81 ~ 160 (S / 80, Normal)
+
+| 규모 | 고른 S 문턱(억) | 지금 대비 | 고르기 X0-R · X0RD · 평균 | 확인 X0-R · X0RD · 평균 | 확인 띠 20 ~ 26 | 확인 평균 sd(이항) | 지금 값으로 1 ~ 80 · 81 ~ 160 평균 |
+|---|---|---|---|---|---|---|---|
+| standard | 20.3 (20.2 ~ 20.4) · 띠 안 | +0.0 | 13 · 34 · 23.5 | 12 · 36 · 24.0 | 안 | 2.7 | 23.5 · 24.0 |
+| micro | 26.8 (26.8 ~ 27.2) · 띠 안 | +0.6 | 9 · 39 · 24.0 | 5 · 34 · 19.5 | **밖(아래)** | 2.5 | 29.5 · 24.0 |
+
+## ⓑ 문턱 ㄴ — 같은 시드 짝 Normal 대비 · 판정 = 81 ~ 160
+
+| 봇 | 규모 | 81 ~ 160 Hard 파산 · 승리 | Normal 파산 | 문턱(≤ · ≥) | 판정 | 1 ~ 160 Hard 파산 · 승리 (N) | 40판 조각 Hard 파산 |
+|---|---|---|---|---|---|---|---|
+| X0RD | standard | 7 · 73 | 0 | ≤ 12 · ≥ 64 | 안 | 18 · 142 (0) | 4 · 7 · 4 · 3 |
+| X0RD | micro | 0 · 80 | 0 | ≤ 12 · ≥ 64 | 안 | 0 · 160 (0) | 0 · 0 · 0 · 0 |
+| X0-R | standard | 1 · 79 | 0 | ≤ 12 · ≥ 64 | 안 | 2 · 158 (0) | 0 · 1 · 1 · 0 |
+| X0-R | micro | 0 · 80 | 0 | ≤ 12 · ≥ 64 | 안 | 0 · 160 (0) | 0 · 0 · 0 · 0 |
+
+## ⓒ 방향 E ≥ N ≥ H — 160판 · S는 ⓐ 문턱
+
+| 봇 | 규모 | S 문턱(억) | S E · N · H | 파산 E · N · H | 판정 순자산 중앙 E · N · H(억) | 180개월 평균 E · N · H(억) | 방향 |
+|---|---|---|---|---|---|---|---|
+| X0RD | standard | 20.3 | 130 · 70 · 16 | 0 · 0 · 18 | 25.46 · 20.79 · 16.42 | 39.58 · 31.88 · 22.44 | 지킴 |
+| X0RD | micro | 26.8 | 134 · 73 · 24 | 0 · 0 · 0 | 32.36 · 27.49 · 22.56 | 48.89 · 40.61 · 34.01 | 지킴 |
+| X0-R | standard | 20.3 | 128 · 25 · 0 | 0 · 0 · 2 | 23.87 · 18.12 · 13.34 | 33.98 · 25.28 · 17.99 | 지킴 |
+| X0-R | micro | 26.8 | 131 · 14 · 2 | 0 · 0 · 0 | 30.05 · 24.20 · 20.09 | 42.22 · 33.28 · 26.70 | 지킴 |
