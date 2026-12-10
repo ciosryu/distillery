@@ -4,6 +4,7 @@ import { useGame } from '../store/game';
 import { Button, Card, NumberField, Table, Td } from './kit';
 import { num, won, wonFull } from './format';
 import { CARD_SELL_THROUGH_MONTHS } from './SellThroughNote';
+import { PRICE_POLICY } from '../sim/pricePolicy';
 import { PRICE_TABLE_HORIZONS, priceTableRows, priceTableTotals, SUPPLY_GAP_RATIO, type SupplyMode } from './priceTableCalc';
 
 // [결정 #438 묶음 ③] 한 화면 가격표 (MKT · 화면만 — mkt-pricing-postrun.md §6.6 (ㄴ)). 셈은 `priceTableCalc.ts`(아는 품질 상태만 · 읽기만).
@@ -98,8 +99,8 @@ export function PriceTable() {
                   <Td right>{r.restocked && <span className="text-xs text-stone-500" title="병 재고가 0 — 다시 채웠다면 이번 달 국내 수요(품절 배지와 같은 셈)">채우면 </span>}{num(Math.round(r.demand))}병{Math.round(r.demand) !== Math.round(r.demandNow) && <div className="text-xs text-stone-500">지금 {num(Math.round(r.demandNow))}병</div>}</Td>
                   <Td right>{r.sellThrough != null ? <>
                     {wonFull(r.sellThrough)}
-                    {r.edge === 'cap' && <div className="text-xs text-stone-500" title="기준가 × 4(정책 D와 같은 상한)에서도 이 기간에 다 팔린다">상한 — 그래도 다 팔림</div>}
-                    {r.edge === 'floor' && <div className="text-xs text-stone-500" title="이익 나는 바닥 값(정책 D와 같은 바닥)에서도 이 기간에 다 못 판다(계절 없는 어림)">바닥 — 그래도 남음{r.coverMonths != null ? ` · ${monthsText(r.coverMonths)}` : ''}</div>}
+                    {r.edge === 'cap' && <div className="text-xs text-stone-500" title={`기준가 × ${PRICE_POLICY.drainMax}(정책 D와 같은 상한)에서도 이 기간에 다 팔린다`}>상한 — 그래도 다 팔림</div>}
+                    {r.edge === 'floor' && <div className="text-xs text-stone-500" title={`바닥 값(기준가 × ${PRICE_POLICY.drainMin} · 이익 나는 값 중 높은 쪽 — 정책 D와 같은 바닥)에서도 이 기간에 다 못 판다(계절 없는 어림)`}>바닥 — 그래도 남음{r.coverMonths != null ? ` · ${monthsText(r.coverMonths)}` : ''}</div>}
                     {r.alt && <div className="text-xs text-amber-800 dark:text-amber-300" title={`병만 센 값과 병 + 맞는 원액으로 센 값이 ${SUPPLY_GAP_RATIO}배 넘게 다르다. ${r.autoRestock ? '자동 납품은 병을 판매 몇 개월 치만 채우므로 병 재고만 보면 늘 모자라 보이고(값을 올리라), 맞는 통 · 탱크 원액까지 보면 넉넉해 보인다(내리라).' : '이 제품은 자동 납품을 켜지 않아 병입한 만큼만 판다 — 맞는 통 · 탱크 원액은 병입해야 공급이 된다.'} 어느 쪽이 맞는지는 그 원액을 얼마 동안 팔 생각인가에 달렸다 — 「공급을 팔 기간」을 늘려 보라`}>{r.alt.supply === 'bottles' ? '병만 보면' : '원액까지 보면'} {wonFull(r.alt.price)}{r.alt.edge === 'cap' ? '(상한)' : r.alt.edge === 'floor' ? '(바닥)' : ''} — {r.autoRestock ? '자동 납품이 병을 조금씩 채워서' : '아직 병입하지 않은 원액'}</div>}
                     {r.nearNow ? <div className="text-xs text-stone-600 dark:text-stone-400" title="지금 값의 ±5% 안">≈ 지금 값</div>
                       : !r.autoPrice && r.sellThrough !== r.draft && <button className="ml-1 text-xs underline decoration-dotted" onClick={() => setDraft(r.id, r.sellThrough!)} aria-label={`${r.name} 다 팔 값을 고치는 값으로`}>이 값으로</button>}

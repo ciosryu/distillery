@@ -65,7 +65,7 @@ export const PRICE_POLICY = {
   /** `[튜닝]` [결정 #464] 「들어올 원액」 — 탱크 원액 제품의 생산 흐름을 보는 달 수(이 기간 생산이 0이면 세지 않는다) · 「탱크에 남는 몫」을 보는 달 수(`[잠정]` — 통입은 몇 달에 한 번 몰아서 한다) */
   inflowMonths: 3,
   inflowShareMonths: 12,
-  drainMin: 0.6,
+  drainMin: 0.75, // `[튜닝 · 잠정]` [결정 #505] D 바닥(기준가 배수) 0.6 → 0.75 — 실제 바닥은 이것과 「병당 공헌 > 0」 중 높은 쪽(`drainFloor`). BAL 160시드([결정 #507])에서 X0RD 표준 Hard가 문턱 ㄴ 밖이면 0.8로 다시 여쭌다
   drainMax: 4, // `[튜닝]` D 상한(기준가 배수) — 코어 POLICY_FACTOR_LIMITS(0.6 ~ 2)와 따로 둔다(ARCH (나) 안)
 } as const;
 
