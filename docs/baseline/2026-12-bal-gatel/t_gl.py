@@ -80,8 +80,25 @@ for t in ('standard', 'micro'):
             ok1, b_, w_, nb = l1(key, fr); ok4, c4 = l4(key)
             P(f"| {nm}{' · 묶음 규칙 없음(참고)' if not fr else ''} | {', '.join(b_) or '—'} | {', '.join(w_) or '—'} | {nb} | {'통과' if ok1 else '**불통과**'} | {', '.join(c4) or '—'} | {'통과' if ok4 else '**불통과**'} |")
             if key == 'v' and fr: verdict[t] = (ok1, ok4)
+# README §4 「180개월 기준과 통과 여부가 갈리면 두 값을 함께 적는다」 — 참고 지표(판정에 쓰지 않음) · 같은 raw의 180개월 순자산 차 중앙 ÷ 기본 문턱 · 자르기 없음
+v180 = {}
+for t in ('standard', 'micro'):
+    S = BASE_S[t]; pol, _ = load(t); base = pol['L0F']; r180 = {}
+    for p in ORDER:
+        d = [pol[p][s]['n180'] - base[s]['n180'] for s in range(1, 41)]
+        r180[p] = dict(v=med(d) / S, w=sum(x > 0 for x in d))
+    cnt = [p for p in ORDER if p not in REPORT_ONLY]
+    better = [p for p in cnt if r180[p]['v'] >= 0.10]; worse = [p for p in cnt if r180[p]['v'] <= -0.10]
+    nb = len({FAM[p] for p in better}); ok1 = nb >= 2 and len(worse) >= 1
+    c4 = [p for p in cnt if r180[p]['v'] >= 0.05 and r180[p]['w'] >= 28]
+    v180[t] = (ok1, bool(c4))
+    P(f'\n## 참고 — 180개월 순자산 차 ({t} · README §4 · 판정에 쓰지 않음)\n')
+    P('| 행 | 중앙 ÷ 기본 문턱 | 이긴 시드 |'); P('|---|---|---|')
+    for p in ORDER: P(f"| {p}{' (보고만)' if p in REPORT_ONLY else ''} | {r180[p]['v']*100:+.1f}% | {r180[p]['w']}/40 |")
+    P(f"\n- L1: 나은 {', '.join(better) or '—'}(묶음 {nb}) · 나쁜 {', '.join(worse) or '—'} → {'통과' if ok1 else '불통과'} · L4 후보 {', '.join(c4) or '—'} → {'통과' if c4 else '불통과'}")
 P('\n## 묶기 (두 규모 모두 통과해야 봇 몫 통과 · README §2.4)\n')
 for t, (a, b) in verdict.items(): P(f"- {t}: L1 {'통과' if a else '불통과'} · L4 {'통과' if b else '불통과'}")
 allok = all(a and b for a, b in verdict.values())
-P(f"- **게이트 L 봇 몫: {'통과' if allok else '불통과'}**")
+P(f"- **게이트 L 봇 몫: {'통과' if allok else '불통과'}** (주 지표 = 판정 여유 · §2.1)")
+for t, (a, b) in v180.items(): P(f"- 참고 180개월 순자산 차로 셈하면 {t}: L1 {'통과' if a else '불통과'} · L4 {'통과' if b else '불통과'} — 주 지표와 갈리면 README §4대로 두 값을 함께 올린다")
 print('\n'.join(out))
