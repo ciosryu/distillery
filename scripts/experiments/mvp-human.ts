@@ -38,6 +38,7 @@
 //   DV=1 (P8=1과 함께) 이면 Death Valley 생존 경로 묶음(D0~D10, MGT-A)을 돈다 — 대출·비지터 센터·소주 비중·증산·제한적 B2B·설비 시점
 //   GAME_TAGS=1 이면 병입·핸드필이 게임의 보호 태그(protectedCaskIds, #260·#300)를 읽는다(기본 끔 — 변경 전 기준 고정, #281)
 //   RC=1 (P8=1과 함께) 이면 회복 가능성 묶음(R0~R9, G05) · LC=1 이면 후반 자본 배분 묶음(L0~L10, G03). 둘 다 같은 시드 짝 차이·회복 기간 표를 더 낸다
+//   LC=v16 이면 후반 묶음 v16판(L0F ~ L12 — 기준판 X0F · 핵심 전문가 · 납품 배분, late-game-gate §12.3 ⑥) · LC=1은 옛 L0 ~ L10 그대로
 //   LATE=1 (LC=1과 함께) 이면 게이트 L 봇 몫 표(L1 · L4 재료, late-game-gate.md §10)를 더 낸다 — 첫 정책(L0 = 96개월 뒤 바꾸지 않음 = 「고정」) 대비 같은 시드 짝 차이를
 //     S 순자산 문턱(판정 `sNetWorthTarget`) 대비 %로 · 등급이 갈린 시드 · 결과가 모든 시드에서 L0과 같으면 「적용 안 됨 의심」(잠긴 기능 등). 판정 문턱은 쓰지 않는다(오너 승인 전 · 숫자만)
 //   METRICS=1 이면 판정 지표 표(MGT-D, scripts/experiments/metrics.ts)와 자본·유동성 표(MGT-C, capitalCost.ts)를 더 낸다
@@ -131,7 +132,7 @@ const AUTORESTOCK_SCOPE = (process.env.AUTORESTOCK_SCOPE ?? null) as 'label3' | 
 if (AUTORESTOCK_SCOPE && !['label3', 'one'].includes(AUTORESTOCK_SCOPE)) throw new Error(`AUTORESTOCK_SCOPE는 label3|one — 받은 값 ${AUTORESTOCK_SCOPE}`);
 if (AUTORESTOCK_SCOPE && !AUTORESTOCK) throw new Error('AUTORESTOCK_SCOPE는 AUTORESTOCK=1(P8)과 함께만 쓴다');
 
-interface Policy { name: string; /** 「플래그십 출시」 승리 시도 (결정 #320 — 'new' 새 제품 · 'restock' 기존 제품 보충) */ launch?: 'new' | 'restock'; /** 게임 예비 보호(#260 4통 · 'reserve' 144)를 읽는다 — v16 판에서만(옛 판 X0L은 자기 규칙 그대로, 바이트 동일) */ gameTags?: boolean; /** 대형 유통 납품 수락(v16 `y7_retail` — MKT §1-c 규칙 사본): 그 달부터 위스키 제안은 받고 병입 목표에 납품량을 더한다, 다른 범주는 재고 6개월치↑일 때만 */ retailFrom?: number; /** 핵심 전문가 1인(#316): 열리면 이 직군을 고른다 · 'none' = 안 고름 */ specialist?: SpecialistRole | 'none'; soju: 'stock' | 'all'; loans: 'bot' | 'banner' | 'cheap' | 'none'; cut: 'none' | 'onCrisis' | 'at27' | 'y2to5' | 'p3'; visitor: boolean; farm: boolean; bigMalt: boolean; maltB?: number; sojuB?: number; sellNewMake?: boolean; mkt?: [number, number][]; fillEvery?: number; fillStopAt?: number; wipeAt?: number; maltOff?: [number, number]; skipBelow?: number; order?: 'old' | 'young'; labelFrom?: [number, number]; protect?: number; giftshopAt?: number; handfillAt?: number; exportFrom?: number; exportMax?: number; raiseIfCash?: number; exportPrice?: number; autoPrice?: boolean; lineup?: number; newMake?: { from: number; until: number; stock: number }; exportDemand?: boolean; maltFrom?: [number, number]; autoRestock?: number; visitorAt?: number; equipAt?: number; b2b?: { share: number; until: number }; flagship?: boolean; price?: 'table' | 'markup'; markup?: number; sojuOff?: [number, number]; overprod?: [number, number]; loansFrom?: number; fixAt?: number; buyAt?: [number, string][]; repayAt?: number; protectFrom?: [number, number]; salesAt?: number; pricePolicy?: Partial<Record<PriceKey, PriceGoal>>; engineA?: boolean; supplyHint?: boolean; /** 래퍼 고유 정책 값(p8Hooks.ts — interface를 글자로 고치지 않는다) */ ext?: Record<string, unknown>; /** 납품 수락 방식(F7 C-2): 'selective' = 위스키 제안도 재고 6개월치↑일 때만(기본 = 위스키는 늘 받음) */ retailMode?: 'selective' }
+interface Policy { name: string; /** 「플래그십 출시」 승리 시도 (결정 #320 — 'new' 새 제품 · 'restock' 기존 제품 보충) */ launch?: 'new' | 'restock'; /** 게임 예비 보호(#260 4통 · 'reserve' 144)를 읽는다 — v16 판에서만(옛 판 X0L은 자기 규칙 그대로, 바이트 동일) */ gameTags?: boolean; /** 대형 유통 납품 수락(v16 `y7_retail` — MKT §1-c 규칙 사본): 그 달부터 위스키 제안은 받고 병입 목표에 납품량을 더한다, 다른 범주는 재고 6개월치↑일 때만 */ retailFrom?: number; /** 핵심 전문가 1인(#316): 열리면 이 직군을 고른다 · 'none' = 안 고름 */ specialist?: SpecialistRole | 'none'; soju: 'stock' | 'all'; loans: 'bot' | 'banner' | 'cheap' | 'none'; cut: 'none' | 'onCrisis' | 'at27' | 'y2to5' | 'p3'; visitor: boolean; farm: boolean; bigMalt: boolean; maltB?: number; sojuB?: number; sellNewMake?: boolean; mkt?: [number, number][]; fillEvery?: number; fillStopAt?: number; wipeAt?: number; maltOff?: [number, number]; skipBelow?: number; order?: 'old' | 'young'; labelFrom?: [number, number]; protect?: number; giftshopAt?: number; handfillAt?: number; exportFrom?: number; exportMax?: number; raiseIfCash?: number; exportPrice?: number; autoPrice?: boolean; lineup?: number; newMake?: { from: number; until: number; stock: number }; exportDemand?: boolean; maltFrom?: [number, number]; autoRestock?: number; visitorAt?: number; equipAt?: number; b2b?: { share: number; until: number }; flagship?: boolean; price?: 'table' | 'markup'; markup?: number; sojuOff?: [number, number]; overprod?: [number, number]; loansFrom?: number; fixAt?: number; buyAt?: [number, string][]; repayAt?: number; protectFrom?: [number, number]; salesAt?: number; pricePolicy?: Partial<Record<PriceKey, PriceGoal>>; engineA?: boolean; supplyHint?: boolean; /** 래퍼 고유 정책 값(p8Hooks.ts — interface를 글자로 고치지 않는다) */ ext?: Record<string, unknown>; /** 납품 수락 방식(F7 C-2): 'selective' = 위스키 제안도 재고 6개월치↑일 때만(기본 = 위스키는 늘 받음) */ retailMode?: 'selective'; /** 후반 납품 배분(G03 v16 · late-game-gate §12.3 ⑥): [달, 방식] — 그 달부터 'selective' = 위스키 제안도 재고 6개월치↑일 때만 · 'off' = 새 제안을 받지 않음(맺은 계약은 그대로 간다) */ retailLate?: [number, 'selective' | 'off'] }
 /** 자동 가격 3정책(#288 — AP3) 봇 흉내: 범주별로 고른다. 플래그십 제품은 따로 */
 /** 자동 가격 3정책(결정 #291) — 엔진 이름과 1:1: A = 'turnover'(#200) · B = 'profit'(다기간 B′) · C = 'premium'(목표 배수 유지) */
 type PriceGoal = 'A' | 'B' | 'C' | 'D'; // D = 'drain'(#1295 — 「n개월에 다 팔 값」 · MGT B 수리 측정 2026-11-28)
@@ -382,6 +383,27 @@ const LC_POLICIES: Policy[] = [
   P8('L9 마케팅 600만(96개월부터)', { mkt: MKT_LATE }),
   P8('L10 플래그십 병입(= X19)', { ...FL }),
 ];
+/**
+ * LC=v16 — 후반 자본 배분 묶음 v16판(late-game-gate.md §12.3 ⑥ · [결정 #524] · 판정 전에 BAL이 고정 — [결정 #278]).
+ * 기준판 = 승리 출시판 X0F([결정 #487] R1 — 출시 + 게임 예비 4통 + 대형 유통 납품 84~ + 핵심 전문가 영업). 모든 행이 X0F 위에서 96개월 뒤 하나만 바꾼다.
+ * 옛 L 목록과 견주게 번호를 맞췄다: L4 영업(v16 채용 잠금 — 적용 안 됨)은 핵심 전문가 다른 두 직군(L4W · L4B, 120개월 · 기준 = 영업)으로,
+ * L10 플래그십 병입은 기준판이 이미 출시하므로 뺐고, 대형 유통 납품 배분(L11 · L12)을 더했다. LC=1은 옛 목록 그대로(바이트 같음).
+ */
+const LC_V16_POLICIES: Policy[] = [
+  P8('L0F X0F(96개월 뒤 아무것도 안 함 = 고정)', { ...X0F }),
+  P8('L1F 랙 숙성고 +100통(96개월, 1.5억)', { ...X0F, buyAt: [[96, 'warehouse_rack_100']] }),
+  P8('L2F 더니지 숙성고 +45통(96개월, 1.2억)', { ...X0F, buyAt: [[96, 'warehouse_dunnage_45']] }),
+  P8('L3F VIP 라운지(108개월, 2억·월 400만)', { ...X0F, buyAt: [[108, 'visitor_vip']] }),
+  P8('L4W 핵심 전문가 숙성고 매니저(120개월 · 영업 대신)', { ...X0F, specialist: 'warehouse' }),
+  P8('L4B 핵심 전문가 마스터 블렌더(120개월 · 영업 대신)', { ...X0F, specialist: 'blender' }),
+  P8('L5F 증산 6배치(96개월)', { ...X0F, maltFrom: [96, 6] }),
+  P8('L6F L5F + 랙 숙성고(96개월)', { ...X0F, maltFrom: [96, 6], buyAt: [[96, 'warehouse_rack_100']] }),
+  P8('L7F 장기 보유 — 96개월부터 후보 12통 보호', { ...X0F, protectFrom: [96, 12] }),
+  P8('L8F 대출 조기 상환(96개월)', { ...X0F, repayAt: 96 }),
+  P8('L9F 마케팅 600만(96개월부터)', { ...X0F, mkt: MKT_LATE }),
+  P8('L11 납품 선별 — 96개월부터 위스키 제안도 재고 6개월치↑일 때만', { ...X0F, retailLate: [96, 'selective'] }),
+  P8('L12 납품 끊음 — 96개월부터 새 제안 안 받음(맺은 계약은 유지)', { ...X0F, retailLate: [96, 'off'] }),
+];
 const P3_POLICIES: Policy[] = [
   P3('R0 3차 규모 · 사람 기준(배너 대출·비지터 지음)', {}),
   P3('R1 R0 + 비지터 센터 안 지음', { visitor: false }),
@@ -612,9 +634,12 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
 
 /** 대형 유통 납품 수락(F5a — MKT §1-c 봇 규칙 사본): 위스키 제안은 받는다(병입 목표가 납품량을 더한다), 다른 범주는 그 범주 재고가 납품 6개월치↑일 때만. 잠겨 있거나 한도면 행동이 실패하고 그대로 */
 function retail(s: GameState, p: Policy): GameState {
+  const late = p.retailLate && s.month >= p.retailLate[0] ? p.retailLate[1] : undefined; // 없으면 지금 그대로(바이트 같음)
+  if (late === 'off') return s;
+  const selective = p.retailMode === 'selective' || late === 'selective';
   for (const o of [...s.commerce.retailOffers]) {
-    if ((o.category !== 'whisky' || p.retailMode === 'selective') && stockOf(s, o.category) < 6 * o.bottlesPerMonth) continue;
-    if (RETAIL_GATE === 'flow' && o.category === 'whisky' && p.retailMode !== 'selective' && !retailFlowOk(s, p, o.bottlesPerMonth)) continue;
+    if ((o.category !== 'whisky' || selective) && stockOf(s, o.category) < 6 * o.bottlesPerMonth) continue;
+    if (RETAIL_GATE === 'flow' && o.category === 'whisky' && !selective && !retailFlowOk(s, p, o.bottlesPerMonth)) continue;
     const r = applyAction(s, { type: 'acceptRetail', offerId: o.id });
     if (!r.error) s = r.state;
   }
@@ -875,7 +900,7 @@ console.log(GAME_BANKRUPT
   ? '| 정책 | 파산 (게임 규칙, 중앙 월) | 최저 현금 중앙값 (그 달) | 최대 대출 잔액 평균 | 첫 위스키 | 6~9년 차 위스키 판매(병, 평균) | 15년 순자산 평균(생존 판) | 순자산 목표 달성 |\n|---|---|---|---|---|---|---|---|'
   : '| 정책 | 파산 (3개월 규칙, 중앙 월) | 파산 (6개월 규칙, 중앙 월) | 최저 현금 중앙값 (그 달) | 최대 대출 잔액 평균 | 첫 위스키 | 6~9년 차 위스키 판매(병, 평균) | 15년 순자산 평균(3개월 규칙 생존) | 순자산 목표 달성 |\n|---|---|---|---|---|---|---|---|---|');
 const ALL = new Map<string, Row[]>();
-const ALL_RUN = process.env.P8 ? (process.env.DV ? DV_POLICIES : process.env.RC ? RC_POLICIES : process.env.LC ? LC_POLICIES : P8_POLICIES) : process.env.P7 ? P7_POLICIES : process.env.P6 ? P6_POLICIES : process.env.P5 ? P5_POLICIES : process.env.P4 ? P4_POLICIES : process.env.P3 ? P3_POLICIES : POLICIES;
+const ALL_RUN = process.env.P8 ? (process.env.DV ? DV_POLICIES : process.env.RC ? RC_POLICIES : process.env.LC ? (process.env.LC === 'v16' ? LC_V16_POLICIES : LC_POLICIES) : P8_POLICIES) : process.env.P7 ? P7_POLICIES : process.env.P6 ? P6_POLICIES : process.env.P5 ? P5_POLICIES : process.env.P4 ? P4_POLICIES : process.env.P3 ? P3_POLICIES : POLICIES;
 // ONLY=X0,X5 이면 이름의 첫 낱말이 그중 하나인 정책만 돈다(측정 시간 줄이기) — 없으면 묶음 전체
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 // CALIB=1 (P8=1과 함께, B1-MGT-1 재보정 합격선 — 결정 #296 H1~H4): X0와 X0E(같은 판, 자동 가격만 3정책 엔진 A로 켬) 둘만 돌고 판정표를 낸다
@@ -1042,6 +1067,7 @@ if (process.env.RC || process.env.LC) {
 if (process.env.LATE && (process.env.RC || process.env.LC)) {
   // 게이트 L 봇 몫(late-game-gate.md §10 · [결정 #274]) — 숫자만 낸다. 합격 문턱(L1 「목표의 10%」 · L4 「시드 70%」)은 오너 승인 전이라 여기서 판정하지 않는다
   const base = ALL.get(RUN[0]!.name) ?? [];
+  if (!/^[LR]0/.test(RUN[0]!.name)) console.log(`\n⚠ 기준(고정)이 L0(R0)이 아니다 — ${RUN[0]!.name}. ONLY로 L0을 뺐으면 아래 차이는 이 정책 대비다`);
   const sOf = (r: Row) => r.gv?.st ?? GRADE.sNetWorthV16[TIER] ?? NaN; // 판정이 없는 판(승리 전 180개월)은 규모별 기본 문턱(미룬 개월 가산 없음)
   const gradeOf = (r: Row) => r.gv?.grade ?? (r.outcome.survived ? '-' : '파산');
   console.log(`\n게이트 L 봇 몫 — 기준(고정) = ${RUN[0]!.name} · 시드 ${base.length} · 차이 = 같은 시드 짝(정책 − 기준)의 판 끝 순자산 · % = 그 판의 S 순자산 문턱(판정 sNetWorthTarget · 판정 없는 판은 규모별 기본 문턱 GRADE.sNetWorthV16) 대비`);
