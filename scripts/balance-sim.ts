@@ -10,6 +10,7 @@ import { EXPORT_MARKETS, EXPORT_SALES } from '../src/sim/content/exports';
 import type { ExportMarketId } from '../src/sim/types';
 import { applyDifficulty, applyMgtKnobs, mgtPolicy } from './experiments/mgtKnobs';
 import { applyMktKnobs } from './experiments/mktKnobs';
+// 확인 시드(#519): SEED_FROM=41 이면 시드 41부터 「시드수」개 — 기본 1(끄면 출력 그대로)
 // TECH-02 판정 도구 통일 (MGT AP3-MGT-1, ARCH 검토): METRICS=1 이면 게임 순자산(progress.netWorth — MVP 판정·P8과 같은 정의)으로 센 1위 분포를 덧붙인다. 기본 출력은 그대로
 import { netWorth as gameNetWorth } from '../src/sim/progress';
 applyMgtKnobs(); // MGT 실험 손잡이 (T-0) — 환경 변수가 없으면 아무 일도 하지 않는다
@@ -65,6 +66,11 @@ const DF_SOUVENIR_BOTTLES = Number(process.env.DF_SOUVENIR_BOTTLES ?? 300);
  *  strict: 버틸 개월 < 24면 긴축 — loose 전부 + 몰트 배치를 월 3까지 줄인다. 긴축이 풀리면 마케팅 · 몰트 배치를 되돌린다 */
 const LEAN = process.env.LEAN as 'loose' | 'strict' | undefined;
 if (LEAN && LEAN !== 'loose' && LEAN !== 'strict') throw new Error(`LEAN=${LEAN} — loose · strict 중 하나`);
+/** SEED_FROM=<정수 ≥ 1> ([결정 #519] ① · 확인 시드용 · 기본 꺼짐 · 끄면 바이트 같음): 시드를 1부터가 아니라 이 값부터 「시드수」개 돌린다(예: `SEED_FROM=41 … 40` = 시드 41 ~ 80).
+ *  켜면 출력 앞쪽에 시드 범위 한 줄을 덧붙인다. 시드마다의 판은 시작점과 무관하다(같은 시드 = 같은 판) */
+const SEED_FROM = process.env.SEED_FROM != null ? Number(process.env.SEED_FROM) : 1;
+if (!(Number.isInteger(SEED_FROM) && SEED_FROM >= 1)) throw new Error(`SEED_FROM=${process.env.SEED_FROM} — 1 이상의 정수`);
+if (process.env.SEED_FROM != null) console.log(`시드 범위 = ${SEED_FROM} ~ ${SEED_FROM + SEEDS - 1}`);
 const START_CASH = process.env.START_CASH != null ? Number(process.env.START_CASH) : undefined;
 if (START_CASH != null && !(START_CASH > 0)) throw new Error(`START_CASH=${process.env.START_CASH} — 0보다 큰 원 단위 수`);
 const LEAN_RUNWAY = LEAN === 'strict' ? 24 : 12;
@@ -656,7 +662,7 @@ const tallyTie = (rs: Result[], into: Record<string, number>) => {
   const winners = rs.filter((r) => !r.bankrupt && r.netWorth >= (best.netWorth >= 0 ? best.netWorth * TIE_BAND : best.netWorth / TIE_BAND));
   for (const w of winners) into[w.strategy] = (into[w.strategy] ?? 0) + 1 / winners.length;
 };
-for (let seed = 1; seed <= SEEDS; seed++) {
+for (let seed = SEED_FROM; seed < SEED_FROM + SEEDS; seed++) {
   const rs = list.map((st) => play(st, seed));
   rs.forEach((r) => results[r.strategy].push(r));
   tally(rs, 'netWorth', wins);

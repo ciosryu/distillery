@@ -1,0 +1,12 @@
+| 입지 | 7억 전멸 시드 | 5억 전멸 시드(참고) | 7억 전략 파산 | 5억 전략 파산 | 5→7억 구한 판 · 새로 죽은 판 |
+|---|---|---|---|---|---|
+| KR | 0 | 0 | brand 2 · hybrid 0 · expand 3 · grain 0 · site 0 | brand 10 · hybrid 8 · expand 16 · grain 1 · site 6 | 37 · 1 |
+| KR-andong | 0 | 0 | brand 0 · hybrid 0 · expand 2 · grain 0 | brand 3 · hybrid 1 · expand 12 · grain 0 | 15 · 1 |
+| KR-jeju | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 40 · site 0 | brand 0 · hybrid 0 · expand 0 · grain 40 · site 0 | 0 · 0 |
+| JP | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 17 | brand 2 · hybrid 1 · expand 4 · grain 0 · site 7 | 10 · 13 |
+| JP-kansai | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 1 | 1 · 0 |
+| JP-hokkaido | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 0 | brand 3 · hybrid 2 · expand 4 · grain 5 · site 1 | 15 · 0 |
+| TW | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 | brand 0 · hybrid 0 · expand 1 · grain 3 | 4 · 0 |
+| TW-kinmen | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 | brand 0 · hybrid 0 · expand 0 · grain 1 | 1 · 0 |
+
+7억 · 시드 41 ~ 80 · 8입지 전멸 시드 합계 = 0 → 확인 통과
