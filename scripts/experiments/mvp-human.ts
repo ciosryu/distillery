@@ -38,6 +38,8 @@
 //   DV=1 (P8=1과 함께) 이면 Death Valley 생존 경로 묶음(D0~D10, MGT-A)을 돈다 — 대출·비지터 센터·소주 비중·증산·제한적 B2B·설비 시점
 //   GAME_TAGS=1 이면 병입·핸드필이 게임의 보호 태그(protectedCaskIds, #260·#300)를 읽는다(기본 끔 — 변경 전 기준 고정, #281)
 //   RC=1 (P8=1과 함께) 이면 회복 가능성 묶음(R0~R9, G05) · LC=1 이면 후반 자본 배분 묶음(L0~L10, G03). 둘 다 같은 시드 짝 차이·회복 기간 표를 더 낸다
+//   LATE=1 (LC=1과 함께) 이면 게이트 L 봇 몫 표(L1 · L4 재료, late-game-gate.md §10)를 더 낸다 — 첫 정책(L0 = 96개월 뒤 바꾸지 않음 = 「고정」) 대비 같은 시드 짝 차이를
+//     S 순자산 문턱(판정 `sNetWorthTarget`) 대비 %로 · 등급이 갈린 시드 · 결과가 모든 시드에서 L0과 같으면 「적용 안 됨 의심」(잠긴 기능 등). 판정 문턱은 쓰지 않는다(오너 승인 전 · 숫자만)
 //   METRICS=1 이면 판정 지표 표(MGT-D, scripts/experiments/metrics.ts)와 자본·유동성 표(MGT-C, capitalCost.ts)를 더 낸다
 //   티어 손잡이(TIER_OVERHEAD·TIER_EQUITY·TIER_WAREHOUSE·GOAL_MULT, mgtKnobs.ts — MGT-B)도 함께 쓸 수 있다
 //   VERDICT=1 이면 게임 판정 등급 표(`progress.verdict` — mgt-x0r `#G v`와 같은 값)를 더 낸다. METRICS 「등급」(metrics.ts, 옛 #263 ①안)과 다른 정의 — BAL B0 대조
@@ -57,7 +59,7 @@ import { specialistOffers, type SpecialistRole } from '../../src/sim/hr';
 if (process.env.RULES === 'legacy') setDefaultRulesVersion('legacy-v15');
 import { EVENTS } from '../../src/sim/content/events';
 import { cashAlert } from '../../src/ui/alerts';
-import { campaignMinOakMonths, netWorth, netWorthLegacy } from '../../src/sim/progress';
+import { campaignMinOakMonths, GRADE, netWorth, netWorthLegacy } from '../../src/sim/progress';
 import { usesObservedValuation } from '../../src/sim/valuation';
 import type { Cask, Product } from '../../src/sim/types';
 import { knownReads } from '../../src/sim/blendTable';
@@ -1035,6 +1037,30 @@ if (process.env.RC || process.env.LC) {
     }
     console.log(`| ${p.name} | ${eok(m)} · t ${t.toFixed(1)} · ${d.filter((x) => x > 0).length}/${d.length} | ${rows.filter((r) => r.outcome.survived).length}/${rows.length} | ${p.fixAt ?? '—'} | ${rec} |`);
   }
+}
+
+if (process.env.LATE && (process.env.RC || process.env.LC)) {
+  // 게이트 L 봇 몫(late-game-gate.md §10 · [결정 #274]) — 숫자만 낸다. 합격 문턱(L1 「목표의 10%」 · L4 「시드 70%」)은 오너 승인 전이라 여기서 판정하지 않는다
+  const base = ALL.get(RUN[0]!.name) ?? [];
+  const sOf = (r: Row) => r.gv?.st ?? GRADE.sNetWorthV16[TIER] ?? NaN; // 판정이 없는 판(승리 전 180개월)은 규모별 기본 문턱(미룬 개월 가산 없음)
+  const gradeOf = (r: Row) => r.gv?.grade ?? (r.outcome.survived ? '-' : '파산');
+  console.log(`\n게이트 L 봇 몫 — 기준(고정) = ${RUN[0]!.name} · 시드 ${base.length} · 차이 = 같은 시드 짝(정책 − 기준)의 판 끝 순자산 · % = 그 판의 S 순자산 문턱(판정 sNetWorthTarget · 판정 없는 판은 규모별 기본 문턱 GRADE.sNetWorthV16) 대비`);
+  console.log('| 정책(적응) | 차이 중앙 | 문턱 대비 중앙 | 차이 범위(최소 ~ 최대) | 이긴 시드 | 등급이 갈린 시드 | 적용 |');
+  console.log('|---|---|---|---|---|---|---|');
+  const wins: boolean[][] = [];
+  for (const p of RUN.slice(1)) {
+    const rows = ALL.get(p.name) ?? [];
+    const d = rows.map((r, i) => r.outcome.netWorth - base[i]!.outcome.netWorth);
+    const pc = rows.map((_r, i) => d[i]! / sOf(base[i]!)).filter(Number.isFinite);
+    const same = rows.every((r, i) => r.outcome.netWorth === base[i]!.outcome.netWorth && gradeOf(r) === gradeOf(base[i]!));
+    const split = rows.filter((r, i) => gradeOf(r) !== gradeOf(base[i]!)).length;
+    wins.push(d.map((x) => x > 0));
+    console.log(`| ${p.name} | ${eok(med(d))} | ${pc.length ? `${(med(pc) * 100).toFixed(1)}%` : '—'} | ${eok(Math.min(...d))} ~ ${eok(Math.max(...d))} | ${d.filter((x) => x > 0).length}/${d.length} | ${split}/${rows.length} | ${same ? '적용 안 됨 의심(모든 시드 L0과 같음)' : '바뀜'} |`);
+  }
+  // L4 재료: 시드마다 「적응 정책 중 하나라도 고정보다 나은가」(가장 좋은 적응 대 고정) — 사후 최선이라 낙관 쪽 상한이다(정책을 미리 고른 것이 아님)
+  const n = base.length;
+  const anyWin = Array.from({ length: n }, (_, i) => wins.some((w) => w[i]));
+  console.log(`\nL4 재료: 적응 정책 중 하나라도 고정(${RUN[0]!.name.split(' ')[0]})보다 순자산이 높은 시드 ${anyWin.filter(Boolean).length}/${n} — 시드마다 사후 최선을 고른 값이라 상한으로 읽는다. 정책별 「이긴 시드」는 위 표`);
 }
 
 if (process.env.SPLIT) {
