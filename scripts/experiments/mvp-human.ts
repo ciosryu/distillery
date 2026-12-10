@@ -39,6 +39,7 @@
 //   GAME_TAGS=1 이면 병입·핸드필이 게임의 보호 태그(protectedCaskIds, #260·#300)를 읽는다(기본 끔 — 변경 전 기준 고정, #281)
 //   RC=1 (P8=1과 함께) 이면 회복 가능성 묶음(R0~R9, G05) · LC=1 이면 후반 자본 배분 묶음(L0~L10, G03). 둘 다 같은 시드 짝 차이·회복 기간 표를 더 낸다
 //   LC=v16 이면 후반 묶음 v16판(L0F ~ L12 — 기준판 X0F · 핵심 전문가 · 납품 배분, late-game-gate §12.3 ⑥) · LC=1은 옛 L0 ~ L10 그대로
+//   LATE=seeds 이면 LATE 표에 더해 시드별 줄(등급 · 판정 달 · 판정 순자산 · S 문턱 · 180개월 순자산)을 낸다
 //   LATE=1 (LC=1과 함께) 이면 게이트 L 봇 몫 표(L1 · L4 재료, late-game-gate.md §10)를 더 낸다 — 첫 정책(L0 = 96개월 뒤 바꾸지 않음 = 「고정」) 대비 같은 시드 짝 차이를
 //     S 순자산 문턱(판정 `sNetWorthTarget`) 대비 %로 · 등급이 갈린 시드 · 결과가 모든 시드에서 L0과 같으면 「적용 안 됨 의심」(잠긴 기능 등). 판정 문턱은 쓰지 않는다(오너 승인 전 · 숫자만)
 //   METRICS=1 이면 판정 지표 표(MGT-D, scripts/experiments/metrics.ts)와 자본·유동성 표(MGT-C, capitalCost.ts)를 더 낸다
@@ -1086,6 +1087,26 @@ if (process.env.LATE && (process.env.RC || process.env.LC)) {
   const n = base.length;
   const anyWin = Array.from({ length: n }, (_, i) => wins.some((w) => w[i]));
   console.log(`\nL4 재료: 적응 정책 중 하나라도 고정(${RUN[0]!.name.split(' ')[0]})보다 순자산이 높은 시드 ${anyWin.filter(Boolean).length}/${n} — 시드마다 사후 최선을 고른 값이라 상한으로 읽는다. 정책별 「이긴 시드」는 위 표`);
+  // 판정 여유(BAL 요청 · §12.1 「결과 = ① 승리 판정 + ② 180개월(참고)」): 여유 = 판정 순자산 − 그 판 S 문턱(gv.nw − gv.st · 미룸 몫 포함).
+  // 판정 없는 판(승리 전 180개월)은 180개월 순자산 − 규모별 기본 문턱으로 대신한다 — 짝 한쪽만 판정이면 「섞인 짝」으로 센다. 위 표(180개월 순자산 차)는 바이트 그대로 둔다
+  const margin = (r: Row) => (r.gv ? r.gv.nw - (r.gv.st ?? GRADE.sNetWorthV16[TIER] ?? NaN) : r.outcome.netWorth - (GRADE.sNetWorthV16[TIER] ?? NaN));
+  console.log(`\n판정 여유 차 — 같은 시드 짝(정책 − 기준)의 (판정 순자산 − S 문턱) · % = 기준판 그 판 S 문턱 대비 · 판정 없는 판은 180개월 순자산 − 기본 문턱`);
+  console.log('| 정책(적응) | 여유 차 중앙 | 문턱 대비 중앙 | 여유 차 범위 | 이긴 시드 | 섞인 짝(한쪽만 판정) | 판정 달 차 중앙 |');
+  console.log('|---|---|---|---|---|---|---|');
+  for (const p of RUN.slice(1)) {
+    const rows = ALL.get(p.name) ?? [];
+    const d = rows.map((r, i) => margin(r) - margin(base[i]!));
+    const pc = rows.map((_r, i) => d[i]! / sOf(base[i]!)).filter(Number.isFinite);
+    const mixed = rows.filter((r, i) => !!r.gv !== !!base[i]!.gv).length;
+    const dm = rows.map((r, i) => (r.gv && base[i]!.gv ? r.gv.month - base[i]!.gv!.month : NaN)).filter(Number.isFinite);
+    console.log(`| ${p.name} | ${eok(med(d))} | ${pc.length ? `${(med(pc) * 100).toFixed(1)}%` : '—'} | ${eok(Math.min(...d))} ~ ${eok(Math.max(...d))} | ${d.filter((x) => x > 0).length}/${d.length} | ${mixed}/${rows.length} | ${dm.length ? `${med(dm) >= 0 ? '+' : ''}${med(dm)}개월` : '—'} |`);
+  }
+  if (process.env.LATE === 'seeds') {
+    // 시드별 줄(BAL이 따로 셈) — 정책 · 시드 · 등급 · 판정 달 · 판정 순자산 · 그 판 S 문턱 · 180개월 순자산(원)
+    console.log('\n| 정책 | 시드 | 등급 | 판정 달 | 판정 순자산 | S 문턱 | 180개월 순자산 |');
+    console.log('|---|---|---|---|---|---|---|');
+    for (const p of RUN) (ALL.get(p.name) ?? []).forEach((r, i) => console.log(`| ${p.name.split(' ')[0]} | ${i + 1} | ${gradeOf(r)} | ${r.gv?.month ?? '—'} | ${r.gv?.nw ?? '—'} | ${r.gv?.st ?? '—'} | ${r.outcome.netWorth} |`));
+  }
 }
 
 if (process.env.SPLIT) {
