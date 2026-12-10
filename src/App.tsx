@@ -28,6 +28,7 @@ import { Production } from './ui/panels/Production';
 import { Sales } from './ui/panels/Sales';
 import { Staff } from './ui/panels/Staff';
 import { Warehouse } from './ui/panels/Warehouse';
+import { TurnBrief } from './ui/TurnBrief';
 
 /**
  * 시나리오가 끈 시스템의 탭은 숨긴다 (S-8) — 키가 없으면 늘 보인다.
@@ -200,6 +201,8 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-4">
+        {/* 이번 달 소식 창(고정 겹창) — 진행 뒤 고를 것 · 이벤트 · 새 기능이 있으면(5차 오너 요청). 증류소 탭에만 있어 다른 탭에서 진행하면 증류소로 갈 때까지 안 떴다([결정 #525] 대리 판 막힘 ①) — 탭과 무관하게 여기서 그린다. 시나리오 판이 아니면 스스로 아무것도 그리지 않는다 */}
+        {!planOpen && <TurnBrief />}
         {/* [결정 #433] 「명작」 칭호를 받은 달에도 결과 화면을 다시 띄운다(오너 선택 #422 그대로) — 닫기는 같은 버튼(acknowledgeVerdict가 명작을 먼저 닫는다) */}
         {s.progress.verdict && (!s.progress.verdict.acknowledged || (s.progress.masterpiece != null && !s.progress.masterpiece.acknowledged)) && !planOpen && (
           <div className="mb-4">
