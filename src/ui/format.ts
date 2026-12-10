@@ -22,4 +22,6 @@ export const wonFull = (v: number) => `${Math.round(v).toLocaleString('ko-KR')}�
 export const pct = (v: number, digits = 1) => `${(v * 100).toFixed(digits)}%`;
 export const liters = (v: number) => `${v.toLocaleString('ko-KR', { maximumFractionDigits: v < 100 ? 1 : 0 })}L`;
 export const num = (v: number, digits = 0) => v.toLocaleString('ko-KR', { maximumFractionDigits: digits });
+/** [결정 #523] 화면에 보이는 품질(추정값 포함)은 100에서 자른다 — 표시만. `knownProductQuality` 자체는 자르지 않는다(자동 가격이 읽는 값 · 시뮬 출력 불변). 100을 넘는 원인(병입 때 추정 결합)은 최종 시험 뒤 조사 */
+export const qualityShown = (q: number): number => Math.min(100, q);
 export const months = (m: number) => (m >= 12 ? `${Math.floor(m / 12)}년 ${m % 12}개월` : `${m}개월`);
