@@ -35,4 +35,34 @@ SEED_FROM=41 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all <지역>
 
 **손잡이 검사(측정 전 · 통과):** ㄱ. `SEED_FROM` 없음 `DIAG=1 … 2 120 all KR` stdout · stderr가 main 462f77e0과 바이트 같음 · ㄴ. `SEED_FROM=1`은 stdout 첫 줄 「시드 범위 = 1 ~ 2」만 더해지고 나머지 · stderr 바이트 같음 · ㄷ. `SEED_FROM=2 … 1`의 DIAG 5줄 = 2시드 실행의 시드 2 줄 5개와 같음.
 
-(측정 결과는 측정 뒤에 채운다)
+명령 · 시간: [`raw/META.txt`](raw/META.txt)(16잡 rc=0 · 30분 · 커밋 05b829be = main 462f77e0 + 손잡이 + 이 README) · 표: [`out.txt`](out.txt) · 도구: [`t_c7c.py`](t_c7c.py)(DIAG JSON으로 세고 stdout 「전멸 n」과 assert로 맞댐 · 시드 41 ~ 80이 모두 들었는지 assert).
+
+### 5.1 판정
+
+**7억 · 시드 41 ~ 80 · 8입지 전멸 시드 합계 0 → 확인 통과**([결정 #519]: 값 PR ③으로 간다).
+
+| 입지 | 7억 전멸 시드 | 5억 전멸 시드(참고) | 7억 전략 파산 | 5억 전략 파산 | 5→7억 구한 판 · 새로 죽은 판 |
+|---|---|---|---|---|---|
+| KR | 0 | 0 | brand 2 · hybrid 0 · expand 3 · grain 0 · site 0 | brand 10 · hybrid 8 · expand 16 · grain 1 · site 6 | 37 · 1 |
+| KR-andong | 0 | 0 | brand 0 · hybrid 0 · expand 2 · grain 0 | brand 3 · hybrid 1 · expand 12 · grain 0 | 15 · 1 |
+| KR-jeju | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 40 · site 0 | brand 0 · hybrid 0 · expand 0 · grain 40 · site 0 | 0 · 0 |
+| JP | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 17 | brand 2 · hybrid 1 · expand 4 · grain 0 · site 7 | 10 · 13 |
+| JP-kansai | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 1 | 1 · 0 |
+| JP-hokkaido | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 0 | brand 3 · hybrid 2 · expand 4 · grain 5 · site 1 | 15 · 0 |
+| TW | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 | brand 0 · hybrid 0 · expand 1 · grain 3 | 4 · 0 |
+| TW-kinmen | 0 | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 | brand 0 · hybrid 0 · expand 0 · grain 1 | 1 · 0 |
+
+(파산 = 판 수 / 40 · 「구한 판 · 새로 죽은 판」= 같은 시드 · 같은 전략 짝에서 5억 파산 → 7억 생존 · 그 반대)
+
+### 5.2 읽기
+
+1. **판정은 통과지만 이 확인 묶음은 7억을 가르지 못한다 — 같은 시드 41 ~ 80에서 5억도 전멸 0이다.** 시드 1 ~ 40의 전멸(5억 KR · 안동 시드 5 · 37, 6억 KR 시드 37)은 그 묶음에 든 드문 경계 판이었고, 시드 41 ~ 80에는 그런 판이 없다. 곧 이 확인이 말하는 것은 「7억에서 새 전멸 판이 나오지 않았다」까지이고, 「7억이어야 한다」(5 · 6억은 안 된다)는 여전히 시드 1 ~ 40 두 판(5 · 37)에만 기대고 있다. 두 묶음을 합치면 7억 전멸 0 / 80 → 시드당 전멸 확률 ≤ 약 3.7%(95% · 「3의 규칙」), 5억 2 / 80 · 6억 1 / 40(시드 41 ~ 80의 6억은 재지 않음).
+2. **7억은 전략 파산을 크게 줄인다(전멸과 별개):** KR 합계 41 → 5 · 안동 16 → 2 · 홋카이도 15 → 0. 짝으로 KR 구한 판 37 · 새로 죽은 판 1 — 시드 1 ~ 40(5 → 6억 KR 24 · 1)과 같은 방향.
+3. **JP 입지 전략(site)은 또 반대로 움직인다(파산 7 → 17 · 새로 죽은 판 13).** 시드 1 ~ 40에서 ARCH가 확인한 봇 대본의 현금 문턱(전용 증류기 지원형 위탁생산 수락 · cash67 §4.2-4)과 같은 모양이다 — 읽는 법(§2)대로 현금 비교에 쓰지 않고, 대본 조건(`[제안 P-BAL-16]`)은 [결정 #520]으로 얼리 액세스 뒤다. 전멸 판정에는 닿지 않는다(JP 다른 4전략 파산 0).
+4. **제주 grain 40 / 40 파산은 현금과 무관하다**(5 · 7억 모두 · 시드 1 ~ 40 7억 기록 `cash67/raw/cash7-KR-jeju.txt`도 40 / 40). 전멸에는 닿지 않고(다른 4전략 생존) 이 측정 범위 밖이다 — 기록만 한다 `[원인 미확인]`.
+5. **지배 경고(≥ 36 / 40, 서술):** 7억 JP 38 · 홋카이도 40(expand) — 시드 1 ~ 40과 같다. TW brand 32 · 금문 32는 경고 문턱 아래. [결정 #520]으로 얼리 액세스 뒤.
+
+### 5.3 반론 · 한계
+
+- 반론: 「확인 묶음에서 5억도 통과했으니 7억 근거는 시드 1 ~ 40 두 판뿐 — 5억 또는 6억으로도 충분하다」고 볼 수 있다. BAL은 그렇게 읽지 않는다 — [결정 #519]의 판정 규칙은 「7억에서 전멸 0」이고, 낮은 값을 다시 고르면 고르기와 확인을 섞는 것이다. 다만 오너 판단 재료로 PM에 함께 알린다.
+- 봇 기준 · 샌드박스만 · 캠페인 시작 현금 무관(§3).
