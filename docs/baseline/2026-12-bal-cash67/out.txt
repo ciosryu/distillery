@@ -1,0 +1,109 @@
+## ① 전멸 시드 · ② 전략별 파산 · ③ 시가 1위 몫 (n / 40)
+
+| 입지 | 시작 현금 | 전멸(시드) | 파산 site · brand · hybrid · expand · grain | 시가 1위 분포 | 공동 1위(#91) | 지배(≥ 36) |
+|---|---|---|---|---|---|---|
+| KR | 5억 | 2 (5, 37) | 6 · 9 · 9 · 15 · 6 | brand 15 · hybrid 2 · expand 2 · grain 4 · site 15 · 전멸 2 | brand 11.2 · hybrid 3.8 · expand 1.8 · grain 3.5 · site 17.7 · 전멸 2 | — |
+| KR | 6억 | 1 (37) | 4 · 4 · 3 · 9 · 2 | brand 7 · hybrid 6 · expand 1 · grain 2 · site 23 · 전멸 1 | brand 7.2 · hybrid 6.7 · expand 1.5 · grain 2.5 · site 21.2 · 전멸 1 | — |
+| KR | 7억 | 0 | 1 · 2 · 1 · 5 · 1 | brand 5 · hybrid 5 · expand 5 · grain 1 · site 24 | brand 3.7 · hybrid 8 · expand 3.8 · grain 1 · site 23.5 | — |
+| KR | 8억 | 0 | 1 · 1 · 0 · 4 · 0 | brand 11 · hybrid 5 · expand 1 · site 23 | brand 11 · hybrid 6.7 · expand 0.3 · grain 1 · site 21 | — |
+| KR-andong | 5억 | 2 (5, 37) | — · 4 · 3 · 8 · 3 | brand 15 · hybrid 10 · expand 9 · grain 4 · 전멸 2 | brand 13.7 · hybrid 12.7 · expand 7.2 · grain 4.5 · 전멸 2 | — |
+| KR-andong | 6억 | 0 | — · 4 · 1 · 4 · 0 | brand 22 · hybrid 9 · expand 5 · grain 4 | brand 16.8 · hybrid 12.8 · expand 6.3 · grain 4 | — |
+| KR-andong | 7억 | 0 | — · 0 · 2 · 4 · 0 | brand 19 · hybrid 8 · expand 10 · grain 3 | brand 19.2 · hybrid 11.7 · expand 6.2 · grain 3 | — |
+| KR-andong | 8억 | 0 | — · 0 · 0 · 4 · 0 | brand 23 · hybrid 10 · expand 6 · grain 1 | brand 19.5 · hybrid 13.5 · expand 6 · grain 1 | — |
+| KR-jeju | 5억 | 0 | 0 · 0 · 0 · 0 · — | brand 7 · hybrid 2 · site 31 | brand 9.2 · hybrid 3.7 · site 27.2 | — |
+| KR-jeju | 6억 | 0 | 0 · 0 · 0 · 0 · — | brand 11 · hybrid 2 · site 27 | brand 10.7 · hybrid 5.2 · site 24.2 | — |
+| KR-jeju | 7억 | 0 | 0 · 0 · 0 · 0 · — | brand 9 · hybrid 2 · site 29 | brand 9.7 · hybrid 3.7 · site 26.7 | — |
+| KR-jeju | 8억 | 0 | 0 · 0 · 0 · 0 · — | brand 7 · hybrid 3 · site 30 | brand 8.7 · hybrid 5.2 · site 26.2 | — |
+| JP | 5억 | 0 | 10 · 1 · 0 · 1 · 0 | brand 1 · hybrid 1 · expand 38 | brand 1.5 · hybrid 1 · expand 37.5 | expand 38 |
+| JP | 6억 | 0 | 10 · 0 · 0 · 1 · 0 | brand 1 · expand 39 | brand 2.2 · hybrid 0.7 · expand 37.2 | expand 39 |
+| JP | 7억 | 0 | 12 · 0 · 0 · 0 · 0 | expand 40 | brand 0.8 · hybrid 0.8 · expand 38.3 | expand 40 |
+| JP | 8억 | 0 | 14 · 0 · 0 · 0 · 0 | expand 40 | expand 40 | expand 40 |
+| JP-kansai | 5억 | 0 | 1 · 0 · 0 · 0 · 0 | brand 2 · expand 33 · site 5 | brand 4.8 · hybrid 2.3 · expand 28.2 · site 4.8 | — |
+| JP-kansai | 6억 | 0 | 0 · 0 · 0 · 0 · 0 | brand 7 · hybrid 1 · expand 29 · site 3 | brand 4.7 · hybrid 1.4 · expand 29.5 · grain 0.8 · site 3.6 | — |
+| JP-kansai | 7억 | 0 | 0 · 0 · 0 · 0 · 0 | brand 5 · hybrid 1 · expand 32 · site 2 | brand 7.8 · hybrid 3.8 · expand 25 · grain 0.9 · site 2.5 | — |
+| JP-kansai | 8억 | 0 | 0 · 0 · 0 · 0 · 0 | brand 1 · hybrid 2 · expand 35 · grain 1 · site 1 | brand 4.1 · hybrid 1.4 · expand 30.4 · grain 0.5 · site 3.4 | — |
+| JP-hokkaido | 5억 | 0 | 0 · 0 · 0 · 0 · 4 | expand 40 | brand 0.5 · expand 39.5 | expand 40 |
+| JP-hokkaido | 6억 | 0 | 0 · 0 · 0 · 0 · 1 | expand 40 | expand 40 | expand 40 |
+| JP-hokkaido | 7억 | 0 | 0 · 0 · 0 · 0 · 0 | expand 40 | expand 40 | expand 40 |
+| JP-hokkaido | 8억 | 0 | 0 · 0 · 0 · 0 · 0 | expand 40 | expand 40 | expand 40 |
+| TW | 5억 | 0 | — · 0 · 0 · 0 · 1 | brand 27 · hybrid 10 · expand 1 · grain 2 | brand 26.8 · hybrid 10.3 · expand 0.5 · grain 2.3 | — |
+| TW | 6억 | 0 | — · 0 · 0 · 0 · 0 | brand 30 · hybrid 7 · expand 1 · grain 2 | brand 28 · hybrid 9 · expand 1 · grain 2 | — |
+| TW | 7억 | 0 | — · 0 · 0 · 0 · 0 | brand 30 · hybrid 5 · expand 3 · grain 2 | brand 25.8 · hybrid 8.8 · expand 3 · grain 2.3 | — |
+| TW | 8억 | 0 | — · 0 · 0 · 0 · 0 | brand 36 · hybrid 1 · expand 1 · grain 2 | brand 28.2 · hybrid 7.7 · expand 2.8 · grain 1.3 | brand 36 |
+| TW-kinmen | 5억 | 0 | — · 0 · 0 · 1 · 0 | brand 28 · hybrid 7 · expand 4 · grain 1 | brand 25.4 · hybrid 9.9 · expand 3.4 · grain 1.3 | — |
+| TW-kinmen | 6억 | 0 | — · 0 · 0 · 0 · 0 | brand 29 · hybrid 5 · expand 5 · grain 1 | brand 26.4 · hybrid 7.9 · expand 3.9 · grain 1.8 | — |
+| TW-kinmen | 7억 | 0 | — · 0 · 0 · 0 · 0 | brand 29 · hybrid 6 · expand 4 · grain 1 | brand 27.8 · hybrid 6.8 · expand 3.9 · grain 1.6 | — |
+| TW-kinmen | 8억 | 0 | — · 0 · 0 · 0 · 0 | brand 29 · hybrid 4 · expand 6 · grain 1 | brand 23.6 · hybrid 8.6 · expand 6.6 · grain 1.3 | — |
+
+## F-SBX 통과 = 8입지 모두 전멸 0 — 입지별 전멸 0이 되는 가장 낮은 시작 현금
+
+- KR: 7억 · 전멸 수 5억 2 / 6억 1 / 7억 0 / 8억 0
+- KR-andong: 6억 · 전멸 수 5억 2 / 6억 0 / 7억 0 / 8억 0
+- KR-jeju: 5억 · 전멸 수 5억 0 / 6억 0 / 7억 0 / 8억 0
+- JP: 5억 · 전멸 수 5억 0 / 6억 0 / 7억 0 / 8억 0
+- JP-kansai: 5억 · 전멸 수 5억 0 / 6억 0 / 7억 0 / 8억 0
+- JP-hokkaido: 5억 · 전멸 수 5억 0 / 6억 0 / 7억 0 / 8억 0
+- TW: 5억 · 전멸 수 5억 0 / 6억 0 / 7억 0 / 8억 0
+- TW-kinmen: 5억 · 전멸 수 5억 0 / 6억 0 / 7억 0 / 8억 0
+- 8입지 모두 전멸 0: 5억 아니오 · 6억 아니오 · 7억 예 · 8억 예
+
+## 같은 시드 짝 — 이웃 시작 현금 사이 「구한 판 · 새로 죽은 판」(전략 × 시드 판 단위, diag 있는 칸만)
+
+| 입지 | 짝 | 구한 판 | 새로 죽은 판 | 전멸 시드 변화 |
+|---|---|---|---|---|
+| KR | 5 → 6억 | 24 | 1 | [5, 37] → [37] |
+| KR | 6 → 7억 | 13 | 1 | [37] → [] |
+| KR | 7 → 8억 | 7 | 3 | [] → [] |
+| KR-andong | 5 → 6억 | 10 | 1 | [5, 37] → [] |
+| KR-andong | 6 → 7억 | 5 | 2 | [] → [] |
+| KR-andong | 7 → 8억 | 4 | 2 | [] → [] |
+| KR-jeju | 6 → 7억 | 0 | 0 | [] → [] |
+| KR-jeju | 7 → 8억 | 0 | 0 | [] → [] |
+| JP | 5 → 6억 | 9 | 8 | [] → [] |
+| JP | 6 → 7억 | 6 | 7 | [] → [] |
+| JP | 7 → 8억 | 7 | 9 | [] → [] |
+| JP-kansai | 6 → 7억 | 0 | 0 | [] → [] |
+| JP-kansai | 7 → 8억 | 0 | 0 | [] → [] |
+| JP-hokkaido | 6 → 7억 | 1 | 0 | [] → [] |
+| JP-hokkaido | 7 → 8억 | 0 | 0 | [] → [] |
+| TW | 6 → 7억 | 0 | 0 | [] → [] |
+| TW | 7 → 8억 | 0 | 0 | [] → [] |
+| TW-kinmen | 6 → 7억 | 0 | 0 | [] → [] |
+| TW-kinmen | 7 → 8억 | 0 | 0 | [] → [] |
+
+## ④ 전략별 120개월 순자산 평균(억, 참고)
+
+| 입지 | 시작 현금 | site · brand · hybrid · expand · grain |
+|---|---|---|
+| KR | 5억 | 20.01 · 18.98 · 15.56 · 13.57 · 7.18 |
+| KR | 6억 | 22.26 · 18.96 · 17.67 · 16.32 · 8.14 |
+| KR | 7억 | 22.34 · 20.04 · 19.51 · 17.07 · 8.39 |
+| KR | 8억 | 24.63 · 21.40 · 20.21 · 18.68 · 9.43 |
+| KR-andong | 5억 | — · 20.29 · 19.70 · 17.30 · 9.21 |
+| KR-andong | 6억 | — · 22.96 · 21.02 · 19.88 · 10.13 |
+| KR-andong | 7억 | — · 23.94 · 23.15 · 21.73 · 11.16 |
+| KR-andong | 8억 | — · 25.87 · 23.81 · 22.88 · 12.02 |
+| KR-jeju | 5억 | 20.35 · 19.13 · 17.84 · 13.39 · — |
+| KR-jeju | 6억 | 21.93 · 20.98 · 19.62 · 15.04 · — |
+| KR-jeju | 7억 | 23.23 · 22.05 · 20.83 · 16.55 · — |
+| KR-jeju | 8억 | 24.50 · 23.30 · 22.09 · 17.86 · — |
+| JP | 5억 | 10.09 · 29.00 · 27.34 · 33.35 · 13.78 |
+| JP | 6억 | 8.99 · 30.08 · 28.69 · 34.62 · 14.96 |
+| JP | 7억 | 12.57 · 31.53 · 30.28 · 36.15 · 15.70 |
+| JP | 8억 | 13.60 · 33.39 · 32.22 · 38.22 · 17.13 |
+| JP-kansai | 5억 | 26.04 · 27.41 · 26.26 · 29.57 · 15.66 |
+| JP-kansai | 6억 | 27.44 · 28.58 · 27.17 · 30.95 · 17.17 |
+| JP-kansai | 7억 | 28.69 · 30.36 · 28.94 · 32.05 · 17.64 |
+| JP-kansai | 8억 | 31.25 · 31.90 · 30.64 · 34.47 · 18.42 |
+| JP-hokkaido | 5억 | 32.38 · 34.22 · 32.37 · 41.09 · 12.72 |
+| JP-hokkaido | 6억 | 33.69 · 35.41 · 33.61 · 42.83 · 12.91 |
+| JP-hokkaido | 7억 | 35.06 · 36.71 · 35.02 · 44.05 · 13.94 |
+| JP-hokkaido | 8억 | 36.97 · 38.44 · 37.01 · 45.75 · 14.91 |
+| TW | 5억 | — · 21.27 · 19.35 · 15.29 · 13.45 |
+| TW | 6억 | — · 23.24 · 20.72 · 17.54 · 14.26 |
+| TW | 7억 | — · 24.34 · 22.00 · 18.97 · 15.45 |
+| TW | 8억 | — · 26.77 · 23.87 · 21.46 · 16.17 |
+| TW-kinmen | 5억 | — · 27.47 · 25.78 · 23.90 · 18.64 |
+| TW-kinmen | 6억 | — · 29.81 · 26.99 · 25.19 · 19.80 |
+| TW-kinmen | 7억 | — · 31.75 · 28.60 · 27.46 · 20.85 |
+| TW-kinmen | 8억 | — · 32.94 · 30.41 · 29.19 · 21.82 |
