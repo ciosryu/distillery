@@ -1,0 +1,64 @@
+# [결정 #533] 최종판을 GitHub Pages로 건넨다 — main 최신판이 아니라 docs/playtest/PLAY_BUILD.txt에 적힌 고정 빌드만 올린다.
+# 게임 코드 · vite.config는 고치지 않는다: 하위 주소(/distillery/)는 빌드 플래그 --base 하나로 연다.
+# 저장소 Settings → Pages → Source를 「GitHub Actions」로 켜기 전에는 deploy 단계가 실패할 수 있다(오너 몫).
+name: Pages (PLAY_BUILD)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [docs/playtest/PLAY_BUILD.txt]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: PLAY_BUILD 읽기
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/playtest/PLAY_BUILD.txt
+          sparse-checkout-cone-mode: false
+      - id: pin
+        name: 고정 커밋 확인
+        run: |
+          sha=$(head -n1 docs/playtest/PLAY_BUILD.txt | tr -d '[:space:]')
+          if ! [[ "$sha" =~ ^[0-9a-f]{7,40}$ ]]; then echo "PLAY_BUILD.txt 첫 줄이 커밋 해시가 아니다: '$sha'"; exit 1; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "고정 빌드: $sha" >> "$GITHUB_STEP_SUMMARY"
+      - name: 고정 커밋 체크아웃
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pin.outputs.sha }}
+          path: game
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - name: 빌드(/distillery/ 하위 주소)
+        working-directory: game
+        run: |
+          npm ci
+          npx vite build --base=/distillery/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: game/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
