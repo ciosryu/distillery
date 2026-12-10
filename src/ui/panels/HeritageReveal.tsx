@@ -3,6 +3,7 @@
 // 연표는 병입 전 상태로 계산해 넘겨받는다(병입하면 통이 빈다). 화면만 — 규칙은 그대로
 import { campaignMinOakMonths, caskStory, heritageCasks, knownProductQuality, monthLabel, type BlendComponent, type BottleOptions, type CaskStory, type GameState, type Product } from '../../sim';
 import { useGame } from '../../store/game';
+import { useUi } from '../../store/ui';
 import { months, num, pct, qualityShown, won } from '../format';
 import { Button } from '../kit';
 
@@ -15,6 +16,7 @@ const DOT: Record<CaskStory['lines'][number]['tone'], string> = {
 
 export function HeritageReveal({ data, onClose }: { data: HeritageRevealData; onClose: () => void }) {
   const s = useGame((g) => g.state);
+  const setTab = useUi((u) => u.setTab);
   const main = [...data.stories].sort((a, b) => b.oakMonths - a.oakMonths)[0]!;
   const years = Math.floor(main.oakMonths / 12);
   const trials = data.stories.reduce((t, x) => t + x.lines.filter((l) => l.tone === 'trial').length, 0);
@@ -46,8 +48,9 @@ export function HeritageReveal({ data, onClose }: { data: HeritageRevealData; on
           <div className="rounded-lg bg-stone-800/70 p-2"><div className="text-xs text-stone-400">견딘 시련</div><div className="font-semibold">{trials}번</div></div>
           <div className="rounded-lg bg-stone-800/70 p-2"><div className="text-xs text-stone-400">품질 · 출고가</div><div className="font-semibold">{(() => { const k = knownProductQuality(s, data.product); return k.public ? data.product.quality : `추정 ${num(qualityShown(k.q), 1)}${k.sigma >= 0.5 ? ` ±${num(k.sigma, 1)}` : ''}`; })()} · {won(data.product.price)}</div></div>
         </div>
+        {/* [결정 #532] 대리 판 표 #3 — 글대로 판매 탭으로 보낸다(전에는 창만 닫아 병입 · 블렌딩 테이블 탭에 남았다). 판매 탭은 잠금 · 모드 없이 늘 보인다(App.tsx TABS) */}
         <p className="mt-3 text-center text-xs text-stone-500">월 결산 메모는 최근 120개월만 남아, 그보다 오래된 통의 사고는 연표에서 빠질 수 있다.</p>
-        <div className="mt-4 flex justify-center"><Button variant="primary" onClick={onClose}>판매 목록으로</Button></div>
+        <div className="mt-4 flex justify-center"><Button variant="primary" onClick={() => { onClose(); setTab('sales'); }}>판매 목록으로</Button></div>
       </div>
     </div>
   );
