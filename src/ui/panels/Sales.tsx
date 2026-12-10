@@ -23,7 +23,7 @@ import { isLocked } from '../../sim/scenario';
 import { retailCapacityOutlook } from '../../sim/market';
 import { OVERHANG, overhangFactor, overhangMonths } from '../../sim/retail';
 import { useGame } from '../../store/game';
-import { num, pct, won, wonFull } from '../format';
+import { num, pct, qualityShown, won, wonFull } from '../format';
 import { Badge, Button, Card, ConfirmButton, Empty, Meter, NumberField, Select, Stat, Table, Td, TextField } from '../kit';
 
 // 판매 화면 (파트 MKT — MKT 종료 뒤 PROD가 임시로 맡았다가(2026-11-07) MKT 복귀) — MVP 판매 화면(mvp.md §1 ⑤: 가격 설정 · 수요 한도 · 한국 주세 내역)
@@ -88,7 +88,7 @@ function PriceInput({ s, p, value, suggested, onSet }: { s: GameState; p: Produc
 function qualityText(s: GameState, p: Product): string {
   const k = knownProductQuality(s, p);
   if (k.public) return `품질 ${p.quality}`;
-  return `품질 추정 ${Math.round(k.q)} ±${Math.max(1, Math.round(k.sigma))} (${k.reviews > 0 ? `리뷰 ${k.reviews}건` : '병입 때'})`;
+  return `품질 추정 ${Math.round(qualityShown(k.q))} ±${Math.max(1, Math.round(k.sigma))} (${k.reviews > 0 ? `리뷰 ${k.reviews}건` : '병입 때'})`;
 }
 
 /** 권장가 — F5d(#338 ①): 화면이 부를 때는 아는 품질(`knownView`)로 넘긴다 */
@@ -361,7 +361,7 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
         <Td className="font-medium">
           {productStem(p0.name)} <span className="text-xs font-normal text-stone-500">· 제품 {items.length}개 묶음</span>
           <div className="mt-0.5 flex flex-wrap gap-1"><Badge tone="info">{categoryName(region, p0.category, CATEGORY[p0.category].nameKo)}</Badge></div>
-          <div className="text-xs font-normal text-stone-500">{p0.bottleMl}ml · {pct(p0.abv)} · {(() => { const qs = items.map((p) => Math.round(knownProductQuality(s, p).q)); const est = items.some((p) => !knownProductQuality(s, p).public); return `${est ? '품질 추정' : '품질'} ${Math.min(...qs)}~${Math.max(...qs)}`; })()}</div>
+          <div className="text-xs font-normal text-stone-500">{p0.bottleMl}ml · {pct(p0.abv)} · {(() => { const qs = items.map((p) => Math.round(qualityShown(knownProductQuality(s, p).q))); const est = items.some((p) => !knownProductQuality(s, p).public); return `${est ? '품질 추정' : '품질'} ${Math.min(...qs)}~${Math.max(...qs)}`; })()}</div>
         </Td>
         <Td right>{num(stock)}{sell > 0 && <div className="text-xs text-stone-500">{stock / sell > 60 ? '5년 치 넘게' : `약 ${Math.max(1, Math.round(stock / sell))}개월 치`}</div>}</Td>
         <Td>
