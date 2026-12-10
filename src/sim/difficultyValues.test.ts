@@ -5,7 +5,7 @@ import { KNOBS } from './content/difficulty';
 
 const DIR = 'docs/baseline/2026-11-19-f7b-r2/cand';
 const final = Object.assign({}, ...['mgt', 'mkt', 'prod'].map((p) => JSON.parse(readFileSync(`${DIR}/final-${p}.json`, 'utf8')))) as Record<string, { easy: number; hard: number }>;
-/** 뒤에 고친 행 — [결정 #498](차례 6): Hard 인건비 laborMul 1.05 · wageDrift 1.5 `[잠정]`. F7-B 기록은 그대로 두고 측정에 쓴 후보 파일을 덮어 맞춘다 */
+/** 뒤에 고친 행 — [결정 #498](차례 6): Hard 인건비 laborMul 1.05 · wageDrift 1.5(문턱 2 [결정 #515] 확정). F7-B 기록은 그대로 두고 측정에 쓴 후보 파일을 덮어 맞춘다 */
 const LATER = ['docs/baseline/2026-12-bal-t6fin/cand/hard3-labor1.05-wage1.5.json'];
 for (const f of LATER) Object.assign(final, JSON.parse(readFileSync(f, 'utf8')));
 
