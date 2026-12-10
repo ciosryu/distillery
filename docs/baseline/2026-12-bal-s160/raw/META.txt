@@ -1,0 +1,14 @@
+commit 39eda4ded66603f5ce3d8b7b3d5a17812b949a94 start 2026-12-10T03:15:05Z
+x0r-X0R-normal-micro-160 rc=0 519s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0R-normal-standard-160 rc=0 537s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0RD-normal-micro-160 rc=0 776s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0RD-normal-standard-160 rc=0 836s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0RD-hard-standard-160 rc=0 773s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0RD-easy-standard-160 rc=0 860s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0RD-hard-micro-160 rc=0 785s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0RD-easy-micro-160 rc=0 810s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0R-hard-standard-160 rc=0 520s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0R-easy-standard-160 rc=0 553s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0R-hard-micro-160 rc=0 513s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 160 180
+x0r-X0R-easy-micro-160 rc=0 531s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 160 180
+end 2026-12-10T03:51:22Z
