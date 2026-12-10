@@ -1,0 +1,26 @@
+commit ac0758b13e0f391a300982cb0dddc2dca99a08f9 start 2026-12-10T02:25:31Z
+cash6-KR-jeju rc=0 387s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+cash6-KR-andong rc=0 391s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+cash6-KR rc=0 457s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+cash6-JP rc=0 551s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+cash6-TW rc=0 383s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+cash6-TW-kinmen rc=0 381s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen
+cash6-JP-kansai rc=0 578s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+cash6-JP-hokkaido rc=0 574s | START_CASH=600000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+cash7-KR rc=0 488s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+cash7-KR-andong rc=0 396s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+cash7-KR-jeju rc=0 391s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+cash7-JP rc=0 538s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+cash7-TW rc=0 371s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+cash7-TW-kinmen rc=0 372s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen
+cash7-JP-hokkaido rc=0 562s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+cash7-JP-kansai rc=0 564s | START_CASH=700000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+cash8-KR-jeju rc=0 401s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+cash8-JP rc=0 546s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+cash8-JP-kansai rc=0 550s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+cash8-JP-hokkaido rc=0 561s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+cash8-TW rc=0 375s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+cash8-TW-kinmen rc=0 349s | START_CASH=800000000 DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen
+cash5-KR rc=0 380s | DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+cash5-JP rc=0 494s | DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+end 2026-12-10T03:14:38Z
