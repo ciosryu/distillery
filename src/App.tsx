@@ -49,6 +49,9 @@ const TABS: readonly { id: string; label: string; el: ReactElement; lockKey?: st
 ];
 const visibleTabs = (s: GameState) => TABS.filter((t) => (!t.lockKey || !isLocked(s, t.lockKey)) && (!t.mode || (t.mode === 'scenario') === !!s.scenario));
 
+// 받침이 있으면 「을」([결정 #490] 최종판 점검: 「증류기 고장」를 → 을)
+const objParticle = (w: string): string => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 !== 0 ? '을' : '를'; };
+
 export default function App() {
   const s = useGame((g) => g.state);
   const loadFile = useGame((g) => g.loadFile);
@@ -139,7 +142,7 @@ export default function App() {
             {advancing
               ? <Button variant="ghost" onClick={cancelAdvance}>자동 진행 중 {advancing.done}/{advancing.total} — 멈춤</Button>
               : <Button disabled={!running || !!block} onClick={() => void advanceUntil(24)} title={blockTitle ?? "선택 이벤트·예보·현금 경고·설비 가동 시작·블렌딩 의뢰·12년 적격 통 중 하나가 생기면 멈춘다 (최대 24개월)"}>다음 알림까지</Button>}
-            {block && <span role="status" className="text-xs font-medium text-rose-700 dark:text-rose-400">「{block.title}」를 먼저 고른다(증류소 탭 맨 위)</span>}
+            {block && <span role="status" className="text-xs font-medium text-rose-700 dark:text-rose-400">「{block.title}」{objParticle(block.title)} 먼저 고른다(증류소 탭 맨 위)</span>}
             {/* 한 턴 되돌리기 (3차 MVP 플레이테스트 오너 요청 — 실수로 분기 진행을 누를 때) */}
             <Button variant="ghost" disabled={!undoInfo || !!advancing} onClick={undo} title={undoInfo ? `${monthLabel(s.startYear, undoInfo.month)}로 되돌린다 — 직전 진행 ${undoInfo.months}개월과 그 뒤에 한 행동이 사라진다(한 번만)` : '되돌릴 진행이 없다'}>↶ 되돌리기{undoInfo && undoInfo.months > 1 ? ` (${undoInfo.months}개월)` : ''}</Button>
             <Button variant="ghost" onClick={() => { setPlanOpen((v) => !v); setNewGameOpen(false); }}>새 게임</Button>
