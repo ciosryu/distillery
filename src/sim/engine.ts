@@ -35,7 +35,9 @@ export function blockingChoice(s: Pick<GameState, 'events' | 'production' | 'mon
   return stills <= 1 ? s.events.pending.find((p) => p.defId === 'still_breakdown') : undefined;
 }
 /** 막힌 진행 버튼 · 알림 글 */
-export const blockingChoiceText = (p: Pick<PendingEvent, 'title'>) => `「${p.title}」를 먼저 고른다 — 증류기가 1대라 고르지 않고 넘기면 기본값(일반 수리)으로 하나뿐인 증류기가 멈춘다`;
+// 받침이 있으면 「을」(최종판 점검: 「증류기 고장」를 → 을)
+const objParticle = (w: string): string => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 !== 0 ? '을' : '를'; };
+export const blockingChoiceText = (p: Pick<PendingEvent, 'title'>) => `「${p.title}」${objParticle(p.title)} 먼저 고른다 — 증류기가 1대라 고르지 않고 넘기면 기본값(일반 수리)으로 하나뿐인 증류기가 멈춘다`;
 
 const doneGoals = (s: GameState) => (s.progress.midGoals ?? []).filter((g) => g.result === 'done').length + (s.progress.lateGoals ?? []).filter((g) => g.result === 'done').length;
 

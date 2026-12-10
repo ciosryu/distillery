@@ -43,3 +43,11 @@ describe('[결정 #490] ① blockingChoice', () => {
     expect(r.state.events.pending.some((p) => p.defId === 'still_breakdown' && p.id === 'P1')).toBe(false);
   });
 });
+
+describe('[결정 #490] ① 안내 문구', () => {
+  it('받침에 맞는 조사', async () => {
+    const { blockingChoiceText } = await import('./engine');
+    expect(blockingChoiceText({ title: '증류기 고장' })).toMatch(/^「증류기 고장」을 먼저/);
+    expect(blockingChoiceText({ title: '보일러' })).toMatch(/^「보일러」를 먼저/);
+  });
+});
