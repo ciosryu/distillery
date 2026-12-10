@@ -1,12 +1,12 @@
 // 화면 손닿음 검사 — 표 · 칸 안에서 옆으로 밀어야만 보이는 버튼 · 입력을 센다 (PM 합격 기준 2026-11-24).
 //
 // 문서 폭(scrollWidth ≤ 창)만 재면 `overflow-x-auto` 칸 안에 숨은 버튼을 놓친다(7차 155 세이브: 「숙성 중인 캐스크」 [피니싱] 60개가 표를 밀어야 보였다).
-// 기준: 9탭 × 창 1,280 · 1,920에서, overflow-x가 auto · scroll · hidden이고 scrollWidth > clientWidth인 칸 안의
+// 기준: 9탭 × 창 1,280 · 1,366 · 1,920에서([결정 #526]), overflow-x가 auto · scroll · hidden이고 scrollWidth > clientWidth인 칸 안의
 //       button · select · input 가운데 오른쪽 끝이 그 칸의 오른쪽 끝을 넘는 것 = 0개.
 //
 // 쓰는 법 (빌드를 띄운 뒤):
 //   npm run build && npx vite preview --port 4317 --strictPort &
-//   node scripts/ui-reach.cjs http://localhost:4317/ <세이브.json> [<세이브.json> …] [--advance] [--widths 1280,1920]
+//   node scripts/ui-reach.cjs http://localhost:4317/ <세이브.json> [<세이브.json> …] [--advance] [--widths 1280,1366,1920]
 // --advance: 불러온 뒤 「1개월 진행」을 한 번 누른다(단계 해금 뒤 화면 — 예: 60개월 피니싱).
 // --shots <폴더>: 사람 세이브 재생(1단계 통합 목록 「마 ④」) — 첫 폭에서 탭마다 전체 화면 그림(<세이브>-<탭>.png)과 화면 글(<…>.txt)을 남기고, 끝에 탭별 글자 수 · 조작 요소 수 표를 낸다.
 //   글 파일은 두 빌드 사이에 `diff -r`로 견줄 수 있다(같은 세이브에서 화면 문구가 어떻게 달라졌나). 검사 결과(종료 코드)는 바꾸지 않는다.
@@ -17,13 +17,13 @@ const args = process.argv.slice(2);
 const url = args[0];
 const advance = args.includes('--advance');
 const wi = args.indexOf('--widths');
-const widths = wi >= 0 ? args[wi + 1].split(',').map(Number) : [1280, 1920];
+const widths = wi >= 0 ? args[wi + 1].split(',').map(Number) : [1280, 1366, 1920]; // 1,366 = 흔한 노트북 폭([결정 #526])
 const si = args.indexOf('--shots');
 const shots = si >= 0 ? args[si + 1] : null;
 if (shots) require('fs').mkdirSync(shots, { recursive: true });
 const saves = args.slice(1).filter((a, i, arr) => !a.startsWith('--') && arr[i - 1] !== '--widths' && arr[i - 1] !== '--shots');
 const sizes = [];
-if (!url || !saves.length) { console.error('쓰는 법: node scripts/ui-reach.cjs <url> <세이브.json> … [--advance] [--widths 1280,1920]'); process.exit(2); }
+if (!url || !saves.length) { console.error('쓰는 법: node scripts/ui-reach.cjs <url> <세이브.json> … [--advance] [--widths 1280,1366,1920]'); process.exit(2); }
 
 /** 페이지 안에서 — 넘치는 칸 안의 손닿지 않는 조작 요소 */
 function hiddenControls() {
