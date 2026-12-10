@@ -287,7 +287,7 @@ function CurveCard() {
   const s = useGame((g) => g.state);
   const sc = s.scenario;
   const target = sc ? sc.equity * sc.goal.netWorthMultiple : null;
-  const sTarget = sNetWorthTarget(s) ?? 0; // [결정 #393] · [결정 #491] v16은 규모별 고정 금액(표준 20.3억 · 마이크로 26.2억 `[잠정]` — MGT `progress.ts`), 옛 판은 성과 기준 × 1.5
+  const sTarget = sNetWorthTarget(s) ?? 0; // [결정 #393] · [결정 #491] v16은 규모별 고정 금액(표준 20.3억 [결정 #516] · 마이크로 26.8억 [결정 #517] — MGT `progress.ts`), 옛 판은 성과 기준 × 1.5
   const pts = useMemo(() => curvePoints(s), [s]);
   const xMax = sc?.goal.months ?? Math.max(120, (pts.at(-1)?.x ?? 0) + 12);
   return (
