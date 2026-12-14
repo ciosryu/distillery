@@ -64,7 +64,9 @@ describe('S3 — 사람 판 후반 세이브', () => {
     const r = splitTodos(todos);
     expect(r.shown.length).toBe(TODO_SHOWN);
     expect(ids(r.shown)).toContain('cask-bid');
-    expect(foldedSummary(r.folded)).toBe('주의 2: 핸드필 통 없음 · 소주 생산 부족 / 안내 3: 통입 대기 · 쌓인 현금 · 샘플');
+    // [결정 #537] 「몰트 원액 수지」(warn — 12개월 넘은 몰트 통 0 · 「더 퍼스트」 품절)가 6줄에 들어 「자동 납품 원액 없음」이 접힌다
+    expect(ids(r.shown)).toContain('malt-budget');
+    expect(foldedSummary(r.folded)).toBe('주의 3: 자동 납품 원액 없음 · 핸드필 통 없음 · 소주 생산 부족 / 안내 3: 통입 대기 · 쌓인 현금 · 샘플');
   });
 
   it('초반 세이브(12차 27개월 · 4줄)는 그대로다', () => {
