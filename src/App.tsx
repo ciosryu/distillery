@@ -29,6 +29,7 @@ import { Sales } from './ui/panels/Sales';
 import { Staff } from './ui/panels/Staff';
 import { Warehouse } from './ui/panels/Warehouse';
 import { TurnBrief } from './ui/TurnBrief';
+import { winDelayButtonNote } from './ui/alerts'; // [결정 #538]
 
 /**
  * 시나리오가 끈 시스템의 탭은 숨긴다 (S-8) — 키가 없으면 늘 보인다.
@@ -70,6 +71,7 @@ export default function App() {
   const advance = useGame((g) => g.advance);
   const block = blockingChoice(s); // [결정 #490] ① 증류기 1대의 고장 카드 — 고르기 전에는 모든 진행 버튼이 꺼진다
   const blockTitle = block ? blockingChoiceText(block) : undefined;
+  const delayNote = winDelayButtonNote(s); // [결정 #538] 12년 적격 통이 있고 병입 전 — 여러 달 진행 버튼 옆 한 줄 · title(막지 않는다)
   const advanceUntil = useGame((g) => g.advanceUntil);
   const undo = useGame((g) => g.undo);
   const undoInfo = useGame((g) => g.undoInfo);
@@ -137,11 +139,12 @@ export default function App() {
               </label>
             )}
             <Button variant={opsOn ? undefined : 'primary'} disabled={!running || !!advancing || !!block} title={blockTitle} onClick={() => advance(1)}>1개월 진행</Button>
-            <Button variant={opsOn ? 'primary' : undefined} disabled={!running || !!advancing || !!block} title={blockTitle} onClick={() => advance(3, opsOn)}>분기 진행</Button>
-            <Button disabled={!running || !!advancing || !!block} title={blockTitle} onClick={() => advance(12, opsOn)}>1년 진행</Button>
+            <Button variant={opsOn ? 'primary' : undefined} disabled={!running || !!advancing || !!block} title={blockTitle ?? delayNote ?? undefined} onClick={() => advance(3, opsOn)}>분기 진행</Button>
+            <Button disabled={!running || !!advancing || !!block} title={blockTitle ?? delayNote ?? undefined} onClick={() => advance(12, opsOn)}>1년 진행</Button>
             {advancing
               ? <Button variant="ghost" onClick={cancelAdvance}>자동 진행 중 {advancing.done}/{advancing.total} — 멈춤</Button>
-              : <Button disabled={!running || !!block} onClick={() => void advanceUntil(24)} title={blockTitle ?? "선택 이벤트·예보·현금 경고·설비 가동 시작·블렌딩 의뢰·12년 적격 통 중 하나가 생기면 멈춘다 (최대 24개월)"}>다음 알림까지</Button>}
+              : <Button disabled={!running || !!block} onClick={() => void advanceUntil(24)} title={blockTitle ?? delayNote ?? "선택 이벤트·예보·현금 경고·설비 가동 시작·블렌딩 의뢰·12년 적격 통 중 하나가 생기면 멈춘다 (최대 24개월)"}>다음 알림까지</Button>}
+            {!block && delayNote && <span role="note" className="text-xs font-medium text-amber-800 dark:text-amber-300">{delayNote}</span>}
             {block && <span role="status" className="text-xs font-medium text-rose-700 dark:text-rose-400">「{block.title}」{objParticle(block.title)} 먼저 고른다(증류소 탭 맨 위)</span>}
             {/* 한 턴 되돌리기 (3차 MVP 플레이테스트 오너 요청 — 실수로 분기 진행을 누를 때) */}
             <Button variant="ghost" disabled={!undoInfo || !!advancing} onClick={undo} title={undoInfo ? `${monthLabel(s.startYear, undoInfo.month)}로 되돌린다 — 직전 진행 ${undoInfo.months}개월과 그 뒤에 한 행동이 사라진다(한 번만)` : '되돌릴 진행이 없다'}>↶ 되돌리기{undoInfo && undoInfo.months > 1 ? ` (${undoInfo.months}개월)` : ''}</Button>
