@@ -25,7 +25,7 @@ import { equipmentCost } from '../sim/sites';
 import { equipmentSalvage } from '../sim/valuation'; // [결정 #398]
 import { sNetWorthTarget } from '../sim/progress'; // [결정 #393]
 import { autoRestockTarget } from '../sim/economics'; // [결정 #525] overstock — 자동 납품 목표 안의 재고는 과잉으로 세지 않는다
-import { caskSlots, pendingOrderSlots, slotsDifferFromCasks, slotsUsed, campaignMinOakMonths, campaignWon, caskTagIds, HINT_HORIZON_MONTHS, rulesVersionOf, reserveCaskIds, isLocked, monthLabel, netWorth, regionalCaskPrice, warehouseCapacity, whiskyMinMonths, type Cask, type CaskTypeId, type GameState, type SpiritLot } from '../sim';
+import { TANK_MERGE_KINDS, caskSlots, pendingOrderSlots, slotsDifferFromCasks, slotsUsed, campaignMinOakMonths, campaignWon, caskTagIds, HINT_HORIZON_MONTHS, rulesVersionOf, reserveCaskIds, isLocked, monthLabel, netWorth, regionalCaskPrice, warehouseCapacity, whiskyMinMonths, type Cask, type CaskTypeId, type GameState, type SpiritLot } from '../sim';
 import { useGame } from '../store/game';
 import { markFacilitiesSeen, useUnseenFacilities } from './seenFacilities'; // #388 ① A3
 import { useUi } from '../store/ui';
@@ -602,6 +602,23 @@ function WarehouseCard() {
 /** 탱크 원액 → 빈 통에 통입 — 매달 하는 결정이라 생산 지시 바로 아래 ([#182], 전에는 숙성고 공간 카드 안 맨 아래) */
 /** 자동 통입 권유를 띄우는 최근 12개월 손 통입 횟수 `[튜닝]` — 7차 판 평균 월 2.6번(405 ÷ 155) */
 export const HAND_FILL_HINT_AT = 12;
+/** 통입 원액 목록에 보이는 소주 탱크 수(레시피마다) — 넘으면 마지막 줄에 「외 n개」. 화면 길이만 정한다 */
+export const SOJU_TANKS_SHOWN = 6;
+
+/** 통입 목록의 소주 탱크 — 레시피마다 오래 쉰 순서로 위 SOJU_TANKS_SHOWN개. info: 순위(0 = 가장 오래 쉰 것) · 그 레시피 탱크 수 · 마지막 보인 줄의 「외 n개」 */
+export function sojuTankOptions(s: GameState): { shown: SpiritLot[]; info: Map<string, { rank: number; count: number; more: number }> } {
+  const groups = new Map<string, SpiritLot[]>();
+  for (const l of s.inventory.lots) if (l.kind === 'soju') { const k = l.recipeId ?? l.name.split(' · ')[0]!; groups.set(k, [...(groups.get(k) ?? []), l]); }
+  const info = new Map<string, { rank: number; count: number; more: number }>();
+  const shown: SpiritLot[] = [];
+  for (const g of groups.values()) {
+    const sorted = [...g].sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id));
+    const top = sorted.slice(0, SOJU_TANKS_SHOWN);
+    top.forEach((l, i) => info.set(l.id, { rank: i, count: sorted.length, more: i === top.length - 1 ? sorted.length - top.length : 0 }));
+    shown.push(...top);
+  }
+  return { shown, info };
+}
 
 function FillCard() {
   const s = useGame((g) => g.state);
@@ -609,15 +626,15 @@ function FillCard() {
   const empties = s.inventory.casks.filter((c) => !c.contents);
   // 숙성할 수 있는 탱크 원액 — 몰트·그레인(오크 → 위스키), 소주(옹기·오크 숙성 소주, #161)
   // 몰트·그레인을 먼저 — 기본 루프는 몰트 → 오크 통이고, 소주는 대개 바로 병입한다(실수로 소주를 버번 통에 담지 않게)
-  // 소주는 달마다 탱크가 따로 쌓인다(#166은 몰트·그레인만 합친다) → 레시피별로 가장 오래 쉰 탱크 하나만 고를 수 있게 묶는다.
-  // 탱크에서 쉬는 것도 숙성이라(#161) 가장 오래된 것부터 통에 담는다. 그 탱크가 비면 다음으로 오래된 것이 나온다
-  const sojuGroups = new Map<string, SpiritLot[]>();
-  for (const l of s.inventory.lots) if (l.kind === 'soju') { const k = l.recipeId ?? l.name.split(' · ')[0]!; sojuGroups.set(k, [...(sojuGroups.get(k) ?? []), l]); }
-  const sojuPick = [...sojuGroups.values()].map((g) => ({ lot: [...g].sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))[0]!, count: g.length }));
-  const malts = [...s.inventory.lots.filter((l) => l.kind === 'malt' || l.kind === 'grain'), ...sojuPick.map((x) => x.lot)];
+  // 소주는 달마다 탱크가 따로 쌓인다(#161 · `TANK_MERGE_KINDS`는 몰트·그레인만 합친다) → 레시피별로 오래 쉰 순서로 탱크를 모두 보인다(위 SOJU_TANKS_SHOWN개까지).
+  // 탱크에서 쉬는 것도 숙성이라(#161) 맨 앞(기본 선택)은 가장 오래 쉰 탱크다. 전에는 그 하나만 골랐다 — 오너 시험 판: 통입 끝자리로 남은 26L 탱크가 가장 오래돼
+  // 꽉 찬 탱크를 고를 수 없었다
+  const { shown: sojuShown, info: sojuInfo } = sojuTankOptions(s);
+  const malts = [...s.inventory.lots.filter((l) => l.kind === 'malt' || l.kind === 'grain'), ...sojuShown];
   const lotLabel = (l: SpiritLot) => {
-    const g = sojuPick.find((x) => x.lot.id === l.id);
-    return g && g.count > 1 ? `${l.name.split(' · ')[0]} · 탱크 ${g.count}개 중 가장 오래 쉰 것(${months(s.month - l.createdMonth)}) · ${liters(l.volumeL)} ${pct(l.abv)}` : `${l.name} · ${liters(l.volumeL)} ${pct(l.abv)}`;
+    const g = sojuInfo.get(l.id);
+    if (!g || g.count < 2) return `${l.name} · ${liters(l.volumeL)} ${pct(l.abv)}`;
+    return `${l.name.split(' · ')[0]} · 탱크 ${g.rank + 1}/${g.count}${g.rank === 0 ? '(가장 오래 쉰 것)' : ''} · 쉰 ${months(s.month - l.createdMonth)} · ${liters(l.volumeL)} ${pct(l.abv)}${g.more > 0 ? ` · 외 ${g.more}개` : ''}`;
   };
   const emptyTypes = (Object.keys(CASKS) as CaskTypeId[]).filter((k) => empties.some((c) => c.typeId === k));
   const [lotId, setLotId] = useState('');
@@ -668,7 +685,7 @@ function FillCard() {
                     return (
                       <p className="flex flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
                         <span>
-                          {short && `마지막 통은 ${Math.round(last! * 100)}%만 찬다 — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 ${liters(backL)}는 탱크에 남아 다음 통입 때 합칠 수 있다`}
+                          {short && `마지막 통은 ${Math.round(last! * 100)}%만 찬다 — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 ${liters(backL)}는 탱크에 남아 ${TANK_MERGE_KINDS.includes(lot!.kind) ? '다음 통입 때 합칠 수 있다' : `따로 쉰다 — 소주 탱크는 합치지 않는다. 남은 ${liters(backL)}는 다음 통입 때 맨 앞(가장 오래 쉰 탱크)에 나온다`}`}
                           {idle > 0 && `${short ? ' ' : ''}(통 ${idle}개는 원액이 모자라 비어 남는다)`}
                         </span>
                         {short && shares.length > 1 && <Button small variant="ghost" onClick={() => setFillN(shares.length - 1)}>개수 {shares.length - 1}개로</Button>}
