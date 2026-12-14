@@ -234,7 +234,7 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
           {/* [결정 #537] 원액 수지 — 이 제품이 매달(품절이면 다시 채울 때 한 번에) 가져가는 몰트 · 그레인 통 몫. 위스키 · 블렌디드만(뉴본은 아래 「탱크 몰트를 월 약 nL」 줄) */}
           {p.autoRestock && isWhiskyCategory(p.category) && (() => {
             const t = productUseText(s, ks, p);
-            return t ? <div className="text-[11px] text-stone-600 dark:text-stone-400" title="자동 납품을 켠 제품이 쓰는 원액을 200L 통(통입 도수 63.5 %) 몫으로 센 어림 — 매달은 판매 평균, 품절이면 자동 납품 목표 재고. 모든 제품의 합이 몰트 생산보다 크면 12개월 넘은 통이 줄어든다(할 일 「몰트 통」)">{t}</div> : null;
+            return t ? <div className="text-[11px] text-stone-600 dark:text-stone-400" title="자동 납품을 켠 제품이 쓰는 원액을 200L 통(통입 도수 63.5 %) 몫으로 센 어림 — 매달은 판매 평균, 품절이면 자동 납품 목표 재고. 모든 제품의 합이 몰트 지시(통에 들어가기 전 탱크 잔여는 빼지 않은 지시 기준)보다 크면 12개월 넘은 통이 줄어든다(할 일 「몰트 통」)">{t}</div> : null;
           })()}
           {/* [결정 #392] 채울 원액 — 소주 · 진 · 고량주(v16), 자동 납품을 켰을 때만. 선택지 · 통 수는 PROD autoRestockSourceChoices */}
           {p.autoRestock && (() => {

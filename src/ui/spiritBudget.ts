@@ -82,7 +82,7 @@ export interface MaltBudget {
   /** 매달 쓰는 몰트 · 생산(통 몫) */
   useCasks: number;
   prodCasks: number;
-  /** 12개월 넘은 통(예비 빼고)이 바닥나는 어림 개월 — (12개월 넘은 통 LPA) ÷ (사용 − 생산). 이미 0이면 0 */
+  /** 12개월 넘은 통(예비 빼고)이 바닥나는 어림 개월 — 통 수 ÷ (사용 − 몰트 지시, 통 몫). 이미 0이면 0 */
   monthsLeft: number;
   /** 방문객 뉴메이크가 사용에 들었는가(문구에 이름을 붙인다) */
   visitors: boolean;
@@ -101,22 +101,31 @@ export function maltBudget(s: GameState, ks: GameState): MaltBudget | null {
   if (!any) return null; // 몰트를 쓰는 자동 납품이 없으면 이 줄의 일이 아니다
   const vis = visitorNewmakeUse(s).malt;
   use += vis;
-  const o = maltCaskOutlook(s);
-  if (!(use > o.prodLpa)) return null;
+  const o = maltCaskOutlook(s); // PROD: over12는 예비를 포함한 수 — 자동 납품이 쓸 수 있는 통은 over12 − reserved
+  const useCasks = lpaToCasks(use);
+  if (!(useCasks > o.prodCasksPerMonth)) return null; // 생산 ≥ 사용이면 「바닥」이 없다(PROD 권고 — 띄우지 않는다)
+  const free = Math.max(0, o.over12 - o.reserved);
   return {
-    over12: o.over12, reserved: o.reserved, useCasks: lpaToCasks(use), prodCasks: o.prodCasksPerMonth,
-    monthsLeft: o.over12Lpa > 0 ? o.over12Lpa / (use - o.prodLpa) : 0, visitors: vis > 0,
+    over12: free, reserved: o.reserved, useCasks, prodCasks: o.prodCasksPerMonth,
+    monthsLeft: free / (useCasks - o.prodCasksPerMonth), visitors: vis > 0,
   };
 }
 
 /** 통 몫 표기(단위 「통」 포함) — 0.1 미만은 「0.1통 미만」, 10 미만은 소수 한 자리, 그 위는 정수 */
 export const casksText = (n: number): string => (n < 0.1 ? '0.1통 미만' : n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}통` : `${Math.round(n)}통`);
 
+/** 12개월 넘은 통이 매달 사용의 이 개월치보다 적으면 「바로 가져간다」로 쓴다(화면 문구 — `[튜닝]` 아님) */
+export const LOW_STOCK_MONTHS = 3;
+
 /** 할 일 한 줄 문구 — PROD · MKT 합의 꼴 */
 export function maltBudgetText(b: MaltBudget): string {
   const head = `몰트 통: 12개월 넘은 통 ${b.over12}개(예비 ${b.reserved}개 빼고)`;
-  const flow = `자동 납품${b.visitors ? ' · 방문객 뉴메이크' : ''}가 매달 약 ${casksText(b.useCasks)} 몫을 쓰고 생산은 ${casksText(b.prodCasks)} 몫`;
-  const end = b.over12 <= 0 ? '12개월이 되는 통을 바로 가져간다 — 2 ~ 4년 통이 쌓이지 않는다' : `약 ${Math.max(1, Math.round(b.monthsLeft))}개월 뒤 바닥`;
+  const flow = `자동 납품${b.visitors ? ' · 방문객 뉴메이크' : ''}가 매달 약 ${casksText(b.useCasks)} 몫을 쓰고 몰트 지시는 ${casksText(b.prodCasks)} 몫`;
+  // 12개월 넘은 통이 매달 쓰는 양의 3개월치보다 적으면 「바닥까지 n개월」이 아니라 「바로 가져간다」 — 오너 2판 164개월: 3통 · 사용 2.9 · 지시 2.8통이면 「23개월 뒤」로 읽혀 늦다
+  const thin = b.over12 < b.useCasks * LOW_STOCK_MONTHS;
+  const end = b.over12 <= 0 ? '12개월이 되는 통을 바로 가져간다 — 2 ~ 4년 통이 쌓이지 않는다'
+    : thin ? `12개월 넘은 통이 사용 약 ${Math.max(1, Math.round(b.over12 / b.useCasks))}개월치뿐 — 12개월이 되는 통을 바로 가져가 2 ~ 4년 통이 쌓이지 않는다`
+    : `약 ${Math.max(1, Math.round(b.monthsLeft))}개월 뒤 바닥`;
   return `${head} — ${flow} → ${end}. 자동 납품 개월(판매 탭)을 줄이거나 몰트 지시를 늘린다`;
 }
 
@@ -125,6 +134,6 @@ export function productUseText(s: GameState, ks: GameState, p: Product): string 
   const u = productSpiritUse(s, ks, p);
   if (!u || u.malt + u.grain <= 0) return null;
   const parts = [u.malt > 0 ? `${u.tank ? '탱크 ' : ''}몰트 약 ${casksText(lpaToCasks(u.malt))}` : '', u.grain > 0 ? `${u.tank ? '탱크 ' : ''}그레인 약 ${casksText(lpaToCasks(u.grain))}` : ''].filter(Boolean).join(' · ');
-  const prod = u.malt > 0 ? ` (몰트 생산 월 ${casksText(maltCaskOutlook(s).prodCasksPerMonth)})` : '';
+  const prod = u.malt > 0 ? ` (몰트 지시 월 ${casksText(maltCaskOutlook(s).prodCasksPerMonth)})` : '';
   return u.refill ? `품절 — 다시 채우면 ${parts} 몫을 한 번에${prod}` : `한 달에 ${parts} 몫을 가져간다${prod}`;
 }

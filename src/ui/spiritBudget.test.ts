@@ -44,23 +44,23 @@ describe('할 일 「몰트 원액 수지」 — 매달 쓰는 몰트 > 생산�
     const b = maltBudget(s, knownState(s));
     expect(b).not.toBeNull();
     const o = maltCaskOutlook(s);
-    expect(b!.over12).toBe(o.over12);
+    expect(b!.over12).toBe(o.over12 - o.reserved);
     expect(b!.useCasks).toBeGreaterThan(b!.prodCasks);
     const t = monthTodos(s).find((x) => x.id === 'malt-budget');
     expect(t?.text).toBe(maltBudgetText(b!));
-    expect(t?.text).toMatch(/^몰트 통: 12개월 넘은 통 \d+개\(예비 \d+개 빼고\) — 자동 납품( · 방문객 뉴메이크)?가 매달 약 [\d.]+통 몫을 쓰고 생산은 [\d.]+통 몫 → /);
+    expect(t?.text).toMatch(/^몰트 통: 12개월 넘은 통 \d+개\(예비 \d+개 빼고\) — 자동 납품( · 방문객 뉴메이크)?가 매달 약 [\d.]+통 몫을 쓰고 몰트 지시는 [\d.]+통 몫 → /);
     expect(t?.target).toEqual({ tab: 'sales' });
   });
   it('12개월 넘은 통이 0이면 「바로 가져간다」', () => {
     const txt = maltBudgetText({ over12: 0, reserved: 4, useCasks: 2.1, prodCasks: 1.1, monthsLeft: 0, visitors: true });
-    expect(txt).toBe('몰트 통: 12개월 넘은 통 0개(예비 4개 빼고) — 자동 납품 · 방문객 뉴메이크가 매달 약 2.1통 몫을 쓰고 생산은 1.1통 몫 → 12개월이 되는 통을 바로 가져간다 — 2 ~ 4년 통이 쌓이지 않는다. 자동 납품 개월(판매 탭)을 줄이거나 몰트 지시를 늘린다');
+    expect(txt).toBe('몰트 통: 12개월 넘은 통 0개(예비 4개 빼고) — 자동 납품 · 방문객 뉴메이크가 매달 약 2.1통 몫을 쓰고 몰트 지시는 1.1통 몫 → 12개월이 되는 통을 바로 가져간다 — 2 ~ 4년 통이 쌓이지 않는다. 자동 납품 개월(판매 탭)을 줄이거나 몰트 지시를 늘린다');
   });
 });
 
 describe('판매 탭 제품 줄 — 이 제품이 가져가는 원액', () => {
   it('오너 85개월 품절 「3년」: 다시 채우면 한 번에', () => {
     const s = owner();
-    expect(productUseText(s, knownState(s), byName(s, '김포 싱글몰트 3년'))).toMatch(/^품절 — 다시 채우면 몰트 약 [\d.]+통 몫을 한 번에 \(몰트 생산 월 [\d.]+통\)$/);
+    expect(productUseText(s, knownState(s), byName(s, '김포 싱글몰트 3년'))).toMatch(/^품절 — 다시 채우면 몰트 약 [\d.]+통 몫을 한 번에 \(몰트 지시 월 [\d.]+통\)$/);
   });
   it('자동 납품을 끄면 줄이 없다', () => {
     const s = owner();
@@ -72,6 +72,16 @@ describe('판매 탭 제품 줄 — 이 제품이 가져가는 원액', () => {
     const s = bot84();
     const p = s.commerce.products.find((x) => x.autoRestock && x.category === 'whisky' && x.stockBottles > 0 && (x.salesEma ?? 0) > 0);
     if (!p) return;
-    expect(productUseText(s, knownState(s), p)).toMatch(/^한 달에 몰트 약 .+ 몫을 가져간다 \(몰트 생산 월 [\d.]+통\)$/);
+    expect(productUseText(s, knownState(s), p)).toMatch(/^한 달에 몰트 약 .+ 몫을 가져간다 \(몰트 지시 월 [\d.]+통\)$/);
+  });
+});
+
+describe('오너 2판 164개월 — 12개월 넘은 통이 사용 3개월치보다 적으면 「바로 가져간다」', () => {
+  it('3통 · 사용 2.9통 · 지시 2.8통', () => {
+    expect(maltBudgetText({ over12: 3, reserved: 0, useCasks: 2.9, prodCasks: 2.8, monthsLeft: 23, visitors: true }))
+      .toBe('몰트 통: 12개월 넘은 통 3개(예비 0개 빼고) — 자동 납품 · 방문객 뉴메이크가 매달 약 2.9통 몫을 쓰고 몰트 지시는 2.8통 몫 → 12개월 넘은 통이 사용 약 1개월치뿐 — 12개월이 되는 통을 바로 가져가 2 ~ 4년 통이 쌓이지 않는다. 자동 납품 개월(판매 탭)을 줄이거나 몰트 지시를 늘린다');
+  });
+  it('통이 넉넉하면 「n개월 뒤 바닥」', () => {
+    expect(maltBudgetText({ over12: 40, reserved: 4, useCasks: 3, prodCasks: 2, monthsLeft: 40, visitors: false })).toContain('→ 약 40개월 뒤 바닥.');
   });
 });
