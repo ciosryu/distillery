@@ -1490,3 +1490,39 @@ export function applyAutoRestock(s: GameState, report: MonthReport, monthOfYear 
     report.expenses[AUTO_RESTOCK_EXPENSE] = (report.expenses[AUTO_RESTOCK_EXPENSE] ?? 0) + cost;
   }
 }
+
+// ───────────── [결정 #537] 원액 수지 — 몰트 통 전망 (화면 읽기 전용 · MKT 판매 칸 · 할 일 한 줄이 읽는다) ─────────────
+// 오너 최종 시험 1판(85개월): 자동 납품이 몰트를 12 ~ 36개월에 다 가져가 예비 4통만 남았는데, 108개월 전에는 알리는 줄이 없었다.
+// 이 두 함수는 상태를 읽기만 한다(sim 출력 · 세이브 불변). 단위는 플레이어가 보는 「통」 — 200L 통 · 통입 도수 63.5%(손 통입 기본 · 자동 통입 상한과 같다)
+
+/** 알코올 L(LPA) → 통 몫 — lpa ÷ (통 크기 × 통입 도수). 0 이하이거나 숫자가 아니면 0 */
+export function lpaToCasks(lpa: number, sizeL = 200, entryAbv = 0.635): number {
+  if (!(lpa > 0) || !(sizeL > 0) || !(entryAbv > 0)) return 0;
+  return lpa / (sizeL * entryAbv);
+}
+
+/**
+ * 몰트 통 전망 — `over12`: 위스키 숙성 기준(지역 최소 개월, 한국 12개월)을 채운 자사 몰트 나무 통 수(고객 소유 · 아는 오염 · 매입 원액 빼고),
+ * `reserved`: 그중 플래그십 예비(`reserveCaskIds` — 자동 기능이 쓰지 않는다), `prodCasksPerMonth`: 몰트 생산 지시가 매달 만드는 원액의 통 몫
+ * (설비 · 인력으로 실제 만들 수 있는 배치 수 × 정상 배치 LPA — `whiskyOutlook`의 지시 몫과 같은 셈)
+ */
+export function maltCaskOutlook(s: GameState): { over12: number; reserved: number; prodCasksPerMonth: number } {
+  const min = whiskyMinMonths(regionOf(s).whisky);
+  const reserve = reserveCaskIds(s);
+  let over12 = 0, reserved = 0;
+  for (const c of s.inventory.casks) {
+    const l = c.contents;
+    if (!l || c.owner || c.contaminationKnown || l.sourced || l.kind !== 'malt' || vesselMaterial(c) !== 'wood' || l.oakMonths < min) continue;
+    over12++;
+    if (reserve.has(c.id)) reserved++;
+  }
+  const feasible = new Map(orderPlan(s, { steady: true }).map((x) => [x.recipeId, x.feasible]));
+  let lpa = 0;
+  for (const o of s.production.orders) {
+    const r = s.production.recipes.find((x) => x.id === o.recipeId);
+    if (!r || r.kind !== 'malt' || o.batchesPerMonth <= 0) continue;
+    const b = steadyBatch(s, r);
+    if (b) lpa += b.lpa * (feasible.get(r.id) ?? o.batchesPerMonth);
+  }
+  return { over12, reserved, prodCasksPerMonth: lpaToCasks(lpa) };
+}
