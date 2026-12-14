@@ -292,6 +292,20 @@ export function newFacilities(s: GameState): { id: string; name: string; openedM
  * [결정 #407] 승리 미루기 알림 — 12년 적격 원액이 생긴 뒤(승리 전 · v16) S 등급 순자산 기준이 미룬 만큼 오른다는 한 줄. 값은 MGT `sNetWorthTarget`(이번 달에 팔면의 문턱).
  * 미룬 개월은 **출하할 수 있게 된 달(첫 적격 달 + 1)부터** 센다(MGT `sDelayMonths` — 판정 달 − 첫 적격 달 − 2, PM 확인 2026-11-25). 적격 기록이 없거나 · 승리했거나 · 옛 판이면 null
  */
+/**
+ * [결정 #538] 여러 달 진행 버튼(분기 · 1년 · 다음 알림까지) 옆 한 줄 · title — 12년 적격 통이 있고 승리 병입 전이면.
+ * 오너 2판: 144개월 「12년 적격」으로 멈춘 뒤 약 5초 만에 분기 · 1년 진행 → 승리 병입 156개월(S 문턱 20.30 → 23.05억).
+ * `flagshipReady` 멈춤은 처음 적격이 된 달 한 번뿐이라, 그 뒤 여러 달 진행에는 아무 말이 없었다. 막지 않고 알리기만(v16 · 승리 뒤에는 없음)
+ */
+export function winDelayButtonNote(s: GameState): string | null {
+  const sc = s.scenario;
+  if (!sc || rulesVersionOf(s) === 'legacy-v15' || campaignWon(s)) return null;
+  const k = GRADE.sDelayPerMonthV16[sc.tierId];
+  const w = flagshipReady(s);
+  if (!k || !w || w.bottled || !w.casks.length) return null;
+  return `12년 적격 통 ${w.casks.length}개 — 병입하지 않고 진행하면 승리가 늦어지고 S 기준이 달마다 +${fmtWon(k)}`;
+}
+
 export function winDelayNote(s: GameState): string | null {
   const sc = s.scenario;
   if (!sc || rulesVersionOf(s) === 'legacy-v15' || campaignWon(s) || s.progress.firstEligibleMonth == null) return null;
