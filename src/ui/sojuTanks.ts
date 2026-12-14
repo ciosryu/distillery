@@ -4,7 +4,7 @@
 import { TANK_MERGE_KINDS, type GameState, type SpiritLot } from '../sim';
 
 export interface SojuTankGroup {
-  /** 화면 선택 키 — 탱크가 하나면 그 원액 id(옛 동작 그대로), 둘 이상이면 `tanks:<레시피>` */
+  /** 화면 선택 키 — 자사 레시피 묶음은 `tanks:<레시피>`(탱크 수와 상관없이), 매입 · 레시피 없는 원액은 그 원액 id */
   id: string;
   /** 오래된 순 */
   lots: SpiritLot[];
@@ -26,11 +26,12 @@ export function sojuTankGroups(s: GameState): SojuTankGroup[] {
     const lots = [...g].sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id));
     const ages = lots.map((l) => s.month - l.createdMonth);
     const restRange: [number, number] = [Math.min(...ages), Math.max(...ages)];
-    if (lots.length === 1) return { id: lots[0]!.id, lots, lot: lots[0]!, restRange };
+    // 레시피 묶음은 탱크가 하나로 줄어도 같은 키 — 이어 쓰기로 줄어든 뒤에도 선택이 같은 레시피 줄에 머문다(ARCH 대조 nit: 원액 id로 바뀌면 B1 대체로 다른 레시피 줄로 갈 수 있었다)
+    const id = k.startsWith('r:') ? `tanks:${k.slice(2)}` : lots[0]!.id;
+    if (lots.length === 1) return { id, lots, lot: { ...lots[0]!, id }, restRange };
     const volumeL = lots.reduce((t, l) => t + l.volumeL, 0);
     const abv = Math.min(...lots.map((l) => l.abv));
     const newest = lots[lots.length - 1]!;
-    const id = `tanks:${k.slice(2)}`;
     return { id, lots, lot: { ...newest, id, name: newest.name.split(' · ')[0]!, volumeL, abv }, restRange };
   });
 }

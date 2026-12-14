@@ -19,7 +19,7 @@ describe('통입 카드 소주 묶음', () => {
     expect(r1.restRange).toEqual([1, 8]);
     expect(sojuFillAction(r1, ['C1'], 0.635)).toEqual({ type: 'fillCasks', lotId: 'L1', lotIds: ['L1', 'L2', 'L3'], caskIds: ['C1'], entryAbv: 0.635 });
     const x = g.find((y) => y.lots.length === 1)!;
-    expect(x.id).toBe('X'); // 탱크 하나면 옛 동작(원액 id · lotIds 없음)
+    expect(x.id).toBe('tanks:R2'); // 선택 키는 레시피 묶음으로 고정 — 행동은 탱크 하나면 옛 동작(원액 id · lotIds 없음)
     expect(sojuFillAction(x, ['C1'], 0.635)).toEqual({ type: 'fillCasks', lotId: 'X', caskIds: ['C1'], entryAbv: 0.635 });
   });
   it('끝자리 안내 — 몰트는 합친다, 소주는 이어 쓴다', () => {
