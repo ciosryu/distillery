@@ -4,7 +4,7 @@ import { HandfillRow } from './Handfill';
 import { AgePolicyRow } from './AgePolicy';
 import { FillOutlookLine } from './CaskCare';
 import { CASKS, RECHAR_COST, SEASONING_CONTRACT } from '../../sim/content/catalog';
-import { canFinishInto, evaluate, FINISH, vesselMaterial, finishCount, finishLabel, finishOf, isLocked, isUnlocked, lotCategory, unlockingNodes, MAX_RECHAR, regionalCaskPrice, topNotes, warehouseCapacity, whiskyMinMonths, type Cask, type CaskTypeId, type SpiritLot, knownReads } from '../../sim';
+import { canFinishInto, evaluate, FINISH, vesselMaterial, finishCount, finishLabel, finishOf, isLocked, isUnlocked, lotCategory, unlockingNodes, MAX_RECHAR, regionalCaskPrice, topNotes, warehouseCapacity, whiskyMinMonths, type Cask, type CaskTypeId, type SpiritLot, knownReads, TANK_MERGE_KINDS } from '../../sim';
 import { CASK_MARKET } from '../../sim/content/catalog';
 import { rotationCapacity, slotClimate, slotOccupancy, warehousesOf } from '../../sim/warehouse';
 import { usedCaskPrice } from '../../sim/casks';
@@ -95,7 +95,7 @@ function Tanks() {
             const spare = (CASKS[caskType].sizeL * last * Math.min(entry / 100, lot.abv)) / lot.abv;
             return (
               <span className="flex w-full flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
-                마지막 통은 {Math.round(last * 100)}%만 찬다{shares.length < picked.length ? ` (통 ${picked.length - shares.length}개는 원액이 모자라 비어 남는다)` : ''} — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 {liters(spare + leftL)}는 탱크에 남아 다음 통입 때 합칠 수 있다
+                마지막 통은 {Math.round(last * 100)}%만 찬다{shares.length < picked.length ? ` (통 ${picked.length - shares.length}개는 원액이 모자라 비어 남는다)` : ''} — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 {liters(spare + leftL)}는 탱크에 남아 {TANK_MERGE_KINDS.includes(lot.kind) ? '다음 통입 때 합칠 수 있다' : '따로 쉰다(소주 탱크는 합치지 않는다 — 이 샌드박스 칸은 탱크 하나씩 통입한다 · [결정 #536])'}
                 {shares.length > 1 && <Button small variant="ghost" onClick={() => setCount(shares.length - 1)}>개수 {shares.length - 1}개로</Button>}
               </span>
             );
