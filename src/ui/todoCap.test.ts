@@ -51,10 +51,11 @@ describe('S3 — 할 일 목록 상한(splitTodos)', () => {
 });
 
 describe('S3 — 사람 판 후반 세이브', () => {
-  it('10차 153개월: 10줄 → 6줄 보이고 안내 4줄이 접힌다', () => {
+  it('10차 153개월: 9줄 → 6줄 보이고 안내 3줄이 접힌다', () => {
+    // [결정 #535] 탱크 로트가 모두 300L 미만(언피티드 82 · 그레인 299 · 피티드 96L)이라 「통입 대기」는 뜨지 않는다 — 전에는 합계 477L로 떴다
     const r = splitTodos(monthTodos(load('docs/playtest/10/distillery-mvp-standard-y13m10-202611270816.json')));
-    expect(ids(r.shown)).toEqual(['cutback', 'stockout', 'overhang', 'cask-bid', 'handfill', 'fill']);
-    expect(foldedSummary(r.folded)).toBe('안내 4: 소주 병입 · 쌓인 현금 · 빈 옹기 · 샘플');
+    expect(ids(r.shown)).toEqual(['cutback', 'stockout', 'overhang', 'cask-bid', 'handfill', 'soju']);
+    expect(foldedSummary(r.folded)).toBe('안내 3: 쌓인 현금 · 빈 옹기 · 샘플');
   });
 
   it('11차 163개월: 11줄 → 6줄 · 이번 달까지인 IB 입찰은 pin · 주의 2줄이 접힌 것을 요약이 말한다', () => {
