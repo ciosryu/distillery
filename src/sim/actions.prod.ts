@@ -25,13 +25,14 @@ import type { AgePolicy, AutoFillSettings, AutoSampleSettings, Cask, CaskTypeId,
 import { catalogShapeOf, refitQuote, sameShape, shapeable, shapeOf, STILL_PART_LABELS, STILL_PART_NAMES, STILL_PARTS } from './stillShape';
 import { nid, pendingOrderSlots, queueReportNote, slotsFor, slotsUsed, staffOf, warehouseCapacity } from './util';
 import { fail, type CashKeys, type Handlers } from './actionKit';
-import { addCost, scaleLedger, splitLedger } from './ledger';
+import { addCost, ledgerOf, mergeLedgers, scaleLedger, splitLedger } from './ledger';
 import { dropLots } from './lots';
 import { cooperageLeadMonths } from './prodKnobs';
 import { usesObservedValuation } from './valuation';
 import { rulesVersionOf } from './rules';
-import { taintOnExtract } from './taint'; // [결정 #382] 꼬리표 잇기(PROD) — 정의는 코어 taint.ts
-import { taintField } from './production';
+import { mixTaint, taintOnExtract } from './taint'; // [결정 #382] 꼬리표 잇기(PROD) — 정의는 코어 taint.ts
+import { taintField, TANK_MERGE_KINDS } from './production';
+import { weightedAverage } from './flavor';
 /** [결정 #382] 꺼낼 때 꼬리표 — 판 가드는 코어 `taintOnExtract(s, cask)`가 한다(옛 판은 새 꼬리표를 만들지 않음) */
 const extractTaint = (s: GameState, cask: Cask) => taintOnExtract(s, cask);
 
@@ -48,7 +49,11 @@ export type ProdAction =
   /** [결정 #418] 단식 증류기 개조 — 형태(본체 · 라인 암 · 특수 옵션 · 응축기)를 바꾼다. 바꾼 부품 값 · 공사 기간(그동안 증류 정지) · v16만 */
   | { type: 'refitStill'; equipmentId: string; shape: StillShape }
   | { type: 'buyCasks'; caskType: CaskTypeId; qty: number; /** [결정 #393 N1] 한 번 쓴 통(리필)으로 주문 — ex-버번만 · v16 */ refill?: boolean }
-  | { type: 'fillCasks'; lotId: string; caskIds: string[]; entryAbv: number; warehouseId?: string }
+  /**
+   * [결정 #536] `lotIds`(선택) — 같은 레시피 소주 탱크 여럿을 **오래된 순으로 이어 써서** 통을 꽉 채운다(손 통입 · 통입 카드의 「전체 nL」 한 줄).
+   * 없거나 하나면 `lotId` 하나만 쓰는 옛 동작 그대로(자동 통입 · 봇은 이 인자를 쓰지 않는다 — 출력 불변)
+   */
+  | { type: 'fillCasks'; lotId: string; lotIds?: string[]; caskIds: string[]; entryAbv: number; warehouseId?: string }
   /** 스팟 마켓: 즉시 입고·웃돈·골빈 통 위험 */
   | { type: 'buySpotCasks'; caskType: CaskTypeId; qty: number }
   /** 시즈닝 계약: 새 통을 셰리 보데가(올로로소 벗)나 버번 증류소(배럴)에 보내 24개월 시즈닝 */
@@ -215,6 +220,97 @@ function bottleMessage(p: Product, r?: BlendReveal): string {
  * (12차 판: 27개월 동안 소주를 넣은 나무 통 10개 — 달 한 통이 안 된다. 읽는 곳은 `autoFill.ts sojuWoodPick`)
  */
 export const SOJU_WOOD = { defaultMaxCasks: 1, maxCasksChoices: [1, 2, 3, 5] as const, maxCasksLimit: 10 } as const;
+
+/**
+ * [결정 #536] 소주 탱크 이어 통입 (오너 시험 판 2026-12-14 — 「탱크 3개 중 1개 이딴 식으로 하지 말고 전체 xxxL에서」).
+ * 같은 레시피 · 같은 주종(합치지 않는 주종 — 소주 등, `TANK_MERGE_KINDS` 밖)의 자사 탱크 여럿을 **오래된 순으로** 떠서 통마다 꽉 채운다 —
+ * 탱크 경계에서 덜 찬 통이 생기지 않고, 끝자리는 가장 새 탱크에 남는다. 손 통입만 쓴다(자동 통입 · 봇은 `lotId` 하나 — 출력 불변).
+ * 한 통에 둘 이상 탱크가 들면 병입 탭 탱크 묶음과 같은 원칙(알코올 LPA 가중)으로 섞는다: 도수 · 향 · 원가 · 원료 비율 · 오염 꼬리표는 LPA 가중,
+ * 원장은 이어 붙이고(탱크 합치기 #166과 같은 `mergeLedgers`), 목재 · 옹기 개월은 가장 짧은 것(병입 표기와 같은 보수 원칙), 생산 달 · 배치는 가장 새 탱크 것.
+ * 통입 도수는 고른 탱크 중 가장 낮은 도수를 넘지 않는다(물만 더한다 — 진하게 만들지 않는다)
+ */
+function fillCasksFromTanks(s: GameState, prev: GameState, lotIds: readonly string[], caskIds: readonly string[], entryAbv: number, warehouseId?: string) {
+  const ids = [...new Set(lotIds)];
+  const lots = ids.map((id) => s.inventory.lots.find((l) => l.id === id));
+  if (lots.some((l) => !l)) return fail(prev, '원액이 없습니다');
+  const tanks = (lots as SpiritLot[]).slice().sort((x, y) => x.createdMonth - y.createdMonth || x.id.localeCompare(y.id));
+  const head = tanks[0]!;
+  if (TANK_MERGE_KINDS.includes(head.kind)) return fail(prev, '몰트 · 그레인 탱크는 이미 하나로 합쳐져 있습니다');
+  if (tanks.some((l) => l.kind !== head.kind || l.sourced || !l.recipeId || l.recipeId !== head.recipeId)) return fail(prev, '같은 레시피의 자사 탱크만 이어 쓸 수 있습니다');
+  const entry = Math.min(entryAbv, ...tanks.map((l) => l.abv));
+  if (entry < 0.4) return fail(prev, '통입 도수는 40% 이상이어야 합니다');
+  const left = new Map(tanks.map((l) => [l.id, l.volumeL]));
+  const rest = new Map(tanks.map((l) => [l.id, l.components?.length ? l.components : undefined]));
+  const anyLedger = tanks.some((l) => l.components?.length);
+  const slots = new SlotIndex(s);
+  const recipeName = head.name.split(' · ')[0]!;
+  let filled = 0;
+  for (const id of caskIds) {
+    const ci = s.inventory.casks.findIndex((c) => c.id === id);
+    const cask = s.inventory.casks[ci];
+    const totalLeft = [...left.values()].reduce((t, v) => t + v, 0);
+    if (!cask || cask.contents || totalLeft < 1) continue;
+    if (usesObservedValuation(s) ? cask.contaminationKnown : cask.contamination) continue;
+    let needLPA = cask.sizeL * entry;
+    const parts: { lot: SpiritLot; useL: number; lpa: number; ledger?: ReturnType<typeof splitLedger>[0] }[] = [];
+    for (const l of tanks) {
+      const have = left.get(l.id)!;
+      if (needLPA <= 1e-9 || have < 1) continue;
+      const useL = Math.min(have, needLPA / l.abv);
+      const r = rest.get(l.id) ?? (anyLedger ? ledgerOf(s, l) : undefined);
+      let ledger: ReturnType<typeof splitLedger>[0] | undefined;
+      if (r) { const [take, keep] = splitLedger(r, useL / have); ledger = take; rest.set(l.id, keep); }
+      left.set(l.id, have - useL);
+      needLPA -= useL * l.abv;
+      parts.push({ lot: l, useL, lpa: useL * l.abv, ledger });
+    }
+    if (!parts.length) continue;
+    const lpa = parts.reduce((t, p) => t + p.lpa, 0);
+    const newest = parts.reduce((n, p) => (p.lot.createdMonth > n.createdMonth || (p.lot.createdMonth === n.createdMonth && p.lot.id > n.id) ? p.lot : n), parts[0]!.lot);
+    const caskShare = CASKS[cask.typeId].price * CASK_COST_SHARE_PER_FILL;
+    const mixed: SpiritLot = parts.length === 1 ? { ...parts[0]!.lot } : {
+      ...newest,
+      flavor: weightedAverage(parts.map((p) => ({ flavor: p.lot.flavor, weight: p.lpa }))),
+      costPerLPA: parts.reduce((t, p) => t + p.lot.costPerLPA * p.lpa, 0) / lpa,
+      oakMonths: Math.min(...parts.map((p) => p.lot.oakMonths)),
+      ...(parts.some((p) => p.lot.restMonths) ? { restMonths: Math.min(...parts.map((p) => p.lot.restMonths ?? 0)) } : {}),
+      ...(parts.some((p) => p.lot.mashShare) ? { mashShare: mixShares(parts.map((p) => ({ share: p.lot.mashShare, lpa: p.lpa }))) } : {}),
+    };
+    if (parts.length > 1) {
+      delete mixed.knownTaint;
+      Object.assign(mixed, taintField(mixTaint(parts.map((p) => ({ taint: p.lot.knownTaint, lpa: p.lpa })))));
+      if (!parts.some((p) => p.lot.restMonths)) delete mixed.restMonths;
+    }
+    const ledger = parts.some((p) => p.ledger) ? parts.reduce<ReturnType<typeof splitLedger>[0]>((acc, p) => (p.ledger ? mergeLedgers(acc, p.ledger) : acc), []) : undefined;
+    const rare = rngFor(s.seed, 0, `rare:${cask.id}:${cask.fills + 1}`).chance(RARE.chance);
+    const { components: _drop, ...mixedNoLedger } = mixed;
+    s.inventory.casks[ci] = {
+      ...cask, fills: cask.fills + 1, filledMonth: s.month, rare: rare || undefined, rareKnown: undefined, samples: undefined, labAnalyzed: undefined,
+      contents: { ...mixedNoLedger, id: nid(s, 'L'), name: parts.length > 1 ? `${recipeName} · 탱크 ${parts.length}개 → ${cask.id}` : `${parts[0]!.lot.name} → ${cask.id}`, volumeL: lpa / entry, abv: entry, costPerLPA: mixed.costPerLPA + caskShare / lpa, ...(ledger ? { components: addCost(ledger, caskShare) } : {}) },
+    };
+    s.inventory.casks[ci]!.slot = undefined;
+    assignSlot(s, s.inventory.casks[ci]!, warehouseId, slots);
+    filled++;
+  }
+  if (!filled) return fail(prev, '채울 수 있는 빈 캐스크가 없습니다 (오염 통은 재탄화해야 다시 쓸 수 있다)');
+  for (const l of tanks) {
+    const i = s.inventory.lots.findIndex((x) => x.id === l.id);
+    const v = left.get(l.id)!;
+    if (v >= l.volumeL) continue; // 손대지 않은 탱크는 그대로
+    const r = rest.get(l.id);
+    if (v < 1) s.inventory.lots.splice(i, 1);
+    else s.inventory.lots[i] = { ...l, volumeL: v, ...(r && l.components?.length ? { components: r } : {}) };
+  }
+  return { state: s, message: `캐스크 ${filled}개 통입 (${(entry * 100).toFixed(1)}%) — ${recipeName} 탱크를 오래된 순으로 이어 썼다` };
+}
+
+/** 원료 비율 LPA 가중 (탱크 합치기 `mergeIntoTank`와 같은 식) */
+function mixShares(parts: readonly { share?: Record<string, number>; lpa: number }[]): Record<string, number> | undefined {
+  const keys = new Set(parts.flatMap((p) => Object.keys(p.share ?? {})));
+  const total = parts.reduce((t, p) => t + p.lpa, 0);
+  if (!keys.size || total <= 0) return undefined;
+  return Object.fromEntries([...keys].map((k) => [k, parts.reduce((t, p) => t + (p.share?.[k] ?? 0) * p.lpa, 0) / total]));
+}
 
 export const PROD_HANDLERS: Handlers<ProdAction> = {
   skipSojuThisMonth: (s, _prev, a) => {
@@ -569,6 +665,7 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
     return { state: s, message: `캐스크 ${cask.id} 원액 폐기${cask.contamination ? ' — 오염 통은 활성도 절반' : ''}` };
   },
   fillCasks: (s, prev, a) => {
+    if (a.lotIds && new Set(a.lotIds).size > 1) return fillCasksFromTanks(s, prev, a.lotIds, a.caskIds, a.entryAbv, a.warehouseId);
     const lotIdx = s.inventory.lots.findIndex((l) => l.id === a.lotId);
     if (lotIdx < 0) return fail(prev, '원액이 없습니다');
     const lot = s.inventory.lots[lotIdx]!;
