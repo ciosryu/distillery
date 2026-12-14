@@ -641,6 +641,36 @@ export function sojuSupplyAlert(s: GameState): { kind: 'zero' | 'short'; level: 
   return null;
 }
 
+/**
+ * [결정 #537] 「원액 수지」 화면 수리(PROD · MKT 합의 — 오너 최종 시험 1판: 자동 납품이 통 유입보다 많이 가져가 2 ~ 4년 통이 0이 됐다).
+ * LPA를 「통 몫」으로 — 통 크기 × 통입 도수(손 통입 기본 · 자동 통입 상한과 같은 63.5 %). 화면 전용 — 상태를 바꾸지 않는다
+ */
+export const lpaToCasks = (lpa: number, sizeL = 200, entryAbv = 0.635): number => lpa / (sizeL * entryAbv);
+/**
+ * [결정 #537] 몰트 통 전망 — 할 일 「몰트 통」 한 줄(MKT `spiritBudget.ts`가 사용 쪽을 더한다) · 판매 탭 자동 납품 줄의 생산 몫.
+ * - `over12` · `over12Lpa`: 위스키 법정 숙성(한국 12개월)을 넘은 자가 몰트 나무 통 중 플래그십 예비(`reserveCaskIds`)가 아닌 통 — 자동 납품이 가져갈 수 있는 쪽
+ * - `reserved`: 자가 몰트 나무 통 중 예비 통 수
+ * - `prodLpa` · `prodCasksPerMonth`: 지금 몰트 지시(정상 배치 · `orderPlan` steady × `steadyBatch`)가 매달 만드는 LPA와 그 통 몫. 현금 부족 건너뜀은 세지 않는다
+ * 상태를 바꾸지 않는다(sim 출력 · 세이브 그대로)
+ */
+export function maltCaskOutlook(s: GameState): { over12: number; over12Lpa: number; reserved: number; prodLpa: number; prodCasksPerMonth: number } {
+  const legal = whiskyMinMonths(regionOf(s).whisky);
+  const reserve = reserveCaskIds(s);
+  const own = s.inventory.casks.filter((c) => c.contents?.kind === 'malt' && !c.owner && !c.contents.sourced && vesselMaterial(c) === 'wood');
+  const free = own.filter((c) => !reserve.has(c.id) && c.contents!.oakMonths >= legal);
+  let prodLpa = 0;
+  for (const x of orderPlan(s, { steady: true })) {
+    if (x.kind !== 'malt') continue;
+    const r = s.production.recipes.find((y) => y.id === x.recipeId);
+    const b = r ? steadyBatch(s, r) : null;
+    if (b) prodLpa += x.feasible * b.lpa;
+  }
+  return {
+    over12: free.length, over12Lpa: free.reduce((t, c) => t + c.contents!.volumeL * c.contents!.abv, 0), reserved: own.filter((c) => reserve.has(c.id)).length,
+    prodLpa, prodCasksPerMonth: lpaToCasks(prodLpa),
+  };
+}
+
 /** 1배치를 표준 조건(새 ex-버번 배럴·입지 연평균 기후)에서 0…n−1개월 숙성했을 때의 현물 평가액 — [k] = k개월 숙성. 상태를 바꾸지 않는다 */
 function agedBatchValues(s: GameState, r: Recipe, b: { lpa: number; volumeL: number; abv: number; cost: number; flavor: SpiritLot['flavor'] }, n: number): number[] {
   const site = siteOf(s);
