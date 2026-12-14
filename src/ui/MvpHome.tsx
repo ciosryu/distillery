@@ -29,6 +29,7 @@ import { caskSlots, pendingOrderSlots, slotsDifferFromCasks, slotsUsed, campaign
 import { useGame } from '../store/game';
 import { markFacilitiesSeen, useUnseenFacilities } from './seenFacilities'; // #388 ① A3
 import { useUi } from '../store/ui';
+import { leftoverTail, sojuFillAction, sojuTankGroups } from './sojuTanks'; // [결정 #536]
 import { FixedCostLine } from './panels/FixedCost';
 import { LineChart } from './charts';
 import { CashFlowLine, JourneyStrip, MonthTodo, OPEN_FOLD_EVENT } from './AlertsView';
@@ -609,15 +610,15 @@ function FillCard() {
   const empties = s.inventory.casks.filter((c) => !c.contents);
   // 숙성할 수 있는 탱크 원액 — 몰트·그레인(오크 → 위스키), 소주(옹기·오크 숙성 소주, #161)
   // 몰트·그레인을 먼저 — 기본 루프는 몰트 → 오크 통이고, 소주는 대개 바로 병입한다(실수로 소주를 버번 통에 담지 않게)
-  // 소주는 달마다 탱크가 따로 쌓인다(#166은 몰트·그레인만 합친다) → 레시피별로 가장 오래 쉰 탱크 하나만 고를 수 있게 묶는다.
-  // 탱크에서 쉬는 것도 숙성이라(#161) 가장 오래된 것부터 통에 담는다. 그 탱크가 비면 다음으로 오래된 것이 나온다
-  const sojuGroups = new Map<string, SpiritLot[]>();
-  for (const l of s.inventory.lots) if (l.kind === 'soju') { const k = l.recipeId ?? l.name.split(' · ')[0]!; sojuGroups.set(k, [...(sojuGroups.get(k) ?? []), l]); }
-  const sojuPick = [...sojuGroups.values()].map((g) => ({ lot: [...g].sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))[0]!, count: g.length }));
-  const malts = [...s.inventory.lots.filter((l) => l.kind === 'malt' || l.kind === 'grain'), ...sojuPick.map((x) => x.lot)];
+  // [결정 #536] 소주는 달마다 탱크가 따로 쌓인다(#161 — 몰트·그레인만 합친다) → 레시피마다 「전체 nL」 한 줄. 통입하면 오래된 탱크부터 이어 써서 통을 꽉 채운다(sojuTanks.ts · fillCasks lotIds).
+  // 전에는 가장 오래 쉰 탱크 하나만 골랐다 — 오너 시험 판: 끝자리 26L 탱크가 가장 오래돼 꽉 찬 탱크를 고를 수 없었다
+  const sojuGroups = sojuTankGroups(s);
+  const malts = [...s.inventory.lots.filter((l) => l.kind === 'malt' || l.kind === 'grain'), ...sojuGroups.map((g) => g.lot)];
   const lotLabel = (l: SpiritLot) => {
-    const g = sojuPick.find((x) => x.lot.id === l.id);
-    return g && g.count > 1 ? `${l.name.split(' · ')[0]} · 탱크 ${g.count}개 중 가장 오래 쉰 것(${months(s.month - l.createdMonth)}) · ${liters(l.volumeL)} ${pct(l.abv)}` : `${l.name} · ${liters(l.volumeL)} ${pct(l.abv)}`;
+    const g = sojuGroups.find((x) => x.id === l.id);
+    if (!g || g.lots.length < 2) return `${l.name} · ${liters(l.volumeL)} ${pct(l.abv)}`;
+    const [a, b] = g.restRange;
+    return `${l.name} · 전체 ${liters(l.volumeL)} (탱크 ${g.lots.length}개 · 쉰 ${a === b ? months(a) : `${months(a)} ~ ${months(b)}`}) ${pct(l.abv)}`;
   };
   const emptyTypes = (Object.keys(CASKS) as CaskTypeId[]).filter((k) => empties.some((c) => c.typeId === k));
   const [lotId, setLotId] = useState('');
@@ -645,7 +646,7 @@ function FillCard() {
               <div className="flex flex-wrap items-end gap-2">
                 <Select label="빈 통" value={ft} options={emptyTypes.map((k) => ({ value: k, label: `${CASKS[k].nameKo} (${empties.filter((c) => c.typeId === k && !c.contaminationKnown).length})` }))} onChange={setFillType} />
                 <NumberField label="개수" value={fillN} min={1} max={200} width="w-16" onCommit={setFillN} />
-                <Button small variant="primary" disabled={!ofType.length} onClick={() => { setLotId(lot!.id); setLotKind(lot!.kind); dispatch({ type: 'fillCasks', lotId: lot!.id, caskIds: ofType.slice(0, fillN).map((c) => c.id), entryAbv: 0.635 }); }}>통입 ({pct(Math.min(0.635, lot!.abv))})</Button>
+                <Button small variant="primary" disabled={!ofType.length} onClick={() => { setLotId(lot!.id); setLotKind(lot!.kind); const ids = ofType.slice(0, fillN).map((c) => c.id); const g = sojuGroups.find((x) => x.id === lot!.id); dispatch(g ? sojuFillAction(g, ids, 0.635) : { type: 'fillCasks', lotId: lot!.id, caskIds: ids, entryAbv: 0.635 }); }}>통입 ({pct(Math.min(0.635, lot!.abv))})</Button>
               </div>
             )}
             {ft && lot && (() => {
@@ -668,7 +669,7 @@ function FillCard() {
                     return (
                       <p className="flex flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
                         <span>
-                          {short && `마지막 통은 ${Math.round(last! * 100)}%만 찬다 — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 ${liters(backL)}는 탱크에 남아 다음 통입 때 합칠 수 있다`}
+                          {short && `마지막 통은 ${Math.round(last! * 100)}%만 찬다 — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 ${liters(backL)}는 탱크에 남아 ${leftoverTail(lot!.kind)}`}
                           {idle > 0 && `${short ? ' ' : ''}(통 ${idle}개는 원액이 모자라 비어 남는다)`}
                         </span>
                         {short && shares.length > 1 && <Button small variant="ghost" onClick={() => setFillN(shares.length - 1)}>개수 {shares.length - 1}개로</Button>}
