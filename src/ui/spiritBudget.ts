@@ -4,8 +4,15 @@
 // - 사용 쪽(MKT): 자동 납품을 켠 제품의 판매 평균(`salesEma` — 결산에서 보이는 값) × 병 LPA. `productMonthlyPace`는 쓰지 않는다 —
 //   품절 제품은 「혼자 팔 때 수요」라 과대하다(오너 판 「3년」 목표 938병 · 판매 평균 월 7병). 품절 제품은 「다시 채우면」(자동 납품 목표 재고)으로 따로 보인다.
 //   방문객 뉴메이크 소포장(tourism.ts)도 탱크 몰트 · 그레인을 쓴다(오너 판 85개월 상한 약 2,590 LPA — 자동 납품 뉴본 2,066 LPA보다 컸다).
-// - 통 · 생산 쪽(PROD): `maltCaskOutlook` · `lpaToCasks`(economics.ts)
+// - 통 쪽: 할 일은 `maltCaskFlow`(이 파일 — 12개월 넘은 통 · 지난 6달 실제 통입 `filledMonth`)로 센다. 지시 생산(PROD `maltCaskOutlook`)은 통입이 멈춰도
+//   같은 값이라 「바닥」이 실제보다 수 배 ~ 수백 배 늦게 나왔다(PROD 85 ~ 112개월 헤드리스 측정 · P-PROD-103 (B)). 지시 몫은 판매 탭 참고 문구에만 쓴다
+// - 뉴메이크(탱크) · 방문객 뉴메이크는 통을 거치지 않으므로 사용에서 빼고, 통입이 적은 까닭으로 문구에 붙인다
 import { autoRestockTarget, blendedRestock, lpaToCasks, maltCaskOutlook, newmakeRestock } from '../sim/economics';
+import { autoFillOn } from '../sim/autoFill';
+import { whiskyMinMonths } from '../sim/blending';
+import { regionOf } from '../sim/content/regions';
+import { vesselMaterial } from '../sim/maturation';
+import { reserveCaskIds } from '../sim/tags';
 import { orderPlan } from '../sim/production';
 import { rulesVersionOf } from '../sim/rules';
 import { GIFT_SHOP } from '../sim/content/market';
@@ -74,59 +81,112 @@ export function visitorNewmakeUse(s: GameState): { malt: number; grain: number }
   return { malt: lpa * share, grain: lpa * (1 - share) };
 }
 
-/** 할 일 「몰트 통」 한 줄의 재료 — 매달 쓰는 몰트(자동 납품 판매 평균 + 방문객 뉴메이크) > 몰트 생산일 때만. 품절 제품의 「다시 채우면」 양은 매달 사용에 넣지 않는다 */
+/** 「들어옴」을 셀 지난 개월 수 — 실제 통입(`filledMonth`) 창. 3달이면 봇 판에서도 거짓 경보(PROD 85 ~ 112개월 측정) */
+export const FILL_WINDOW_MONTHS = 6;
+/** 「바닥까지」가 이 개월 이하일 때만 할 일을 띄운다 — 문턱 없이는 봇처럼 통입하는 판에서도 뜬다(PROD 측정) */
+export const BUDGET_SHOW_MONTHS = 24;
+/** 「바닥까지」가 이 개월 이하이거나 12개월 넘은 통이 사용 3개월치 미만 · 예비 수 이하면 warn */
+export const BUDGET_WARN_MONTHS = 12;
+/** 12개월 넘은 통이 매달 사용의 이 개월치보다 적으면 「바로 가져간다」로 쓴다 */
+export const LOW_STOCK_MONTHS = 3;
+// 위 넷은 화면 문구 · 표시 문턱이다(`[튜닝]` 아님 — sim 출력에 닿지 않는다)
+
+const ownMaltWood = (c: GameState['inventory']['casks'][number]) => {
+  const l = c.contents;
+  return !!l && !c.owner && !c.contaminationKnown && !c.handfill && !l.sourced && l.kind === 'malt' && vesselMaterial(c) === 'wood';
+};
+
+/**
+ * 자가 몰트 통 수지 — 통을 거치는 쪽만 센다(PROD 권고 (B)).
+ * - `freeLpa` · `free`: 위스키 기준 개월(한국 12)을 넘은 자가 몰트 나무 통 가운데 예비가 아닌 것(자동 납품이 가져갈 수 있는 쪽 — 손 담기 · 아는 오염 빼고)
+ * - `fillLpa`: 지난 `FILL_WINDOW_MONTHS`달 실제로 통입한 몰트(`filledMonth` — 손 · 자동 모두) ÷ 개월. 옮겨 담은 통(오크 개월이 통입 뒤 개월보다 긴 통)은 뺀다
+ */
+export function maltCaskFlow(s: GameState): { free: number; freeLpa: number; reserved: number; fillLpa: number } {
+  const min = whiskyMinMonths(regionOf(s).whisky);
+  const reserve = reserveCaskIds(s);
+  let free = 0, freeLpa = 0, reserved = 0, filled = 0;
+  for (const c of s.inventory.casks) {
+    if (!ownMaltWood(c)) continue;
+    const l = c.contents!;
+    if (c.filledMonth != null) {
+      const ago = s.month - c.filledMonth;
+      if (ago >= 0 && ago <= FILL_WINDOW_MONTHS && l.oakMonths <= ago + 1) filled += l.volumeL * l.abv;
+    }
+    if (l.oakMonths < min) continue;
+    if (reserve.has(c.id)) { reserved++; continue; }
+    free++;
+    freeLpa += l.volumeL * l.abv;
+  }
+  return { free, freeLpa, reserved, fillLpa: filled / FILL_WINDOW_MONTHS };
+}
+
+/** 할 일 「몰트 통」 한 줄의 재료 */
 export interface MaltBudget {
   /** 12개월 넘은 자가 몰트 통(예비 빼고) · 예비 통 수 */
   over12: number;
   reserved: number;
-  /** 매달 쓰는 몰트 · 생산(통 몫) */
+  /** 자동 납품이 매달 통에서 가져가는 몰트 · 지난 6달 실제 통입(통 몫) */
   useCasks: number;
-  prodCasks: number;
-  /** 12개월 넘은 통(예비 빼고)이 바닥나는 어림 개월 — 통 수 ÷ (사용 − 몰트 지시, 통 몫). 이미 0이면 0 */
+  fillCasks: number;
+  /** 뉴메이크 자동 납품 · 방문객 뉴메이크가 통입 전에 탱크에서 가져가는 몰트(통 몫) — 들어옴이 적은 까닭 */
+  tankCasks: number;
+  /** 12개월 넘은 통(예비 빼고)이 바닥나는 어림 개월 — LPA ÷ (사용 − 들어옴). 들어옴 ≥ 사용이면 Infinity */
   monthsLeft: number;
-  /** 방문객 뉴메이크가 사용에 들었는가(문구에 이름을 붙인다) */
-  visitors: boolean;
+  /** 자동 통입이 꺼져 있는가 */
+  autoFillOff: boolean;
+  /** 품절이라 「다시 채우면」을 기다리는 몰트 자동 납품 제품이 있는가 */
+  starved: boolean;
+  level: 'warn' | 'info';
 }
 
+/**
+ * 띄우는 조건(둘 중 하나):
+ * - 사용 > 들어옴이고 바닥까지 `BUDGET_SHOW_MONTHS`개월 이하
+ * - 품절 몰트 자동 납품 제품이 있고 12개월 넘은 통(예비 빼고)이 예비 수 이하 — 이미 마른 판(PROD 검토 (나) · 오너 1판 85개월)
+ * 사용 = 자동 납품 몰트(통 · `tank=false`)의 판매 평균 — 품절 제품도 판매 평균을 넣는다(PROD 검토 (가): 마를수록 품절이 늘어 줄이 사라지던 역방향을 막는다)
+ */
 export function maltBudget(s: GameState, ks: GameState): MaltBudget | null {
   if (!s.scenario || rulesVersionOf(s) === 'legacy-v15') return null;
-  let use = 0;
-  let any = false;
+  let use = 0, tank = 0;
+  let any = false, starved = false;
   for (const p of s.commerce.products) {
     const u = productSpiritUse(s, ks, p);
     if (!u || u.malt <= 0) continue;
+    const monthly = u.refill ? (p.salesEma ?? 0) * bottleLpa(p) * (u.malt / (u.malt + u.grain)) : u.malt;
+    if (u.tank) { tank += monthly; continue; }
     any = true;
-    if (!u.refill) use += u.malt;
+    if (u.refill) starved = true;
+    use += monthly;
   }
-  if (!any) return null; // 몰트를 쓰는 자동 납품이 없으면 이 줄의 일이 아니다
-  const vis = visitorNewmakeUse(s).malt;
-  use += vis;
-  const o = maltCaskOutlook(s); // PROD: over12는 예비를 포함한 수 — 자동 납품이 쓸 수 있는 통은 over12 − reserved
+  if (!any) return null; // 통을 쓰는 몰트 자동 납품이 없으면 이 줄의 일이 아니다
+  tank += visitorNewmakeUse(s).malt;
+  const f = maltCaskFlow(s);
+  const monthsLeft = use > f.fillLpa ? f.freeLpa / (use - f.fillLpa) : Infinity;
+  const dry = starved && f.free <= f.reserved;
+  if (!(monthsLeft <= BUDGET_SHOW_MONTHS) && !dry) return null;
   const useCasks = lpaToCasks(use);
-  if (!(useCasks > o.prodCasksPerMonth)) return null; // 생산 ≥ 사용이면 「바닥」이 없다(PROD 권고 — 띄우지 않는다)
-  const free = Math.max(0, o.over12 - o.reserved);
+  const thin = f.free < useCasks * LOW_STOCK_MONTHS;
+  const level = monthsLeft <= BUDGET_WARN_MONTHS || thin || f.free <= f.reserved ? 'warn' : 'info';
   return {
-    over12: free, reserved: o.reserved, useCasks, prodCasks: o.prodCasksPerMonth,
-    monthsLeft: free / (useCasks - o.prodCasksPerMonth), visitors: vis > 0,
+    over12: f.free, reserved: f.reserved, useCasks, fillCasks: lpaToCasks(f.fillLpa), tankCasks: lpaToCasks(tank),
+    monthsLeft, autoFillOff: !autoFillOn(s), starved, level,
   };
 }
 
 /** 통 몫 표기(단위 「통」 포함) — 0.1 미만은 「0.1통 미만」, 10 미만은 소수 한 자리, 그 위는 정수 */
 export const casksText = (n: number): string => (n < 0.1 ? '0.1통 미만' : n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}통` : `${Math.round(n)}통`);
 
-/** 12개월 넘은 통이 매달 사용의 이 개월치보다 적으면 「바로 가져간다」로 쓴다(화면 문구 — `[튜닝]` 아님) */
-export const LOW_STOCK_MONTHS = 3;
-
-/** 할 일 한 줄 문구 — PROD · MKT 합의 꼴 */
+/** 할 일 한 줄 문구 */
 export function maltBudgetText(b: MaltBudget): string {
-  const head = `몰트 통: 12개월 넘은 통 ${b.over12}개(예비 ${b.reserved}개 빼고)`;
-  const flow = `자동 납품${b.visitors ? ' · 방문객 뉴메이크' : ''}가 매달 약 ${casksText(b.useCasks)} 몫을 쓰고 몰트 지시는 ${casksText(b.prodCasks)} 몫`;
-  // 12개월 넘은 통이 매달 쓰는 양의 3개월치보다 적으면 「바닥까지 n개월」이 아니라 「바로 가져간다」 — 오너 2판 164개월: 3통 · 사용 2.9 · 지시 2.8통이면 「23개월 뒤」로 읽혀 늦다
+  const head = `몰트 통: 12개월 넘은 통 ${b.over12}개${b.reserved > 0 ? `(예비 ${b.reserved}개 빼고)` : ''}`;
+  const fill = b.fillCasks > 0 ? `지난 ${FILL_WINDOW_MONTHS}달 통입은 월 ${casksText(b.fillCasks)}` : `지난 ${FILL_WINDOW_MONTHS}달 통입이 없다${b.autoFillOff ? '(자동 통입 꺼짐)' : ''}`;
+  const flow = `자동 납품이 매달 약 ${casksText(b.useCasks)} 몫을 가져가고 ${fill}`;
+  const tank = b.tankCasks >= 0.1 ? ` · 뉴메이크가 통입 전 탱크 몰트 월 약 ${casksText(b.tankCasks)} 몫을 먼저 쓴다` : '';
   const thin = b.over12 < b.useCasks * LOW_STOCK_MONTHS;
-  const end = b.over12 <= 0 ? '12개월이 되는 통을 바로 가져간다 — 2 ~ 4년 통이 쌓이지 않는다'
-    : thin ? `12개월 넘은 통이 사용 약 ${Math.max(1, Math.round(b.over12 / b.useCasks))}개월치뿐 — 12개월이 되는 통을 바로 가져가 2 ~ 4년 통이 쌓이지 않는다`
+  const end = b.over12 <= 0 || thin
+    ? `12개월이 되는 통을 바로 가져가 2 ~ 4년 통이 쌓이지 않는다${b.starved ? ' — 품절 제품이 통을 기다린다' : ''}`
     : `약 ${Math.max(1, Math.round(b.monthsLeft))}개월 뒤 바닥`;
-  return `${head} — ${flow} → ${end}. 자동 납품 개월(판매 탭)을 줄이거나 몰트 지시를 늘린다`;
+  return `${head} — ${flow}${tank} → ${end}. 통입(자동 통입 · 몰트 지시)을 늘리거나 자동 납품 개월(판매 탭)을 줄인다`;
 }
 
 /** 판매 탭 자동 납품 줄 — 이 제품이 가져가는 몰트 · 그레인(통 몫). 몰트를 쓰면 몰트 생산 몫을 함께 */

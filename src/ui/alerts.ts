@@ -663,11 +663,11 @@ export function monthTodos(s: GameState): Todo[] {
       out.push({ id: 'export-starve', level: 'warn', text: `수출이 국내 재고를 먼저 가져갔다 — 지난달 국내 ${unmet.toLocaleString()}병 품절(「${short[0]!.name}」${short.length > 1 ? ` 외 ${short.length - 1}개` : ''}). 국내 판매만 인지도를 키운다 — 재고를 늘리거나, 수출가 배수를 약 0.9 아래로 낮추거나, 그 제품을 「수출 안 함」(#266)으로 두면 국내가 먼저 채워진다`, action: '판매', target: { tab: 'sales' } });
     }
   }
-  // [결정 #537] 「원액 수지」 — 자동 납품 · 방문객 뉴메이크가 매달 쓰는 몰트 > 몰트 생산(MKT `spiritBudget.ts` · PROD `maltCaskOutlook`). 오너 최종 시험 1판:
-  // 5년 차(49개월~)부터 사용 > 생산이었는데 첫 경고(통 다툼 · 못 채움)는 59 · 68개월이었다. 12개월 넘은 통(예비 빼고)이 예비 수 이하면 warn
+  // [결정 #537] 「원액 수지」 — 자동 납품이 통에서 가져가는 몰트 > 지난 6달 실제 통입이고 바닥까지 24개월 이하, 또는 이미 마른 판(MKT `spiritBudget.ts`).
+  // 오너 최종 시험 1판: 5년 차부터 사용 > 유입이었는데 첫 경고(통 다툼 · 못 채움)는 59 · 68개월이었다. 등급은 spiritBudget이 정한다(바닥 12개월 이하 · 통이 사용 3개월치 미만 · 예비 수 이하면 warn)
   {
     const mb = maltBudget(s, knownState(s));
-    if (mb) out.push({ id: 'malt-budget', level: mb.over12 <= mb.reserved ? 'warn' : 'info', text: maltBudgetText(mb), action: '판매 · 자동 납품', target: { tab: 'sales' } });
+    if (mb) out.push({ id: 'malt-budget', level: mb.level, text: maltBudgetText(mb), action: '판매 · 자동 납품', target: { tab: 'sales' } });
   }
   // [결정 #399 · #386 ④] 자동 납품이 연달아 못 채운 제품(PROD `autoRestockStarvedMonths` — 결산 메모로 센다) — 띠 정책 · 통 범위가 막았으면 그 사유(`autoRestockShortReason`).
   // 아래 「채울 원액이 없다」(이번 달 한 번)보다 앞서 보이고, 같은 제품은 아래 줄에서 뺀다
