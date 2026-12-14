@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { advanceMonth, advanceMonths, applyAction, BANKRUPT_AFTER_MONTHS, newScenarioGame, type GameState } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
-import { cashAlert, flagshipCandidates, flagshipImpact, runway, lastMonthFlow, loanSchedule, maltStoppedMonths, monthTodos, paymentJump, SAMPLE_STALE_MONTHS, spotSaleStake, TODO_ORDER } from './alerts';
+import { cashAlert, flagshipCandidates, flagshipImpact, runway, lastMonthFlow, loanSchedule, maltStoppedMonths, monthTodos, paymentJump, SAMPLE_STALE_MONTHS, spotSaleStake, TANK_WAIT_MIN_LOT_L, TODO_ORDER } from './alerts';
 import { newChoices } from './newChoices';
 import { AUTO_RESTOCK_EXPENSE, productionValue, whiskySupplyForecast } from '../sim/economics';
 import { spotQuote } from '../sim';
@@ -71,7 +71,13 @@ describe('이번 달 할 일 (③) · 지난달 현금 흐름 (④)', () => {
     s = applyAction(s, { type: 'setOrder', recipeId: malt.id, batchesPerMonth: 2 }).state;
     expect(monthTodos(s).some((t) => t.id === 'fill')).toBe(false);
     s = advanceMonth(s);
-    expect(monthTodos(s).some((t) => t.id === 'fill')).toBe(true);
+    // [결정 #535] 로트마다 TANK_WAIT_MIN_LOT_L 이상만 센다 — 그 아래만 있으면 뜨지 않고, 넘으면 뜬다
+    const lots = s.inventory.lots.filter((l) => l.kind === 'malt');
+    for (const l of lots) l.volumeL = TANK_WAIT_MIN_LOT_L - 1;
+    expect(monthTodos(s).some((t) => t.id === 'fill')).toBe(false);
+    lots[0]!.volumeL = TANK_WAIT_MIN_LOT_L;
+    const fill = monthTodos(s).find((t) => t.id === 'fill')!;
+    expect(fill.text).toContain(`${TANK_WAIT_MIN_LOT_L}L 통입 대기`); // 리터도 300L 이상 로트만
   });
 
   it('들어온 돈 + 나간 돈 = 그달 순현금 (결산표와 같은 원천)', () => {
@@ -147,6 +153,7 @@ describe('3차 MVP 플레이테스트 대응 (#203) — 멈춘 몰트 생산 · 
   it('할 일은 위기 > 생산 멈춤 > 비지터 센터 > 통입·병입 > 샘플 순서로 보인다', () => {
     let s: GameState = advanceMonths(setMalt(mvp(), 2), 1); // 탱크 몰트 → 통입 대기
     s = setMalt(s, 0);
+    for (const l of s.inventory.lots) if (l.kind === 'malt') l.volumeL = Math.max(l.volumeL, TANK_WAIT_MIN_LOT_L); // [결정 #535] 300L 이상 로트만 센다
     const ids = monthTodos(s).map((t) => t.id);
     expect(ids.indexOf('malt-stopped')).toBeLessThan(ids.indexOf('fill'));
     const ranks = ids.map((id) => (TODO_ORDER.includes(id) ? TODO_ORDER.indexOf(id) : 5.5));
