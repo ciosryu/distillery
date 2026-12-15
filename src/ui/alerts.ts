@@ -28,6 +28,7 @@ import { TASK_VALUES, onTask } from '../sim/staffTaskRules'; // U1(10차 70) —
 import { agingCheckPicks } from '../sim/staffTasks';
 import { AUTO_RESTOCK_EXPENSE, caskRunway, CUTBACK_HINT, productionCutback, productionValue, sojuSupply, sojuSupplyAlert, SOJU_RESTART_MONTHS, SOJU_STOCK_WARN_MONTHS, tankLotWaitMonths, whiskySupplyForecast } from '../sim/economics';
 import { monthlyFixedCost } from '../sim/loans';
+import { maltBudget, maltBudgetText } from './spiritBudget'; // [결정 #537] 원액 수지(MKT)
 import { capacityReport } from '../sim/production';
 import { FINISH, finishCount, finishLabel, finishOf, vesselMaterial } from '../sim/maturation';
 import { taintShown } from '../sim/taint'; // [결정 #382] 오염 원액 꼬리표(코어)
@@ -291,6 +292,20 @@ export function newFacilities(s: GameState): { id: string; name: string; openedM
  * [결정 #407] 승리 미루기 알림 — 12년 적격 원액이 생긴 뒤(승리 전 · v16) S 등급 순자산 기준이 미룬 만큼 오른다는 한 줄. 값은 MGT `sNetWorthTarget`(이번 달에 팔면의 문턱).
  * 미룬 개월은 **출하할 수 있게 된 달(첫 적격 달 + 1)부터** 센다(MGT `sDelayMonths` — 판정 달 − 첫 적격 달 − 2, PM 확인 2026-11-25). 적격 기록이 없거나 · 승리했거나 · 옛 판이면 null
  */
+/**
+ * [결정 #538] 여러 달 진행 버튼(분기 · 1년 · 다음 알림까지) 옆 한 줄 · title — 12년 적격 통이 있고 승리 병입 전이면.
+ * 오너 2판: 144개월 「12년 적격」으로 멈춘 뒤 약 5초 만에 분기 · 1년 진행 → 승리 병입 156개월(S 문턱 20.30 → 23.05억).
+ * `flagshipReady` 멈춤은 처음 적격이 된 달 한 번뿐이라, 그 뒤 여러 달 진행에는 아무 말이 없었다. 막지 않고 알리기만(v16 · 승리 뒤에는 없음)
+ */
+export function winDelayButtonNote(s: GameState): string | null {
+  const sc = s.scenario;
+  if (!sc || rulesVersionOf(s) === 'legacy-v15' || campaignWon(s)) return null;
+  const k = GRADE.sDelayPerMonthV16[sc.tierId];
+  const w = flagshipReady(s);
+  if (!k || !w || w.bottled || !w.casks.length) return null;
+  return `12년 적격 통 ${w.casks.length}개 — 병입하지 않고 진행하면 승리가 늦어지고 S 기준이 달마다 +${fmtWon(k)}`;
+}
+
 export function winDelayNote(s: GameState): string | null {
   const sc = s.scenario;
   if (!sc || rulesVersionOf(s) === 'legacy-v15' || campaignWon(s) || s.progress.firstEligibleMonth == null) return null;
@@ -374,7 +389,7 @@ export function maltStoppedMonths(s: GameState): number {
  * 결품(#204, 다음 달 매출을 잃는다)은 #203 뒤에 들어와 목록에 없었고 샘플 바로 위로 밀려 있었다 → 비지터 센터 다음
  */
 // IB 입찰(#224)은 답할 기한이 있는 제안이라 결품 바로 다음으로 올렸다 — 후반 확인 판 오너: 제안이 왔는데 못 봐서 사라졌다(#253)
-export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'unsold', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'restock-starved', 'restock-short', 'restock-contest', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
+export const TODO_ORDER = ['flagship-low', 'flagship-ready', 'loan-jump', 'malt-stopped', 'cutback', 'visitor', 'stockout', 'retail-short', 'batch-short', 'overhang', 'unsold', 'contam-cand', 'slots-over', 'casks-low', 'cask-bid', 'specialist', 'aging-check-idle', 'export-starve', 'malt-budget', 'restock-starved', 'restock-short', 'restock-contest', 'finish-long', 'handfill', 'fill', 'soju-supply', 'soju-glut', 'defense', 'whisky', 'aged3', 'finish-try', 'soju', 'idle-cash', 'onggi-idle', 'reserve-tannin', 'sample'];
 // 꼬리 8개(defense·whisky·aged3·soju·idle-cash·onggi-idle·reserve-tannin·sample)는 info만 낸다 — warn·danger를 낼 수 있는 새 id는 그 앞에 둔다(warn이 info 뒤에 묻히지 않게, PM 대조 7차 완료: soju-glut)
 // `stage-<단계>` 할 일(#215)은 #416 맨 위 띠로 옮겼다 — 아래 순위 처리는 옛 id가 다시 들어와도 맨 위에 두려는 것
 // 「id:제품」 꼴(닫기를 다툼마다 따로 — #452)은 앞부분으로 순위를 매긴다
@@ -389,7 +404,7 @@ export const TODO_LABEL: Record<(typeof TODO_ORDER)[number], string> = {
   'flagship-low': '12년 후보 부족', 'flagship-ready': '12년 병입', 'loan-jump': '대출 납부 오름', 'malt-stopped': '몰트 생산 멈춤', cutback: '줄인 생산', visitor: '비지터 센터',
   stockout: '품절 · 결품', 'retail-short': '납품 미달', 'batch-short': '생산 미달', overhang: '쌓인 재고', unsold: '안 팔리는 재고', 'contam-cand': '후보 통 오염',
   'slots-over': '숙성고 넘침', 'casks-low': '빈 통 부족', 'cask-bid': 'IB 입찰', specialist: '전문가 선택', 'aging-check-idle': '숙성 점검 헛돎', 'export-starve': '수출이 재고를 가져감',
-  'restock-starved': '자동 납품 못 채움', 'restock-short': '자동 납품 원액 없음', 'restock-contest': '자동 납품 통 다툼', 'finish-long': '오랜 피니싱', handfill: '핸드필 통 없음', fill: '통입 대기',
+  'malt-budget': '몰트 원액 수지', 'restock-starved': '자동 납품 못 채움', 'restock-short': '자동 납품 원액 없음', 'restock-contest': '자동 납품 통 다툼', 'finish-long': '오랜 피니싱', handfill: '핸드필 통 없음', fill: '통입 대기',
   'soju-supply': '소주 생산 부족', 'soju-glut': '소주 넘침', defense: '방재 설비', whisky: '위스키 병입', aged3: '3년 넘은 통', 'finish-try': '피니싱 해 보기',
   soju: '소주 병입', 'idle-cash': '쌓인 현금', 'onggi-idle': '빈 옹기', 'reserve-tannin': '예비 통 나무 맛', sample: '샘플',
 };
@@ -661,6 +676,12 @@ export function monthTodos(s: GameState): Todo[] {
       const unmet = short.reduce((t, x) => t + x.unmet, 0);
       out.push({ id: 'export-starve', level: 'warn', text: `수출이 국내 재고를 먼저 가져갔다 — 지난달 국내 ${unmet.toLocaleString()}병 품절(「${short[0]!.name}」${short.length > 1 ? ` 외 ${short.length - 1}개` : ''}). 국내 판매만 인지도를 키운다 — 재고를 늘리거나, 수출가 배수를 약 0.9 아래로 낮추거나, 그 제품을 「수출 안 함」(#266)으로 두면 국내가 먼저 채워진다`, action: '판매', target: { tab: 'sales' } });
     }
+  }
+  // [결정 #537] 「원액 수지」 — 자동 납품이 통에서 가져가는 몰트 > 지난 6달 실제 통입이고 바닥까지 24개월 이하, 또는 이미 마른 판(MKT `spiritBudget.ts`).
+  // 오너 최종 시험 1판: 5년 차부터 사용 > 유입이었는데 첫 경고(통 다툼 · 못 채움)는 59 · 68개월이었다. 등급은 spiritBudget이 정한다(바닥 12개월 이하 · 통이 사용 3개월치 미만 · 예비 수 이하면 warn)
+  {
+    const mb = maltBudget(s, knownState(s));
+    if (mb) out.push({ id: 'malt-budget', level: mb.level, text: maltBudgetText(mb), action: '판매 · 자동 납품', target: { tab: 'sales' } });
   }
   // [결정 #399 · #386 ④] 자동 납품이 연달아 못 채운 제품(PROD `autoRestockStarvedMonths` — 결산 메모로 센다) — 띠 정책 · 통 범위가 막았으면 그 사유(`autoRestockShortReason`).
   // 아래 「채울 원액이 없다」(이번 달 한 번)보다 앞서 보이고, 같은 제품은 아래 줄에서 뺀다
