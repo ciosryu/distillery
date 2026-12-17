@@ -78,6 +78,7 @@ XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 X
 - 동결 §3.1과 같은 30개에, 참고로 (b) Normal 4개를 더한다.
 - 동결 대비 차를 `out.txt`에 적는다.
 - 동결 폴더는 고치지 않는다. 새 폴더(이 폴더의 `baseline/`)가 동결을 잇는다(동결 §4).
+- B는 b550 폴더로 옮김(PM 2026-12-17) — `docs/baseline/2026-12-bal-b550/`.
 - B는 기록이지 선택이 아니다. 그래서 시드 1 ~ 40 하나만 쓴다(동결과 같음).
 - 생존 · F-SBX(balance-sim)는 자동 납품 · 자동 통입을 켜지 않는다(#539 계획 §1). 다만 R0가 `newScenario`를 바꾸므로 **샌드박스 판에도 자동 통입이 켜질 수 있다.** 그래서 이 둘도 다시 돌려 동결과 맞댄다. 다르면 그 몫을 따로 적는다.
 
