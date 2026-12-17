@@ -5,7 +5,7 @@ import { regionOf } from './content/regions';
 import { emptyCask, vesselMaterial } from './maturation';
 import { ledgerOf, scaleLedger, splitLedger } from './ledger';
 import { addLot, sellFromLots } from './lots';
-import { ageBand, AGE_BANDS } from './ageBand';
+import { ageBand, AGE_BANDS, agePolicyFilter, agePolicyOf, agePolicyRuleText } from './ageBand';
 import { knownReads } from './blendTable';
 import { CASKS } from './content/production';
 import { rankHandfill } from './handfillPick';
@@ -107,7 +107,7 @@ export function runHandfill(s: GameState, report: MonthReport): void {
     const auto = s.inventory.handfillAuto?.on ? assignAutoHandfill(s) : null;
     const like = s.inventory.handfillAuto?.last;
     const next = auto ? ` → 다음 통 자동 지정: ${auto}`
-      : s.inventory.handfillAuto?.on ? `. 같은 조건${like ? `(${handfillLikeText(like)})` : ''}의 통이 없어 자동 지정하지 못했다 — 다음 핸드필 통을 지정하세요`
+      : s.inventory.handfillAuto?.on ? (() => { const held = autoPickHandfillHeld(s); return `. 같은 조건${like ? `(${handfillLikeText(like)})` : ''}의 통이 ${held ? `띠 정책에 걸려(${held})` : '없어'} 자동 지정하지 못했다 — 다음 핸드필 통을 지정하세요`; })()
       : '. 다음 핸드필 통을 지정하세요';
     report.notes.push(`핸드필 ${bottles}병 (${revenue.toLocaleString()}원) — 통 ${cask.id}가 비었다${next}`);
   } else {
@@ -163,7 +163,21 @@ export function autoPickHandfill(s: GameState): FullCask | undefined {
   const band = like ? ageBand(like.oakMonths) : null;
   const pool = handfillPickable(s).filter((c) => !like || (handfillLikeOf(c).kind === like.kind && ageBand(c.contents.oakMonths) === band));
   const same = like ? pool.filter((c) => c.typeId === like.typeId) : [];
-  return rankHandfillCasks(s, same.length ? same : pool)[0];
+  // [결정 #544 ⑤-b · P-PROD-109] 자동 지정도 띠 정책(쓰지 않음 · n통 남김)을 지킨다 — 손 지정은 막지 않는다(#399 B와 같음)
+  const pick = (xs: FullCask[]) => agePolicyFilter(s, rankHandfillCasks(s, xs)).allowed[0];
+  return (same.length ? pick(same) : undefined) ?? pick(pool);
+}
+
+/** [결정 #544 ⑤-b] 같은 조건의 통은 있는데 띠 정책이 막아 자동 지정하지 못했으면 그 띠 규칙 한 줄(「5 ~ 9년 띠는 6통 남김」), 아니면 null */
+export function autoPickHandfillHeld(s: GameState): string | null {
+  const like = s.inventory.handfillAuto?.last;
+  const band = like ? ageBand(like.oakMonths) : null;
+  const pool = handfillPickable(s).filter((c) => !like || (handfillLikeOf(c).kind === like.kind && ageBand(c.contents.oakMonths) === band));
+  if (!pool.length || autoPickHandfill(s)) return null;
+  const held = agePolicyFilter(s, pool).held;
+  const policy = agePolicyOf(s);
+  const ids = AGE_BANDS.filter((b) => held[b.id] && policy?.[b.id]);
+  return ids.length ? ids.map((b) => `${b.label} 띠는 ${agePolicyRuleText(policy![b.id])}`).join(' · ') : null;
 }
 
 /** 자동으로 골라 지정한다 — 메모에 쓸 한 줄(「K12 (몰트 · ex-버번 배럴 200L · 3 ~ 4년 · 180L)」), 고를 통이 없으면 null. `last`는 그대로 둔다(조건이 흘러가지 않게 — 손으로 지정할 때만 바뀐다) */

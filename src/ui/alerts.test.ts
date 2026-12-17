@@ -277,6 +277,7 @@ describe('핸드필 존 할 일 (#233)', () => {
     const u = monthTodos(s).find((x) => x.id === 'handfill')!;
     expect(u.quick).toBeUndefined();
     expect(u.text).toContain('자동 지정이 켜져 있지만 지금 고를 통이 없다');
+    delete s.inventory.agePolicy; // [결정 #544 ⑤-b] 자동 지정은 띠 정책을 지킨다 — 여기서는 고를 통 유무만 본다(새 판 기본 3 ~ 4년 10통 남김이 40개월 통을 막지 않게)
     // 고를 통이 생기면 숨김(다음 진행 첫머리에 고른다). 승리 전에는 가장 오래된 자가 몰트 4통이 12년 예비라 자동 지정이 쓰지 않는다 — 그 넷 + 고를 통 하나
     [40, 110, 111, 112, 113].forEach((oak, i) => { s.inventory.casks[i]!.contents = { id: `LX${i}`, name: 'x', kind: 'malt', volumeL: 150, abv: 0.6, flavor: {}, createdMonth: 0, oakMonths: oak, sourced: false, costPerLPA: 1, batchId: `BX${i}` }; });
     expect(monthTodos(s).some((x) => x.id === 'handfill')).toBe(false);
