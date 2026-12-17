@@ -79,7 +79,7 @@ import { campaignWon, caskEligibility } from '../../src/sim/ledger';
 import { rulesVersionOf } from '../../src/sim/rules';
 import { protectedCaskIds, reserveCaskIds } from '../../src/sim/tags';
 import { liquidity, spiritCapital } from './capitalCost';
-import { bestAutoPrice, currentSuggested, supplyHorizon } from '../../src/sim/economics';
+import { autoRestockSupported, bestAutoPrice, currentSuggested, supplyHorizon } from '../../src/sim/economics';
 import { defaultPolicyPrice } from '../../src/sim/content/market';
 import { SUPPLY_HINT_MONTHS, supplyHintOf } from '../../src/sim/pricePolicy';
 
@@ -132,6 +132,26 @@ if (LAUNCH_QFLOOR != null && !(LAUNCH_QFLOOR > 0 && LAUNCH_QFLOOR <= 100)) throw
 const AUTORESTOCK_SCOPE = (process.env.AUTORESTOCK_SCOPE ?? null) as 'label3' | 'one' | null;
 if (AUTORESTOCK_SCOPE && !['label3', 'one'].includes(AUTORESTOCK_SCOPE)) throw new Error(`AUTORESTOCK_SCOPE는 label3|one — 받은 값 ${AUTORESTOCK_SCOPE}`);
 if (AUTORESTOCK_SCOPE && !AUTORESTOCK) throw new Error('AUTORESTOCK_SCOPE는 AUTORESTOCK=1(P8)과 함께만 쓴다');
+// HUMANSET=<달> (BAL #539 재측정 · #1850 §2 「사람 설정」 · MGT 2026-12-17): 그 달부터 사람이 켜 두는 설정으로 바꾼다 — 오너 두 판(docs/playtest/final/owner-1 · owner-2) 꼴.
+//   ① 봇 손 통입을 멈춘다(통 사기는 그대로 — 게임 자동 통입은 빈 통에 넣기만 하고 통을 사지 않는다) ② 게임 자동 통입을 켠다(`setAutoFill {}` = 게임 기본: 매달 · 몰트 · 그레인 · 새 통 먼저 · 63.5%)
+//   ③ 자동 납품을 지원하는 **모든 범주** 제품(소주 · 뉴메이크 · 위스키 · 그레인 · 블렌디드 — 플래그십 · 면세 전용 빼고)에 자동 납품을 켠다(매달 · 새로 만든 제품도) — 개월분 HUMANSET_MONTHS(기본 2 · 게임에는 기본값이 없고 화면이 1 · 2 · 3 · 6 중 고름 · 오너 두 판 2 ~ 3)
+//   ④ 자동 납품이 켜진 제품이 있는 범주(소주 · 뉴메이크 · 위스키)는 봇 손 병입을 멈춘다(이중 보충 막음). 플래그십 · 승리 출시는 그대로.
+//   P8에서만 · 없으면 지금 그대로(바이트 같음). mgt-x0r는 XR_HUMANSET으로 같은 값을 넘긴다
+const HUMANSET = process.env.HUMANSET == null || process.env.HUMANSET === '' ? null : Number(process.env.HUMANSET);
+if (HUMANSET != null && !(Number.isInteger(HUMANSET) && HUMANSET >= 1)) throw new Error(`HUMANSET은 1 이상의 달(정수) — 받은 값 ${process.env.HUMANSET}`);
+if (HUMANSET != null && !process.env.P8) throw new Error('HUMANSET은 P8=1과 함께만 쓴다');
+const HUMANSET_MONTHS = Number(process.env.HUMANSET_MONTHS ?? 2);
+if (HUMANSET != null && ![1, 2, 3, 6].includes(HUMANSET_MONTHS)) throw new Error(`HUMANSET_MONTHS는 1 · 2 · 3 · 6(게임 AUTO_RESTOCK_MONTHS) — 받은 값 ${process.env.HUMANSET_MONTHS}`);
+const humanOn = (s: GameState) => HUMANSET != null && s.month >= HUMANSET;
+/** HUMANSET: 이 범주에 자동 납품이 켜진 제품이 있으면 봇 손 병입을 멈춘다 */
+const humanAR = (s: GameState, cat: ProductCategory) => humanOn(s) && s.commerce.products.some((x) => x.category === cat && x.autoRestock && !x.dutyFreeOnly && !x.name.startsWith('플래그십'));
+/** HUMANSET: 그 달부터 매달 — 자동 통입 켜기 · 지원하는 모든 제품에 자동 납품 켜기 */
+function humanSet(s: GameState): GameState {
+  if (!humanOn(s)) return s;
+  if (!s.inventory.autoFill) s = act(s, { type: 'setAutoFill', settings: {} });
+  for (const x of s.commerce.products.filter((y) => !y.autoRestock && !y.dutyFreeOnly && !y.name.startsWith('플래그십') && autoRestockSupported(y, s))) s = act(s, { type: 'setAutoRestock', productId: x.id, months: HUMANSET_MONTHS });
+  return s;
+}
 
 interface Policy { name: string; /** 「플래그십 출시」 승리 시도 (결정 #320 — 'new' 새 제품 · 'restock' 기존 제품 보충) */ launch?: 'new' | 'restock'; /** 게임 예비 보호(#260 4통 · 'reserve' 144)를 읽는다 — v16 판에서만(옛 판 X0L은 자기 규칙 그대로, 바이트 동일) */ gameTags?: boolean; /** 대형 유통 납품 수락(v16 `y7_retail` — MKT §1-c 규칙 사본): 그 달부터 위스키 제안은 받고 병입 목표에 납품량을 더한다, 다른 범주는 재고 6개월치↑일 때만 */ retailFrom?: number; /** 핵심 전문가 1인(#316): 열리면 이 직군을 고른다 · 'none' = 안 고름 */ specialist?: SpecialistRole | 'none'; soju: 'stock' | 'all'; loans: 'bot' | 'banner' | 'cheap' | 'none'; cut: 'none' | 'onCrisis' | 'at27' | 'y2to5' | 'p3'; visitor: boolean; farm: boolean; bigMalt: boolean; maltB?: number; sojuB?: number; sellNewMake?: boolean; mkt?: [number, number][]; fillEvery?: number; fillStopAt?: number; wipeAt?: number; maltOff?: [number, number]; skipBelow?: number; order?: 'old' | 'young'; labelFrom?: [number, number]; protect?: number; giftshopAt?: number; handfillAt?: number; exportFrom?: number; exportMax?: number; raiseIfCash?: number; exportPrice?: number; autoPrice?: boolean; lineup?: number; newMake?: { from: number; until: number; stock: number }; exportDemand?: boolean; maltFrom?: [number, number]; autoRestock?: number; visitorAt?: number; equipAt?: number; b2b?: { share: number; until: number }; flagship?: boolean; price?: 'table' | 'markup'; markup?: number; sojuOff?: [number, number]; overprod?: [number, number]; loansFrom?: number; fixAt?: number; buyAt?: [number, string][]; repayAt?: number; protectFrom?: [number, number]; salesAt?: number; pricePolicy?: Partial<Record<PriceKey, PriceGoal>>; engineA?: boolean; supplyHint?: boolean; /** 래퍼 고유 정책 값(p8Hooks.ts — interface를 글자로 고치지 않는다) */ ext?: Record<string, unknown>; /** 납품 수락 방식(F7 C-2): 'selective' = 위스키 제안도 재고 6개월치↑일 때만(기본 = 위스키는 늘 받음) */ retailMode?: 'selective'; /** 후반 납품 배분(G03 v16 · late-game-gate §12.3 ⑥): [달, 방식] — 그 달부터 'all' = 모든 범주 제안을 재고와 무관하게 받음 · 'off' = 새 제안을 받지 않음(맺은 계약은 그대로 간다). 재고 · 흐름으로 거르는 중간안은 3시드 시험에서 모두 'off'와 같아(96개월 뒤 위스키 재고가 거름 선을 넘지 않음) 넣지 않았다 */ retailLate?: [number, 'all' | 'off'] }
 /** 자동 가격 3정책(#288 — AP3) 봇 흉내: 범주별로 고른다. 플래그십 제품은 따로 */
@@ -464,6 +484,7 @@ function fill(s: GameState, p?: Policy, cnt: { contamFills: number } | null = FI
     const usable = (c: Cask) => !c.contents && !(usesObservedValuation(s) ? c.contaminationKnown : c.contamination);
     const empty = s.inventory.casks.filter(usable).length;
     if (empty < need && room > 0 && s.finance.cash > 60_000_000) s = act(s, { type: 'buySpotCasks', caskType: 'ex_bourbon_barrel', qty: Math.min(need - empty, room) });
+    if (humanOn(s)) continue; // HUMANSET: 통은 사 두고 넣기는 게임 자동 통입에 맡긴다
     const ids = s.inventory.casks.filter(usable).slice(0, need).map((c) => c.id);
     if (cnt) cnt.contamFills += s.inventory.casks.filter((c) => ids.includes(c.id) && c.contamination).length; // 측정만: 숨은 오염 통에 넣은 수(봇 결정에는 쓰지 않는다)
     if (ids.length) s = act(s, { type: 'fillCasks', lotId: lot.id, caskIds: ids, entryAbv: 0.635 });
@@ -556,11 +577,12 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
     for (const x of s.commerce.products.filter((y) => isWhiskyCategory(y.category) && y.autoRestock && (y.ageYears ?? 0) * 12 < p.labelFrom![1])) s = act(s, { type: 'setAutoRestock', productId: x.id, months: null });
   for (const lot of [...s.inventory.lots]) {
     if (lot.kind !== 'soju') continue;
+    if (humanAR(s, 'soju_distilled')) continue; // HUMANSET: 소주는 게임 자동 납품이 채운다
     if (p.soju === 'stock' && (stockOf(s, 'soju_distilled') >= 1500 || s.month - lot.createdMonth < 1)) continue;
     s = bottleAs(s, p, [{ source: 'lot', id: lot.id, liters: lot.volumeL }], { name: p.lineup ? '소주' : `소주 ${s.month}`, targetAbv: 0.25, bottleMl: 375, chillFilter: true, packagingId: 'standard' }, 'soju_distilled');
   }
   // 뉴메이크 제품(P8, MKT 명세 — 후반 판: 5개월째부터 언피티드·피티드 뉴메이크를 팔았다, 합계 약 9,800병): 재고가 stock병 밑이면 몰트 원액 일부를 500ml 46%로
-  if (p.newMake && s.month >= p.newMake.from && s.month < p.newMake.until) {
+  if (p.newMake && s.month >= p.newMake.from && s.month < p.newMake.until && !humanAR(s, 'malt_spirit')) { // HUMANSET: 뉴메이크는 게임 자동 납품이 채운다
     const have = stockOf(s, 'malt_spirit');
     const lot = s.inventory.lots.filter((l) => l.kind === 'malt').sort((a, b) => b.volumeL - a.volumeL)[0];
     if (lot && have < p.newMake.stock) {
@@ -615,7 +637,7 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
   // 게임 자동 납품을 쓰면 계열이 찬 뒤에는 봇이 위스키를 직접 보충하지 않는다
   const wName = p.lineup ? (p.labelFrom && s.month >= p.labelFrom[0] && p.labelFrom[1] >= 36 ? '싱글 몰트 3년' : '싱글 몰트') : '';
   const familyFull = !!p.autoRestock && AUTORESTOCK_SCOPE !== 'one' && (AUTORESTOCK_SCOPE !== 'label3' || wName === '싱글 몰트 3년') && (p.lineup ? s.commerce.products.filter((x) => x.category === 'whisky' && x.name.startsWith(`${wName} `)).length >= p.lineup : s.commerce.products.some((x) => x.category === 'whisky'));
-  if (stock < target && !familyFull) {
+  if (stock < target && !familyFull && !humanAR(s, 'whisky')) { // HUMANSET: 위스키는 게임 자동 납품이 채운다
     const n = Math.min(10, Math.max(1, Math.ceil((target - stock) / 330)));
     const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
     const kept = keptCasks(s, p);
@@ -808,6 +830,7 @@ function play(p: Policy, seed: number): Row {
     s = H.beforeBottle?.(s, p, m, P8_API) || s; // @hook:before-bottle
     s = bottle(s, p, t);
     s = fill(s, p);
+    s = humanSet(s); // HUMANSET — 없으면 아무 일도 하지 않는다
     s = H.afterFill?.(s, p, m, P8_API) || s; // @hook:after-fill
     if (p.wipeAt === m) for (const c of s.inventory.casks) if (c.contents && !c.owner && c.contents.oakMonths >= 12 && (c.contents.kind === 'malt' || c.contents.kind === 'grain')) delete (c as { contents?: unknown }).contents;
     s = finance(s, p);
