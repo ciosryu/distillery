@@ -12,6 +12,7 @@ function planBottles(s0: GameState, name: string): number {
   const s = structuredClone(s0);
   const p = byName(s, name);
   p.autoRestock = 6000;
+  p.stockBottles = -1e9; // [결정 #544 m2] 위스키 목표는 2개월분 상한 — 「있는 원액을 다 쓰는 계획」을 보려고 목표 대신 모자란 병 수를 크게
   const plan = autoRestockPlan(s, p)!;
   const lpa = plan.components.reduce((t, c) => t + c.liters * (c.source === 'cask' ? s.inventory.casks.find((k) => k.id === c.id)!.contents! : s.inventory.lots.find((l) => l.id === c.id)!).abv, 0);
   return Math.floor(lpa / ((p.bottleMl / 1000) * p.abv));

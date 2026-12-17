@@ -2,11 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, emptyCaskOf, newScenarioGame, runHandfill } from './index';
 import { FLAGSHIP_RESERVE_TAG } from './tags';
+import { defaultAgePolicy } from './ageBand';
+import { autoPickHandfillHeld } from './handfill';
 import type { CaskTypeId, GameState, MonthReport } from './types';
 
 function setup() {
   let s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
   s.finance.cash = 1e10;
+  delete s.inventory.agePolicy; // 이 파일의 앞 테스트들은 고르는 순서를 본다 — 띠 정책([결정 #544 ⑤-b])은 맨 끝 테스트가 따로 본다
   const add = (id: string, oak: number, o: { type?: CaskTypeId; kind?: 'malt' | 'grain'; vol?: number; tag?: boolean } = {}) => {
     const c = emptyCaskOf(s, o.type ?? 'ex_bourbon_barrel'); c.id = id;
     c.contents = { id: `L${id}`, name: id, kind: o.kind ?? 'malt', volumeL: o.vol ?? 150, abv: 0.6, flavor: { cereal: 20 }, createdMonth: 0, oakMonths: oak, sourced: false, costPerLPA: 10_000, batchId: `B${id}`, ...(o.tag ? { tagIds: [FLAGSHIP_RESERVE_TAG] } : {}) };
@@ -109,5 +112,21 @@ describe('[결정 #454] 핸드필 다음 통 자동 지정', () => {
   it('핸드필 존이 없으면 켤 수 없다', () => {
     const s = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
     expect(applyAction(s, { type: 'setHandfillAuto', on: true }).error).toContain('핸드필 존');
+  });
+});
+
+describe('[결정 #544 ⑤-b · P-PROD-109] 자동 지정도 띠 정책을 지킨다', () => {
+  it('같은 조건의 통이 「n통 남김」 아래면 자동 지정하지 않고 메모가 띠 정책을 말한다 · 손 지정은 그대로 된다', () => {
+    const t = setup();
+    t.get().inventory.agePolicy = defaultAgePolicy(); // 3 ~ 4년 띠 10통 남김 — 이 판의 3 ~ 4년 통(A1 · A2 · B1 · G1 · P1)은 10통 아래
+    t.apply({ type: 'setHandfillCask', caskId: 'A1' }); // 손 지정은 띠 정책을 읽지 않는다
+    expect(t.cur()).toBe('A1');
+    t.apply({ type: 'setHandfillAuto', on: true });
+    expect(autoPickHandfillHeld(t.get())).toBe('3 ~ 4년 띠는 10통 남김'); // 지금 고르면 띠 정책에 걸린다
+    const notes = t.month();
+    expect(notes[0]).toMatch(/통 A1가 비었다\. 같은 조건\(.+\)의 통이 띠 정책에 걸려\(3 ~ 4년 띠는 10통 남김\) 자동 지정하지 못했다/);
+    expect(t.cur()).toBeUndefined();
+    delete t.get().inventory.agePolicy; // 정책을 끄면 같은 조건 통을 고른다
+    expect(t.month()[0]).toMatch(/^핸드필 다음 통 자동 지정 — A2/);
   });
 });
