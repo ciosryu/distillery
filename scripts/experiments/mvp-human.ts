@@ -147,8 +147,16 @@ const HUMANSET_AF = process.env.HUMANSET_AF ?? '1';
 if (!['0', '1'].includes(HUMANSET_AF)) throw new Error(`HUMANSET_AF는 0|1 — 받은 값 ${HUMANSET_AF}`);
 if (HUMANSET_AF === '0' && HUMANSET == null) throw new Error('HUMANSET_AF는 HUMANSET과 함께만 쓴다');
 const humanOn = (s: GameState) => HUMANSET != null && s.month >= HUMANSET;
-/** HUMANSET: 이 범주에 자동 납품이 켜진 제품이 있으면 봇 손 병입을 멈춘다 */
-const humanAR = (s: GameState, cat: ProductCategory) => humanOn(s) && s.commerce.products.some((x) => x.category === cat && x.autoRestock && !x.dutyFreeOnly && !x.name.startsWith('플래그십'));
+/** HUMANSET: 이 계열(이름 base · 범주 cat)의 봇 손 병입을 멈추나 — 계열이 찼으면(lineup) 멈추고 보충은 게임 자동 납품에 맡긴다.
+ *  계열이 덜 찼으면 새 제품을 만드는 병입은 그대로 한다(사람도 제품을 늘린다 — 오너 1판 13개 · 2판 8개).
+ *  (BAL #539 (c) 거의 전원 파산 원인 — 처음 판은 「자동 납품 켠 제품이 하나라도 있으면 범주 전체 멈춤」이라 1개월부터 켜면 범주마다 제품이 하나뿐이었다 · MGT 2026-12-17)
+ *  lineup이 없는 정책은 자동 납품 켠 제품이 하나라도 있으면 멈춘다(보충 대상이 따로 없어 늘 새 제품을 만들기 때문) */
+const humanAR = (s: GameState, p: Policy, cat: ProductCategory, base: string) => {
+  if (!humanOn(s)) return false;
+  const own = (x: Product) => x.category === cat && !x.dutyFreeOnly && !x.name.startsWith('플래그십');
+  if (!p.lineup) return s.commerce.products.some((x) => own(x) && x.autoRestock);
+  return s.commerce.products.filter((x) => own(x) && (x.name === base || x.name.startsWith(`${base} `))).length >= p.lineup;
+};
 /** HUMANSET: 그 달부터 매달 — 자동 통입 켜기 · 지원하는 모든 제품에 자동 납품 켜기 */
 function humanSet(s: GameState): GameState {
   if (!humanOn(s)) return s;
@@ -581,12 +589,12 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
     for (const x of s.commerce.products.filter((y) => isWhiskyCategory(y.category) && y.autoRestock && (y.ageYears ?? 0) * 12 < p.labelFrom![1])) s = act(s, { type: 'setAutoRestock', productId: x.id, months: null });
   for (const lot of [...s.inventory.lots]) {
     if (lot.kind !== 'soju') continue;
-    if (humanAR(s, 'soju_distilled')) continue; // HUMANSET: 소주는 게임 자동 납품이 채운다
+    if (humanAR(s, p, 'soju_distilled', '소주')) continue; // HUMANSET: 계열이 찼으면 소주는 게임 자동 납품이 채운다
     if (p.soju === 'stock' && (stockOf(s, 'soju_distilled') >= 1500 || s.month - lot.createdMonth < 1)) continue;
     s = bottleAs(s, p, [{ source: 'lot', id: lot.id, liters: lot.volumeL }], { name: p.lineup ? '소주' : `소주 ${s.month}`, targetAbv: 0.25, bottleMl: 375, chillFilter: true, packagingId: 'standard' }, 'soju_distilled');
   }
   // 뉴메이크 제품(P8, MKT 명세 — 후반 판: 5개월째부터 언피티드·피티드 뉴메이크를 팔았다, 합계 약 9,800병): 재고가 stock병 밑이면 몰트 원액 일부를 500ml 46%로
-  if (p.newMake && s.month >= p.newMake.from && s.month < p.newMake.until && !humanAR(s, 'malt_spirit')) { // HUMANSET: 뉴메이크는 게임 자동 납품이 채운다
+  if (p.newMake && s.month >= p.newMake.from && s.month < p.newMake.until && !humanAR(s, p, 'malt_spirit', '뉴메이크')) { // HUMANSET: 계열이 찼으면 뉴메이크는 게임 자동 납품이 채운다
     const have = stockOf(s, 'malt_spirit');
     const lot = s.inventory.lots.filter((l) => l.kind === 'malt').sort((a, b) => b.volumeL - a.volumeL)[0];
     if (lot && have < p.newMake.stock) {
@@ -641,7 +649,7 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
   // 게임 자동 납품을 쓰면 계열이 찬 뒤에는 봇이 위스키를 직접 보충하지 않는다
   const wName = p.lineup ? (p.labelFrom && s.month >= p.labelFrom[0] && p.labelFrom[1] >= 36 ? '싱글 몰트 3년' : '싱글 몰트') : '';
   const familyFull = !!p.autoRestock && AUTORESTOCK_SCOPE !== 'one' && (AUTORESTOCK_SCOPE !== 'label3' || wName === '싱글 몰트 3년') && (p.lineup ? s.commerce.products.filter((x) => x.category === 'whisky' && x.name.startsWith(`${wName} `)).length >= p.lineup : s.commerce.products.some((x) => x.category === 'whisky'));
-  if (stock < target && !familyFull && !humanAR(s, 'whisky')) { // HUMANSET: 위스키는 게임 자동 납품이 채운다
+  if (stock < target && !familyFull && !humanAR(s, p, 'whisky', p.labelFrom && s.month >= p.labelFrom[0] && p.labelFrom[1] >= 36 ? '싱글 몰트 3년' : '싱글 몰트')) { // HUMANSET: 그 계열이 찼으면 위스키는 게임 자동 납품이 채운다
     const n = Math.min(10, Math.max(1, Math.ceil((target - stock) / 330)));
     const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
     const kept = keptCasks(s, p);
