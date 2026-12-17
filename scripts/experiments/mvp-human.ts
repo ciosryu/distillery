@@ -142,13 +142,17 @@ if (HUMANSET != null && !(Number.isInteger(HUMANSET) && HUMANSET >= 1)) throw ne
 if (HUMANSET != null && !process.env.P8) throw new Error('HUMANSET은 P8=1과 함께만 쓴다');
 const HUMANSET_MONTHS = Number(process.env.HUMANSET_MONTHS ?? 2);
 if (HUMANSET != null && ![1, 2, 3, 6].includes(HUMANSET_MONTHS)) throw new Error(`HUMANSET_MONTHS는 1 · 2 · 3 · 6(게임 AUTO_RESTOCK_MONTHS) — 받은 값 ${process.env.HUMANSET_MONTHS}`);
+// HUMANSET_AF=0 — (b′) 「자동 통입을 끈 사람」(오너 2판 85 ~ 100개월 · PROD 요청 · BAL 2026-12-17): ②만 빼고 나머지(손 통입 멈춤 · 통 사기 · 자동 납품 · 손 병입 멈춤)는 그대로. 기본 1 = 켬
+const HUMANSET_AF = process.env.HUMANSET_AF ?? '1';
+if (!['0', '1'].includes(HUMANSET_AF)) throw new Error(`HUMANSET_AF는 0|1 — 받은 값 ${HUMANSET_AF}`);
+if (HUMANSET_AF === '0' && HUMANSET == null) throw new Error('HUMANSET_AF는 HUMANSET과 함께만 쓴다');
 const humanOn = (s: GameState) => HUMANSET != null && s.month >= HUMANSET;
 /** HUMANSET: 이 범주에 자동 납품이 켜진 제품이 있으면 봇 손 병입을 멈춘다 */
 const humanAR = (s: GameState, cat: ProductCategory) => humanOn(s) && s.commerce.products.some((x) => x.category === cat && x.autoRestock && !x.dutyFreeOnly && !x.name.startsWith('플래그십'));
 /** HUMANSET: 그 달부터 매달 — 자동 통입 켜기 · 지원하는 모든 제품에 자동 납품 켜기 */
 function humanSet(s: GameState): GameState {
   if (!humanOn(s)) return s;
-  if (!s.inventory.autoFill) s = act(s, { type: 'setAutoFill', settings: {} });
+  if (HUMANSET_AF === '1' && !s.inventory.autoFill) s = act(s, { type: 'setAutoFill', settings: {} });
   for (const x of s.commerce.products.filter((y) => !y.autoRestock && !y.dutyFreeOnly && !y.name.startsWith('플래그십') && autoRestockSupported(y, s))) s = act(s, { type: 'setAutoRestock', productId: x.id, months: HUMANSET_MONTHS });
   return s;
 }
