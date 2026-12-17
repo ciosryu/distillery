@@ -1,0 +1,34 @@
+commit e850a368c299edbe72f88f1da72b892d7c2c3cfe side p2 knobs [EXP539=r1k10,r2,b1,p74,m2] skipA=0 onlyBP=0 bpk=[XR_HUMANSET_AF=0] start 2026-12-17T05:33:59Z
+b-X0R-easy-standard rc=0 191s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=easy  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0R-easy-standard rc=0 200s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=easy  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0RD-easy-standard rc=0 333s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=easy P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-easy-standard rc=0 343s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=easy P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0R-normal-standard rc=0 184s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1   TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0R-normal-standard rc=0 194s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1   TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+bp-X0R-normal-standard rc=0 166s :: EXP539=r1k10,r2,b1,p74,m2 XR_HUMANSET_AF=0 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+bp-X0RD-normal-standard rc=0 238s :: EXP539=r1k10,r2,b1,p74,m2 XR_HUMANSET_AF=0 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0RD-normal-standard rc=0 321s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1  P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0R-hard-standard rc=0 190s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=hard  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-normal-standard rc=0 325s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1  P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0R-hard-standard rc=0 183s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=hard  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+cp-X0R-normal-standard rc=0 17s :: EXP539=r1k10,r2,b1,p74,m2 XR_HUMANSET_AF=0 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=1 XR_HUMANSET_MONTHS=3 XR_AR=1 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+c-X0R-normal-standard rc=0 176s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=1 XR_HUMANSET_MONTHS=3 XR_AR=1 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0RD-hard-standard rc=0 314s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=hard P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-hard-standard rc=0 314s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=hard P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0R-easy-micro rc=0 199s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=easy  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0R-easy-micro rc=0 184s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=easy  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0R-normal-micro rc=0 192s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1   TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0R-normal-micro rc=0 181s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1   TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0RD-easy-micro rc=0 306s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=easy P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-easy-micro rc=0 325s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=easy P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+bp-X0R-normal-micro rc=0 156s :: EXP539=r1k10,r2,b1,p74,m2 XR_HUMANSET_AF=0 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+bp-X0RD-normal-micro rc=0 227s :: EXP539=r1k10,r2,b1,p74,m2 XR_HUMANSET_AF=0 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0RD-normal-micro rc=0 309s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1  P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0R-hard-micro rc=0 192s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=hard  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-normal-micro rc=0 321s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1  P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0R-hard-micro rc=0 179s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=hard  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+cp-X0R-normal-micro rc=0 19s :: EXP539=r1k10,r2,b1,p74,m2 XR_HUMANSET_AF=0 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=1 XR_HUMANSET_MONTHS=3 XR_AR=1 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+c-X0R-normal-micro rc=0 172s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=1 XR_HUMANSET_MONTHS=3 XR_AR=1 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-X0RD-hard-micro rc=0 301s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 DIFF=hard P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-hard-micro rc=0 317s :: EXP539=r1k10,r2,b1,p74,m2 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 DIFF=hard P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-17T06:05:19Z
