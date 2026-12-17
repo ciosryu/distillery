@@ -291,7 +291,9 @@ const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
 const AR_LOG = process.env.XR_AR === '1'; // AUTORESTOCK=1 없이 XR_HUMANSET과도 쓴다(읽기만 — 자동 납품 켠 제품이 있는 달만 센다)
 // XR_HUMANSET=<달> — [BAL #539 재측정 · #1850 §2 · MGT 2026-12-17] 그 달부터 「사람 설정」: mvp-human `HUMANSET`(손 통입 멈춤 · 통 사기 유지 · 자동 통입 {} · 자동 납품 지원하는 모든 범주 ·
 //   그 범주 봇 손 병입 멈춤)을 켠다. 개월분 XR_HUMANSET_MONTHS(→ HUMANSET_MONTHS, 기본 2). 없으면 지금 그대로(바이트 같음)
-if (process.env.XR_HUMANSET) { process.env.HUMANSET = process.env.XR_HUMANSET; if (process.env.XR_HUMANSET_MONTHS) process.env.HUMANSET_MONTHS = process.env.XR_HUMANSET_MONTHS; }
+if (process.env.XR_HUMANSET) { process.env.HUMANSET = process.env.XR_HUMANSET; if (process.env.XR_HUMANSET_MONTHS) process.env.HUMANSET_MONTHS = process.env.XR_HUMANSET_MONTHS; if (process.env.XR_HUMANSET_AF) process.env.HUMANSET_AF = process.env.XR_HUMANSET_AF; }
+//   XR_HUMANSET_AF=0(→ HUMANSET_AF) — (b′) 자동 통입만 켜지 않는 사람(나머지는 같음). 기본 1
+if (process.env.XR_HUMANSET_AF && !process.env.XR_HUMANSET) throw new Error('XR_HUMANSET_AF는 XR_HUMANSET과 함께만 쓴다');
 // XR_CASKAGE=1 — [BAL #539 · #1850 §3] 숙성 통 나이 기록(읽기만 — 상태 · 난수 불변 · 끄면 바이트 같음). 통 = 자기 나무 통(owner 없음 · 옹기 아님) · 내용물 몰트 · 그레인 · 나이 = 달 − filledMonth.
 //   #G `ca` = { at: { 달: [2 ~ 4년(24 ≤ 나이 < 48), 1 ~ 4년(12 ≤ 나이 < 48), 숙성 통 전체, 2 ~ 4년 몰트만] } — 60 · 84 · 108 · 120 · 144개월과 판정 달(결산 뒤),
 //              min24: [85 ~ 150개월 2 ~ 4년 최솟값, 그 달] · zero14: 25 ~ 150개월에서 1 ~ 4년 통이 0인 달 수 ·
