@@ -31,6 +31,7 @@ describe('v16 판 — 셰리 피니시 제품을 짧게 쉰 원액으로 보충'
   const setup = () => {
     const s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed: 1 });
     s.finance.cash = 1e10;
+    delete s.inventory.agePolicy; // 피니시 경고만 본다 — 통 두 개뿐이라 [결정 #540] 3 ~ 4년 10통 남김이 막지 않게
     const a = emptyCaskOf(s, 'oloroso_butt'); a.contents = lot('LONG', 40); a.fills = 1; // 피니시 4개월
     const b = emptyCaskOf(s, 'oloroso_butt'); b.contents = lot('SHORT', 38); b.fills = 1; // 피니시 2개월
     s.inventory.casks.push(a, b);

@@ -1011,6 +1011,7 @@ describe('자동 통입 (#239, 5차 MVP 플레이테스트)', () => {
   const setup = async () => {
     const { emptyCaskOf } = await import('./index');
     const s: GameState = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
+    delete s.inventory.autoFill; // [결정 #542] 새 판은 켠 채 시작 — 이 시험은 끈 판에서 켜는 것을 본다
     s.inventory.casks = [];
     for (const [id, fills] of [['N1', 0], ['N2', 0], ['U1', 2]] as const) { const c = emptyCaskOf(s, 'ex_bourbon_barrel'); c.id = id; c.fills = fills; s.inventory.casks.push(c); }
     s.inventory.lots = [{ id: 'T1', name: '몰트', kind: 'malt', volumeL: 1000, abv: 0.68, flavor: { cereal: 20 }, createdMonth: 0, oakMonths: 0, sourced: false, costPerLPA: 10_000, batchId: 'BT' }];
