@@ -10,14 +10,14 @@ import { defaultPolicyPrice } from './content/market'; // 기본 정책 가격 (
 import { agedWhiteLabel, agedWhiteLabelMonths, executeBlend, productAgeLabel, restockLabelChange, restockYounger, isCaskStrength, isWhiskyCategory, previewBlend, restockFinishOff, suggestedPrice, whiskyMinMonths, type BlendComponent, type BottleOptions } from './blending';
 import { finishOf, matureCask, vesselMaterial } from './maturation';
 import { capacityReport, orderPlan, steadyBatch } from './production';
-import { demandFor, distributionCostPerBottle, domesticDemands, knownState, priceOptions, restockedDemand } from './market';
+import { demandFor, distributionCostPerBottle, domesticDemands, knownState, priceOptions } from './market';
 import { labelShift, labelShiftParts, labelShiftText, type LabelShift } from './labelShift'; // [결정 #451] 표기가 내려가면 값을 함께 (MKT 셈 한 곳 — 순환은 labelShift가 함수 안에서만 써서 안전)
 import { outboundLogistics } from './sites';
 import { calendar, slotsUsed, warehouseCapacity } from './util';
 import { FLAGSHIP_RESERVE_TAG, preferredCaskIds, protectedCaskIds, reserveCaskIds, tagDef } from './tags';
 import { spotBidPerLPA } from './bulk';
 import { categoryMonthlyDemand, SALES_LOOKBACK } from './salesPace';
-import { campaignMinOakMonths, exp539, rulesVersionOf } from './rules';
+import { campaignMinOakMonths, rulesVersionOf } from './rules';
 import { campaignWon } from './ledger';
 import { cooperageLeadMonths } from './prodKnobs';
 import { hidesProductQuality, knownProductQuality } from './productView';
@@ -778,9 +778,7 @@ export function newmakeTankUseL(s: GameState, p: Product, monthOfYear = calendar
 
 /** 이 제품의 한 달 판매 기대 — 이번 달 수요(같은 범주 나눔 반영, 품절이면 혼자일 때)와 최근 3개월 판매 중 큰 값 */
 export function productMonthlyPace(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): number {
-  // [#539 측정] b1: 품절 제품의 페이스 = 재고 있는 같은 범주와 나눈 수요(restockedDemand — 판매 화면 「다시 채우면」과 같은 셈) · b1ema: = 판매 평균
-  const soloOut = () => (exp539('b1') ? restockedDemand(s, p, monthOfYear).demandBottles : exp539('b1ema') ? (p.salesEma ?? 0) : demandFor(s, p, 1, monthOfYear).demandBottles);
-  const d = domesticDemands(s, monthOfYear).get(p.id)?.demandBottles ?? soloOut();
+  const d = domesticDemands(s, monthOfYear).get(p.id)?.demandBottles ?? demandFor(s, p, 1, monthOfYear).demandBottles;
   const rs = s.history.reports.slice(-3);
   const sold = rs.length ? rs.reduce((t, r) => t + r.sales.filter((x) => x.productId === p.id).reduce((u, x) => u + x.bottles, 0), 0) / rs.length : 0;
   return Math.max(d, sold);
@@ -871,9 +869,7 @@ export function autoRestockRetailShare(s: GameState, p: Product): number {
 
 /** 자동 납품 목표 재고(병) = (월 판매 속도 + 납품 계약 몫) × 자동 납품 개월 — 계획 · 통 다툼 · 굶음 안내가 같이 쓴다 (P-PROD-100) */
 export function autoRestockTarget(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): number {
-  // [#539 측정] m2: 위스키 계열 자동 납품은 2개월분을 넘지 않는다(3 · 6을 골라도 2)
-  const months = exp539('m2') && isWhiskyCategory(p.category) ? Math.min(2, p.autoRestock ?? 0) : (p.autoRestock ?? 0);
-  return Math.ceil((productMonthlyPace(s, p, monthOfYear) + autoRestockRetailShare(s, p)) * months);
+  return Math.ceil((productMonthlyPace(s, p, monthOfYear) + autoRestockRetailShare(s, p)) * (p.autoRestock ?? 0));
 }
 
 export function autoRestockContest(s: GameState, p: Product, monthOfYear = calendar(s).monthOfYear): { rival: Product; rivalFloor: number; youngCasks: number } | null {

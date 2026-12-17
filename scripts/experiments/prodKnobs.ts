@@ -21,18 +21,6 @@ export function applyProdKnobs(): string {
   if (floor != null) { PROD_TUNING.youngWhiskyFloor = floor; on.push(`youngFloor=${floor}`); }
   const curve = num('YOUNG_CURVE');
   if (curve != null) { PROD_TUNING.youngWhiskyCurve = curve; on.push(`youngCurve=${curve}`); }
-  // [결정 #539 실험 — 브랜치 전용] R1_KEEP02 · R1_KEEP34 = 1 ~ 4년 띠 남김 통 수 · R2_FILLFIRST=1 = 자동 통입을 생산 뒤로
-  for (const [env1, key] of [['R1_KEEP02', 'exp539Keep02'], ['R1_KEEP34', 'exp539Keep34'], ['R2_FILLFIRST', 'exp539FillFirst']] as const) {
-    const v = num(env1);
-    if (v != null) { PROD_TUNING[key] = v; on.push(`${key}=${v}`); }
-  }
-  // [결정 #539 실험] EXP539 쉼표 토큰(MKT `rules.ts exp539`와 같은 변수): r1k<n> = 0 ~ 2년 · 3 ~ 4년 n통 남김 · r2 = 자동 통입을 생산 뒤로 · r3r<n> = 예비 n통
-  for (const tok of (env.EXP539 ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
-    let m: RegExpMatchArray | null;
-    if ((m = tok.match(/^r1k(\d+)$/))) { PROD_TUNING.exp539Keep02 = PROD_TUNING.exp539Keep34 = Number(m[1]); on.push(`exp539Keep02=exp539Keep34=${m[1]}`); }
-    else if (tok === 'r2') { PROD_TUNING.exp539FillFirst = 1; on.push('exp539FillFirst=1'); }
-    else if ((m = tok.match(/^r3r(\d+)$/))) { PROD_TUNING.flagshipReserve = Number(m[1]); on.push(`flagshipReserve=${m[1]}`); }
-  }
   for (const [k, v] of Object.entries(PROD_TUNING)) if (!Number.isFinite(v)) throw new Error(`PROD 손잡이 ${k}가 숫자가 아니다`);
   const label = on.join(' ');
   if (label) console.error(`PROD 손잡이: ${label}`);

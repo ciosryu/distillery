@@ -75,7 +75,3 @@ export const eventMagnitudeMul = (s: Pick<GameState, 'difficulty'>, domain?: Dif
 export const eventDurationMul = (s: Pick<GameState, 'difficulty'>, domain?: DifficultyDomain): number => (domain ? knob(s, `${domain}.eventDuration`) : 1);
 /** 이벤트 영역 배수 — `EventDef.domain` 태그가 없으면 1(평판 사건 등 "영역 없음") */
 export const domainEventMul = (s: Pick<GameState, 'difficulty'>, domain?: DifficultyDomain): number => (domain ? knob(s, `${domain}.eventChance`) : 1);
-
-// ───── [결정 #539] 측정 브랜치 전용 실험 손잡이 — `EXP539=b1,p74,m2,...`(쉼표). 비면 main과 바이트 같다. 이 브랜치는 머지하지 않는다 ─────
-const EXP539: ReadonlySet<string> = new Set((typeof process !== 'undefined' ? process.env?.EXP539 ?? '' : '').split(',').map((x) => x.trim()).filter(Boolean));
-export const exp539 = (k: string): boolean => EXP539.has(k);
