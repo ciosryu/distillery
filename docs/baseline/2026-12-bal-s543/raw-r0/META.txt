@@ -1,0 +1,8 @@
+commit 30436588bc06fd13b8cc2c28639eb887c8d0b64f start 2026-12-17T10:56:27Z
+b-X0R-normal-micro rc=0 155s :: XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0R-normal-standard rc=0 159s :: XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-normal-standard rc=0 279s :: XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+c-X0R-normal-standard rc=0 150s :: XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=1 XR_HUMANSET_MONTHS=3 XR_AR=1  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+b-X0RD-normal-micro rc=0 263s :: XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=85 XR_HUMANSET_MONTHS=3 XR_AR=1 P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+c-X0R-normal-micro rc=0 141s :: XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 XR_HUMANSET=1 XR_HUMANSET_MONTHS=3 XR_AR=1  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-17T11:03:27Z
