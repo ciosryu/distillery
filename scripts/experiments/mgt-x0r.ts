@@ -30,6 +30,7 @@ import { setP8Hooks } from './p8Hooks';
 import { drainTarget, PRICE_POLICY } from '../../src/sim/pricePolicy';
 import { applyAction } from '../../src/sim/actions';
 import { EQUIPMENT } from '../../src/sim/content/catalog';
+import { CASKS } from '../../src/sim/content/production';
 import { EVENTS } from '../../src/sim/content/events';
 import { facilityRisks } from '../../src/sim/events';
 import { STILL_SHAPE_PRESETS } from '../../src/sim/stillShape';
@@ -287,7 +288,27 @@ const BREAKDOWN = process.env.XR_BREAKDOWN ?? null;
 //              maxPace: [재고 ÷ 게임 판매 속도(`productMonthlyPace` — 자동 납품이 목표 개월분을 셀 때 쓰는 값)의 최댓값, 제품 id, 달] — 거의 안 팔리는 제품에서 maxMonths가 부풀 때 비교용,
 //              over12: 자동 납품 제품 하나라도 재고가 최근 3개월 평균 판매의 12개월치를 넘던 달 수(T-PROD-4 — 3개월 판매 0인 제품은 그 달 빼고 센다),
 //              byProd: { 제품 id: [자동 납품 켠 달, 못 채운 달] } }
-const AR_LOG = process.env.XR_AR === '1';
+const AR_LOG = process.env.XR_AR === '1'; // AUTORESTOCK=1 없이 XR_HUMANSET과도 쓴다(읽기만 — 자동 납품 켠 제품이 있는 달만 센다)
+// XR_HUMANSET=<달> — [BAL #539 재측정 · #1850 §2 · MGT 2026-12-17] 그 달부터 「사람 설정」: mvp-human `HUMANSET`(손 통입 멈춤 · 통 사기 유지 · 자동 통입 {} · 자동 납품 지원하는 모든 범주 ·
+//   그 범주 봇 손 병입 멈춤)을 켠다. 개월분 XR_HUMANSET_MONTHS(→ HUMANSET_MONTHS, 기본 2). 없으면 지금 그대로(바이트 같음)
+if (process.env.XR_HUMANSET) { process.env.HUMANSET = process.env.XR_HUMANSET; if (process.env.XR_HUMANSET_MONTHS) process.env.HUMANSET_MONTHS = process.env.XR_HUMANSET_MONTHS; }
+// XR_CASKAGE=1 — [BAL #539 · #1850 §3] 숙성 통 나이 기록(읽기만 — 상태 · 난수 불변 · 끄면 바이트 같음). 통 = 자기 나무 통(owner 없음 · 옹기 아님) · 내용물 몰트 · 그레인 · 나이 = 달 − filledMonth.
+//   #G `ca` = { at: { 달: [2 ~ 4년(24 ≤ 나이 < 48), 1 ~ 4년(12 ≤ 나이 < 48), 숙성 통 전체, 2 ~ 4년 몰트만] } — 60 · 84 · 108 · 120 · 144개월과 판정 달(결산 뒤),
+//              min24: [85 ~ 150개월 2 ~ 4년 최솟값, 그 달] · zero14: 25 ~ 150개월에서 1 ~ 4년 통이 0인 달 수 ·
+//              cash: { 12 · 24 · 36 · 60 · 84: 결산 뒤 현금 } · cashMin: [1 ~ 84개월 최저 현금, 그 달] · loanMax: 1 ~ 84개월 대출 잔액 최댓값 · v: 판정 달 }
+const CA_LOG = process.env.XR_CASKAGE === '1';
+const CA_MONTHS = [60, 84, 108, 120, 144];
+function caskAges(s: GameState): [number, number, number, number] {
+  let a24 = 0, a14 = 0, all = 0, m24 = 0;
+  for (const c of s.inventory.casks) {
+    if (c.owner || !c.contents || (c.contents.kind !== 'malt' && c.contents.kind !== 'grain') || (CASKS[c.typeId]?.material ?? 'wood') !== 'wood') continue;
+    const age = s.month - (c.filledMonth ?? s.month);
+    all += 1;
+    if (age >= 12 && age < 48) a14 += 1;
+    if (age >= 24 && age < 48) { a24 += 1; if (c.contents.kind === 'malt') m24 += 1; }
+  }
+  return [a24, a14, all, m24];
+}
 // XR_RD=1 — [PM 2026-12-08 자동 납품 원인 가르기] 대형 유통(소매) 납품 기록(읽기만 — 상태 · 난수 불변). 자동 납품과 무관하게 켤 수 있다(끈 판 대조용).
 //   #G `rd` = { offers: 본 제안 수(서로 다른 id) · contracts: 맺은 계약 수(서로 다른 id) · cMonths: 계약이 걸려 있던 계약·달 수(결산 뒤 남은 계약으로 센다 — 만료 · 파기된 계약의 마지막 달은 빠져 계약 수만큼 적게 셀 수 있다) · delivered: 납품한 병(판매 사건 channel 'retail_deal') ·
 //              short: 납품 부족 병(결산 메모 「납품 부족 n병」) · penalty: 위약금(원 · `expenses.penalty` — 소매 납품만이 아니라 원액 공급 계약(bulk.ts) · 위탁생산(production.ts) 위약금까지 모든 계약 합) · broken: 「계약 파기 — 누적 미납 과다」 수 · expired: 「계약 만료」 수 } — 모든 범주(봇은 위스키 말고는 거의 받지 않는다)
@@ -645,6 +666,21 @@ setP8Hooks({
           if (mo > 12) over = true;
         }
         if (over) ar.over12 += 1;
+      }
+    }
+    if (CA_LOG) {
+      const rc = r as Run & { ca?: { at: Record<number, [number, number, number, number]>; min24: [number, number] | null; zero14: number; cash: Record<number, number>; cashMin: [number, number] | null; loanMax: number; v?: number } };
+      const ca = (rc.ca ??= { at: {}, min24: null, zero14: 0, cash: {}, cashMin: null, loanMax: 0 });
+      const mo = s.month; const ages = caskAges(s);
+      const vm = s.progress.verdict?.result === 'heritage' ? s.progress.verdict.month : undefined; // 승리 판정만(파산 판의 기록은 빼고)
+      if (CA_MONTHS.includes(mo) || (vm != null && ca.v == null)) ca.at[mo] = ages;
+      if (vm != null && ca.v == null) ca.v = mo; // 판정이 처음 적힌 결산 달(판정 달)
+      if (mo >= 85 && mo <= 150 && (!ca.min24 || ages[0] < ca.min24[0])) ca.min24 = [ages[0], mo];
+      if (mo >= 25 && mo <= 150 && ages[1] === 0) ca.zero14 += 1;
+      if ([12, 24, 36, 60, 84].includes(mo)) ca.cash[mo] = s.finance.cash;
+      if (mo >= 1 && mo <= 84) {
+        if (!ca.cashMin || s.finance.cash < ca.cashMin[0]) ca.cashMin = [s.finance.cash, mo];
+        ca.loanMax = Math.max(ca.loanMax, s.finance.loans.reduce((t, l) => t + l.balance, 0));
       }
     }
     { const rep = s.history.reports.at(-1); (r as Run & { bulkRev?: number; bulkRevAtWin?: number }).bulkRev = ((r as Run & { bulkRev?: number }).bulkRev ?? 0) + (rep?.bulkRevenue ?? 0); } // 원액 B2B · 스팟 매출 누계(PROD 물음 — 형태별 뉴메이크 값)
