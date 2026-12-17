@@ -2,7 +2,7 @@
 //   XR=1 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180      ← X0-R
 //   XR=0 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180      ← 같은 래퍼의 X0(대조 — grade-dist.ts 「#G」 줄과 같은 꼴)
 // P8 끼움 자리만 쓴다(게임 규칙 · 봇 기본 행동 그대로). 게임 행동도 사람이 쓸 수 있는 것만 쓴다:
-//   XR_AT개월째(기본 3) — XR_AT 전에 통입한 첫 채움 버번 배럴 XR_N개(기본 전부)에서 원액을 뺀다(`unfillCask` — 손실 0.75%, 통은 한 번 쓴 통 ×0.6 · 원액은 목재 개월을 지닌 채 탱크로)
+//   XR_AT개월째(기본 3) — XR_AT 전에 통입한 첫 채움 버번 배럴 XR_N개(기본 6 — [결정 #547])에서 원액을 뺀다(`unfillCask` — 손실 0.75%, 통은 한 번 쓴 통 ×0.6 · 원액은 목재 개월을 지닌 채 탱크로)
 //   → 같은 원액을 그 통에 다시 넣는다(`fillCasks`) → 「플래그십 예비」 꼬리표(`tagCasks`) — 승리 출시가 예비 통부터 고른다(mvp-human.ts launch)
 //   승리 전에는 일반 병입이 그 통을 쓰지 않는다(@hook:bottle-skip). 승리 뒤에는 막지 않는다
 //   아는 오염이 생긴 2차 채움 통은 예비 꼬리표를 뗀다(사람과 같은 정보만 — 숨은 오염은 모른다)
@@ -57,7 +57,10 @@ const XR_CASK = (process.env.XR_CASK ?? 'ex_bourbon_barrel') as 'ex_bourbon_barr
 const BUTT_N = Number(process.env.XR_BUTT_N ?? 3);
 const buttFill = new Map<number, Set<string>>(); // seed → 첫 채움을 기다리는 새 벗(XR_CASK=oloroso_butt)
 const AT = Number(process.env.XR_AT ?? (XR_CASK === 'oloroso_butt' ? 6 : 3));
-const N = Number(process.env.XR_N ?? 99); // 기본 = XR_AT 전에 넣은 첫 채움 버번 전부(가장 오래된 통이 모두 2차 채움이어야 승리 출시 — 목재 긴 순 — 가 첫 채움을 섞지 않는다)
+// [결정 #547] 기본 6 = R0([결정 #542]) 전 판정 봇이 XR_AT 전에 넣은 첫 채움 버번 전부(동결 · #539 p2 raw 1040/1040이 6통).
+// R0 뒤에는 자동 통입이 2개월 차 원액까지 XR_AT 전에 넣어 「전부」가 8통이 된다 — 사람은 겪지 않는 판정 봇 도구 몫이라 6으로 묶는다(BAL s543 §6.8).
+// 6통을 못 채운 판은 #G `xr.short`(실제 통 수)로 표시한다 — 채운 판에는 키가 없어 `XR_N=6` 환경 변수 판과 바이트가 같다. 옛 기본(전부 · 표시 없음 · 옛 raw와 바이트 같음)은 XR_N=99
+const N = Number(process.env.XR_N ?? 6);
 /** 승리 출시 전 예비 통 샘플 달 · 뺄 차이(아는 품질이 가장 좋은 통보다 이만큼 낮으면 예비에서 뺀다) */
 const PICK = Number(process.env.XR_PICK ?? 138);
 const DROP = Number(process.env.XR_DROP ?? 15); // 샘플 잡음(±7 ~ 20)이 커서 작게 잡으면 깨끗한 통까지 뺀다
@@ -84,7 +87,7 @@ const rebottled = new Map<number, number>(); // seed → 다시 병입한 달
 const sherry = new Map<number, { set: Set<string>; launched?: number }>();
 
 type Verdict = { month: number; nw: number; q?: number; aw: number; grade?: string; sTarget?: number; fe?: number };
-interface Run { sherry?: { casks: string[]; launch?: number; q?: number; cost?: number }; best?: { grade?: string; month: number; q?: number; nw?: number; aw?: number; age?: number; oak?: number }; pol: string; seed: number; target: number; v?: Verdict; retail: number; retailAtVerdict?: number; nwEnd: number; months: number; equip?: [string, number, number][]; status?: string; endMonth?: number; xr?: { mode?: string; buyCost?: number; casks: string[]; lostL: number; activity: number[]; bestOpen?: number; usedAtWin?: number; untagged?: string[]; sampled?: [string, number][]; autoOff?: string[] } }
+interface Run { sherry?: { casks: string[]; launch?: number; q?: number; cost?: number }; best?: { grade?: string; month: number; q?: number; nw?: number; aw?: number; age?: number; oak?: number }; pol: string; seed: number; target: number; v?: Verdict; retail: number; retailAtVerdict?: number; nwEnd: number; months: number; equip?: [string, number, number][]; status?: string; endMonth?: number; xr?: { mode?: string; buyCost?: number; casks: string[]; lostL: number; activity: number[]; short?: number; bestOpen?: number; usedAtWin?: number; untagged?: string[]; sampled?: [string, number][]; autoOff?: string[] } }
 const runs = new Map<string, Run>();
 const refill = new Map<number, Set<string>>(); // seed → 2차 채움 예비 통
 const buyArrive = new Map<number, number>(); // seed → 리필 통 도착 달(buy)
@@ -113,7 +116,7 @@ function prepareRefill(s: GameState, r: Run): GameState {
   }
   if (done.length) { const t = applyAction(s, { type: 'tagCasks', caskIds: done, add: [FLAGSHIP_RESERVE_TAG] }); if (!t.error) s = t.state; }
   refill.set(s.seed, new Set(done));
-  r.xr = { casks: done, lostL: Math.round(lost * 10) / 10, activity: done.map((id) => Math.round((s.inventory.casks.find((c) => c.id === id)?.activity ?? 0) * 100) / 100) };
+  r.xr = { casks: done, lostL: Math.round(lost * 10) / 10, activity: done.map((id) => Math.round((s.inventory.casks.find((c) => c.id === id)?.activity ?? 0) * 100) / 100), ...(N < 99 && done.length < N ? { short: done.length } : {}) };
   return s;
 }
 
