@@ -13,12 +13,13 @@
 | ④ `m2` — 위스키 계열 자동 납품 목표 ≤ 2개월분 `[튜닝]` | [결정 #544] | `economics.ts autoRestockTarget` · 상수 `WHISKY_AUTO_RESTOCK_MAX_MONTHS` | PROD(파일 소유) |
 | ⑤ 5-1 할 일 「몰트 통」 숫자만(약 90자) + 12개월 넘게 못 판 품절 제품은 사용에서 뺌 | [결정 #544] ⑤ | `ui/spiritBudget.ts maltBudgetText` · `longOut` · `LONG_OUT_MONTHS` | MKT |
 | ⑤ 5-3 판매 탭 「위스키는 2개월분까지 채운다」 | [결정 #544] ⑤ | `ui/panels/Sales.tsx` | MKT(PROD PR 뒤 — 상수 import) |
-| ⑤ 5-2 VIP 라운지 문장 | [결정 #544] ⑤ | 설비 줄 `Production.tsx`(PROD) · 해금 힌트(코어) | 문장만 MKT — 아래 고친 문장 |
+| ⑤ 5-2 VIP 라운지 문장 | [결정 #544] ⑤ | `content/market.ts visitor_vip.note` — 설비 구매 줄(`Production.tsx:739`)이 `note`를 그대로 보인다(PROD 확인) | MKT |
 
 - **PR 순서:** PROD(R1 · b1 · m2) → MKT(p74 · ⑤). 코어(R2 · R0)는 순서와 상관없다. 세 PR은 파일이 겹치지 않는다.
 - **S 띠:** p74가 봇 판 S를 올리므로 BAL이 [결정 #518] S 띠를 다시 잰다([결정 #543] · #545).
 - **5-2 고친 문장 [사실 — `content/market.ts visitor_vip` · `tourism.ts runTourism`]:** 처음 안의 「라운지는 1인 지출을 올린다」는 틀렸다. 라운지는 **자기 손님을 따로 더한다.**
-  > VIP 라운지는 손님 월 150명 × 1인 5만 원을 더한다(인지도 · 입소문 · 계절 · 입지 배수가 곱해진다) — 배수 1이면 관광 매출 연 약 0.9억, 유지비 연 0.48억
+  > 라운지 손님 월 150명 · 1인 5만 원을 따로 더한다(계절 · 입지 · 인지도 · 입소문 배수가 곱해진다) — 입지 · 인지도 배수 1 기준 관광 매출 연 약 0.9억 · 유지비 연 0.48억
+  - 「배수 1」을 풀어 썼다(PROD 검토). 셈: 150 × 5만 × 12 = 0.9억
   - 배수 = 계절 × 입지 관광 배수 × clamp(0.6 + 0.8 × 인지도 + 입소문, 0.4, 2)
 
 ## 0. 먼저 읽을 것 — 예비 측정이 말하는 것
