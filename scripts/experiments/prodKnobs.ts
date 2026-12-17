@@ -21,11 +21,6 @@ export function applyProdKnobs(): string {
   if (floor != null) { PROD_TUNING.youngWhiskyFloor = floor; on.push(`youngFloor=${floor}`); }
   const curve = num('YOUNG_CURVE');
   if (curve != null) { PROD_TUNING.youngWhiskyCurve = curve; on.push(`youngCurve=${curve}`); }
-  // [결정 #539 실험 — 브랜치 전용] R1_KEEP02 · R1_KEEP34 = 1 ~ 4년 띠 남김 통 수 · R2_FILLFIRST=1 = 자동 통입을 생산 뒤로
-  for (const [env1, key] of [['R1_KEEP02', 'exp539Keep02'], ['R1_KEEP34', 'exp539Keep34'], ['R2_FILLFIRST', 'exp539FillFirst']] as const) {
-    const v = num(env1);
-    if (v != null) { PROD_TUNING[key] = v; on.push(`${key}=${v}`); }
-  }
   for (const [k, v] of Object.entries(PROD_TUNING)) if (!Number.isFinite(v)) throw new Error(`PROD 손잡이 ${k}가 숫자가 아니다`);
   const label = on.join(' ');
   if (label) console.error(`PROD 손잡이: ${label}`);

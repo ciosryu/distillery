@@ -11,7 +11,6 @@ import { runOffice, runStaffLifecycle } from './hr';
 import { runTourism } from './tourism';
 import { runHandfill } from './handfill';
 import { applyAutoFill } from './autoFill';
-import { PROD_TUNING } from './prodTuning';
 import { emptyCaskOf } from './newGame';
 import { refillState } from './maturation';
 import { buildTickContext, type TickContext } from './tick';
@@ -192,9 +191,8 @@ export function advanceMonth(prev: GameState): GameState {
   phasePrepare(s, report);                                   // 0
   phaseEvents(s, report);                                    // 1
   const ctx = buildTickContext(s);                           //   이번 달 조건 확정
-  if (!PROD_TUNING.exp539FillFirst) applyAutoFill(s, report); // 2 앞: 자동 통입 (#239) — 진행 전에 통입한 것과 같은 때
+  applyAutoFill(s, report);                                  // 2 앞: 자동 통입 (#239) — 진행 전에 통입한 것과 같은 때
   const { runsUsed, mashKg } = runProduction(s, report, ctx); // 2
-  if (PROD_TUNING.exp539FillFirst) applyAutoFill(s, report);  // [결정 #539 실험 R2] 생산 뒤 — 그달 새 원액까지 통입, 뉴메이크 · 방문객보다 먼저
   runMaturation(s, report, ctx);                             // 3 엔젤스 셰어·도수·향미
   phaseContracts(s, report, ctx);                            // 4 원액 계약 → 자동 납품(#492) → 대형 유통
   const sales = phaseSales(s, report, ctx);                  // 5
