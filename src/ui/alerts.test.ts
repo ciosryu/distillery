@@ -7,7 +7,8 @@ import { AUTO_RESTOCK_EXPENSE, productionValue, whiskySupplyForecast } from '../
 import { spotQuote } from '../sim';
 
 // 1차 MVP 플레이테스트 대응 ①~④ — 화면용 계산이 시뮬레이션과 같은 값을 내는지 (코어 UI)
-const mvp = (loanAmount = 0) => newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount, seed: 1 });
+// [결정 #542] 새 판은 자동 통입을 켠 채 시작한다 — 이 시험은 손 통입 판을 본다(자동 통입은 시험 안에서 켠다)
+const mvp = (loanAmount = 0) => { const s = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount, seed: 1 }); delete s.inventory.autoFill; return s; };
 
 describe('파산 카운트다운 (①)', () => {
   it('현금 부족 n개월째면 월말 (파산 기준 − n)번 남았다고 말한다 — 1이면 이번 달 말', () => {
