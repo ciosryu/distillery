@@ -28,6 +28,7 @@ const BOTTLE = { name: '', targetAbv: 0.43, bottleMl: 700, chillFilter: false, p
 /** MVP 소규모 판 — 몰트만 n배치 지시하고 `months`달 진행(통입은 하지 않는다). 자동 통입·자동 샘플은 끈다(지점을 하나씩 본다) */
 function game(months = 1, batches = 2): GameState {
   let s = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount: 0, seed: 1 });
+  delete s.inventory.autoFill; // [결정 #542] 새 판은 자동 통입을 켠 채 시작한다 — 이 시험은 손 통입 판을 본다(자동 통입은 시험 안에서 켠다)
   s.finance.cash = 5e9;
   s = act(s, { type: 'setAutoSample', settings: { off: true } });
   const malt = s.production.recipes.find((r) => r.kind === 'malt')!;

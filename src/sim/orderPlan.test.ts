@@ -8,7 +8,9 @@ import { newScenarioGame } from './newScenario';
 import { orderPlan, previewBatch, steadyBatch } from './production';
 
 function game(tierId: 'micro' | 'standard' = 'standard'): GameState {
-  return newScenarioGame({ scenarioId: 'mvp_kr', tierId, loanAmount: 0, seed: 1 });
+  const s = newScenarioGame({ scenarioId: 'mvp_kr', tierId, loanAmount: 0, seed: 1 });
+  delete s.inventory.autoFill; // [결정 #542] 새 판은 자동 통입을 켠 채 시작한다 — 이 시험은 손 통입 판을 본다(자동 통입은 시험 안에서 켠다)
+  return s;
 }
 function order(s: GameState, batches: number[]): GameState {
   s.production.recipes.forEach((r, i) => { const x = applyAction(s, { type: 'setOrder', recipeId: r.id, batchesPerMonth: batches[i] ?? 0 }); if (x.error) throw new Error(x.error); s = x.state; });
@@ -90,10 +92,10 @@ describe('caskRunway — 빈 나무 통이 떨어지는 때', () => {
     if (buy.error) throw new Error(buy.error);
     s = buy.state;
     const empty0 = s.inventory.casks.filter((c) => !c.contents).length;
-    for (let m = 0; m < 13; m++) s = advanceMonth(s); // 12번 통입
+    for (let m = 0; m < 13; m++) s = advanceMonth(s); // 13번 통입 — [결정 #541] v16은 생산 뒤에 통입해 그달 원액까지 넣는다
     const used = empty0 - s.inventory.casks.filter((c) => !c.contents).length;
     // 실제로 만든 몰트를 63.5%·200L로 나눈 통 수와 거의 같다 — 끝자리마다 통 하나씩 더 쓰지 않는다(전에는 매달 +1)
-    const maltLpa = s.history.reports.slice(0, 12).reduce((t, r) => t + r.production.filter((p) => s.production.recipes.find((x) => x.id === p.recipeId)?.kind === 'malt').reduce((u, p) => u + p.lpa, 0), 0);
+    const maltLpa = s.history.reports.slice(0, 13).reduce((t, r) => t + r.production.filter((p) => s.production.recipes.find((x) => x.id === p.recipeId)?.kind === 'malt').reduce((u, p) => u + p.lpa, 0), 0);
     expect(used).toBeLessThanOrEqual(maltLpa / 0.635 / 200);
     expect(used).toBeGreaterThanOrEqual(maltLpa / 0.635 / 200 - 1); // 탱크에 둔 끝자리는 통 하나 미만
     expect(s.inventory.casks.filter((c) => c.contents && c.contents.volumeL < 180).length).toBe(0); // 생산이 이어지는 동안은 꽉 차는 통만(증발로 조금 준 것 제외)
