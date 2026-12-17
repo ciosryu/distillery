@@ -1,8 +1,26 @@
-# [결정 #539] 자동 납품 묶음 — MKT 몫 [제안] (③ · ④ · ⑤ MKT 문구)
+# [결정 #539] 자동 납품 묶음 — MKT 몫 (③ · ④ · ⑤ MKT 문구) — 확정 [결정 #543 · #544]
 
-> MKT · 2026-12-17 · PROD가 `docs/design/autorestock-539.md` 한 장으로 묶는다(이 파일은 그 재료 — cherry-pick용).
-> 결정은 오너가 PM 세션에서 한다. main `[튜닝]` 값은 바꾸지 않는다. 측정은 브랜치 `ccr-f3410155-rlkdz9-539-measure`의 실험 손잡이 `EXP539`(PROD 하네스와 같은 이름 규칙)로 했다.
-> 항목마다 **권장 1안 + 대안 하나**(PM 2026-12-17)로 좁혔다.
+> MKT · 2026-12-17 · PROD가 `docs/design/autorestock-539.md` 한 장으로 묶는다(이 파일은 그 재료).
+> 측정은 브랜치 `ccr-f3410155-rlkdz9-539-measure`의 실험 손잡이 `EXP539`(PROD 하네스와 같은 이름 규칙)로 했다.
+> 아래 0 ~ ⑤는 확정 전 [제안] 기록이다. 확정 값과 코드 위치는 바로 아래 「확정」 절이 정본이다.
+
+## 확정 (오너 2026-12-17 PM 세션 「권장안대로」 · 묶음 p2 = `r1k10,r2,b1,p74,m2` + R0)
+
+| 항목 | 결정 | 코드 | PR |
+|---|---|---|---|
+| p74 — 품절 달 판매 평균 감쇠 멈춤 | [결정 #543] (가) 그대로 — 셈 · 화면 · 적체 배수 · 자동 가격 모두 | `market.ts runSales` | MKT |
+| ③ `b1` — 품절 제품 페이스 = 같은 범주와 나눈 수요(`restockedDemand`) | [결정 #544] | `economics.ts productMonthlyPace` | PROD(파일 소유) |
+| ④ `m2` — 위스키 계열 자동 납품 목표 ≤ 2개월분 `[튜닝]` | [결정 #544] | `economics.ts autoRestockTarget` · 상수 `WHISKY_AUTO_RESTOCK_MAX_MONTHS` | PROD(파일 소유) |
+| ⑤ 5-1 할 일 「몰트 통」 숫자만(약 90자) + 12개월 넘게 못 판 품절 제품은 사용에서 뺌 | [결정 #544] ⑤ | `ui/spiritBudget.ts maltBudgetText` · `longOut` · `LONG_OUT_MONTHS` | MKT |
+| ⑤ 5-3 판매 탭 「위스키는 2개월분까지 채운다」 | [결정 #544] ⑤ | `ui/panels/Sales.tsx` | MKT(PROD PR 뒤 — 상수 import) |
+| ⑤ 5-2 VIP 라운지 문장 | [결정 #544] ⑤ | `content/market.ts visitor_vip.note` — 설비 구매 줄(`Production.tsx:739`)이 `note`를 그대로 보인다(PROD 확인) | MKT |
+
+- **PR 순서:** PROD(R1 · b1 · m2) → MKT(p74 · ⑤). 코어(R2 · R0)는 순서와 상관없다. 세 PR은 파일이 겹치지 않는다.
+- **S 띠:** p74가 봇 판 S를 올리므로 BAL이 [결정 #518] S 띠를 다시 잰다([결정 #543] · #545).
+- **5-2 고친 문장 [사실 — `content/market.ts visitor_vip` · `tourism.ts runTourism`]:** 처음 안의 「라운지는 1인 지출을 올린다」는 틀렸다. 라운지는 **자기 손님을 따로 더한다.**
+  > 라운지 손님 월 150명 · 1인 5만 원을 따로 더한다(계절 · 입지 · 인지도 · 입소문 배수가 곱해진다) — 입지 · 인지도 배수 1 기준 관광 매출 연 약 0.9억 · 유지비 연 0.48억
+  - 「배수 1」을 풀어 썼다(PROD 검토). 셈: 150 × 5만 × 12 = 0.9억
+  - 배수 = 계절 × 입지 관광 배수 × clamp(0.6 + 0.8 × 인지도 + 입소문, 0.4, 2)
 
 ## 0. 먼저 읽을 것 — 예비 측정이 말하는 것
 

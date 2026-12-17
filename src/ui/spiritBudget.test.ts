@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parsePlayFile } from '../store/playlog';
 import { knownState, type GameState } from '../sim';
 import { lpaToCasks, maltCaskOutlook } from '../sim/economics';
-import { casksText, maltBudget, maltBudgetText, maltCaskFlow, productUseText } from './spiritBudget';
+import { casksText, LONG_OUT_MONTHS, longOut, maltBudget, maltBudgetText, maltCaskFlow, productUseText } from './spiritBudget';
 import { advanceMonth } from '../sim/step';
 import { monthTodos, TODO_ORDER, TODO_LABEL } from './alerts';
 
@@ -41,7 +41,8 @@ describe('할 일 「몰트 원액 수지」 — 통을 거치는 사용 > 지�
     const t = monthTodos(s).find((x) => x.id === 'malt-budget');
     expect(t?.text).toBe(maltBudgetText(b));
     expect(t?.target).toEqual({ tab: 'sales' });
-    expect(t?.text).toMatch(/^몰트 통: 12개월 넘은 통 1개\(예비 4개 빼고\) — 자동 납품이 매달 약 [\d.]+통 몫을 가져가고 /);
+    expect(t?.text).toMatch(/^몰트 통: 12개월↑ 1개\(예비 4\) · 자동 납품 월 [\d.]+통 ↔ 통입 월 /);
+    expect(t!.text.length).toBeLessThanOrEqual(100); // [결정 #544] ⑤ — 216자에서 숫자만
   });
   it('84개월 봇 두 세이브: 뜨지 않는다', () => {
     for (const s of [bot84(), load('docs/playtest/save84/distillery-final-04404a2-micro-m084.json')]) expect(maltBudget(s, knownState(s))).toBeNull();
@@ -68,11 +69,23 @@ describe('할 일 「몰트 원액 수지」 — 통을 거치는 사용 > 지�
   }, 60_000);
   it('문구: 통입 없음 · 자동 통입 꺼짐 · 탱크 뉴메이크 · 바로 가져간다', () => {
     const txt = maltBudgetText({ over12: 0, reserved: 4, useCasks: 2.1, fillCasks: 0, tankCasks: 0.6, monthsLeft: 0, autoFillOff: true, starved: true, level: 'warn' });
-    expect(txt).toBe('몰트 통: 12개월 넘은 통 0개(예비 4개 빼고) — 자동 납품이 매달 약 2.1통 몫을 가져가고 지난 6달 통입이 없다(자동 통입 꺼짐) · 뉴메이크가 통입 전 탱크 몰트 월 약 0.6통 몫을 먼저 쓴다 → 12개월이 되는 통을 바로 가져가 2 ~ 4년 통이 쌓이지 않는다 — 품절 제품이 통을 기다린다. 통입(자동 통입 · 몰트 지시)을 늘리거나 자동 납품 개월(판매 탭)을 줄인다');
+    expect(txt).toBe('몰트 통: 12개월↑ 0개(예비 4) · 자동 납품 월 2.1통 ↔ 통입 월 0통(자동 통입 꺼짐) · 뉴메이크 탱크 0.6통 → 2 ~ 4년 통이 안 쌓인다');
+  });
+  it('[결정 #543] 12개월 넘게 한 병도 못 판 품절 제품은 사용에서 뺀다 — 판매 평균이 품절 달에 줄지 않으므로', () => {
+    const s = owner();
+    const p = byName(s, '김포 싱글몰트 3년');
+    expect(p.stockBottles).toBe(0);
+    const sold = (r: GameState['history']['reports'][number]) => r.sales.some((x) => x.productId === p.id && x.bottles > 0);
+    expect(longOut(s, p)).toBe(!s.history.reports.slice(-LONG_OUT_MONTHS).some(sold));
+    const base = maltBudget(s, knownState(s))!;
+    for (const r of s.history.reports.slice(-LONG_OUT_MONTHS)) r.sales = r.sales.filter((x) => x.productId !== p.id);
+    expect(longOut(s, p)).toBe(true);
+    const b = maltBudget(s, knownState(s));
+    expect(b?.useCasks ?? 0).toBeLessThan(base.useCasks);
   });
   it('문구: 통이 넉넉하면 「n개월 뒤 바닥」 · 예비 0이면 괄호를 뺀다', () => {
     const txt = maltBudgetText({ over12: 40, reserved: 0, useCasks: 3, fillCasks: 1.2, tankCasks: 0, monthsLeft: 20, autoFillOff: false, starved: false, level: 'info' });
-    expect(txt).toBe('몰트 통: 12개월 넘은 통 40개 — 자동 납품이 매달 약 3.0통 몫을 가져가고 지난 6달 통입은 월 1.2통 → 약 20개월 뒤 바닥. 통입(자동 통입 · 몰트 지시)을 늘리거나 자동 납품 개월(판매 탭)을 줄인다');
+    expect(txt).toBe('몰트 통: 12개월↑ 40개 · 자동 납품 월 3.0통 ↔ 통입 월 1.2통 → 약 20개월 뒤 바닥');
   });
 });
 

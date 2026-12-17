@@ -89,7 +89,12 @@ export const BUDGET_SHOW_MONTHS = 24;
 export const BUDGET_WARN_MONTHS = 12;
 /** 12개월 넘은 통이 매달 사용의 이 개월치보다 적으면 「바로 가져간다」로 쓴다 */
 export const LOW_STOCK_MONTHS = 3;
-// 위 넷은 화면 문구 · 표시 문턱이다(`[튜닝]` 아님 — sim 출력에 닿지 않는다)
+/**
+ * [결정 #543 · #544 ⑤] 이 개월 넘게 한 병도 못 판 품절 제품은 「몰트 통」 사용에서 뺀다 — 품절 달에 판매 평균이 줄지 않으므로(p74)
+ * 손으로 버려 둔 제품의 옛 판매 평균이 사용에 남아 할 일이 거짓으로 뜬다
+ */
+export const LONG_OUT_MONTHS = 12;
+// 위 다섯은 화면 문구 · 표시 문턱이다(`[튜닝]` 아님 — sim 출력에 닿지 않는다)
 
 const ownMaltWood = (c: GameState['inventory']['casks'][number]) => {
   const l = c.contents;
@@ -120,6 +125,13 @@ export function maltCaskFlow(s: GameState): { free: number; freeLpa: number; res
   return { free, freeLpa, reserved, fillLpa: filled / FILL_WINDOW_MONTHS };
 }
 
+/** 지난 `LONG_OUT_MONTHS`달 결산에 한 병도 판 기록이 없는 품절 제품인가(결산이 그만큼 쌓이지 않았으면 아니다) */
+export function longOut(s: GameState, p: Product): boolean {
+  if (p.stockBottles > 0) return false;
+  const rs = s.history.reports.slice(-LONG_OUT_MONTHS);
+  return rs.length >= LONG_OUT_MONTHS && !rs.some((r) => r.sales.some((x) => x.productId === p.id && x.bottles > 0));
+}
+
 /** 할 일 「몰트 통」 한 줄의 재료 */
 export interface MaltBudget {
   /** 12개월 넘은 자가 몰트 통(예비 빼고) · 예비 통 수 */
@@ -143,7 +155,8 @@ export interface MaltBudget {
  * 띄우는 조건(둘 중 하나):
  * - 사용 > 들어옴이고 바닥까지 `BUDGET_SHOW_MONTHS`개월 이하
  * - 품절 몰트 자동 납품 제품이 있고 12개월 넘은 통(예비 빼고)이 예비 수 이하 — 이미 마른 판(PROD 검토 (나) · 오너 1판 85개월)
- * 사용 = 자동 납품 몰트(통 · `tank=false`)의 판매 평균 — 품절 제품도 판매 평균을 넣는다(PROD 검토 (가): 마를수록 품절이 늘어 줄이 사라지던 역방향을 막는다)
+ * 사용 = 자동 납품 몰트(통 · `tank=false`)의 판매 평균 — 품절 제품도 판매 평균을 넣는다(PROD 검토 (가): 마를수록 품절이 늘어 줄이 사라지던 역방향을 막는다).
+ * 다만 `LONG_OUT_MONTHS`달 넘게 못 판 품절 제품은 뺀다([결정 #543] — 판매 평균이 품절 달에 줄지 않는다)
  */
 export function maltBudget(s: GameState, ks: GameState): MaltBudget | null {
   if (!s.scenario || rulesVersionOf(s) === 'legacy-v15') return null;
@@ -152,6 +165,7 @@ export function maltBudget(s: GameState, ks: GameState): MaltBudget | null {
   for (const p of s.commerce.products) {
     const u = productSpiritUse(s, ks, p);
     if (!u || u.malt <= 0) continue;
+    if (u.refill && longOut(s, p)) continue;
     const monthly = u.refill ? (p.salesEma ?? 0) * bottleLpa(p) * (u.malt / (u.malt + u.grain)) : u.malt;
     if (u.tank) { tank += monthly; continue; }
     any = true;
@@ -176,17 +190,17 @@ export function maltBudget(s: GameState, ks: GameState): MaltBudget | null {
 /** 통 몫 표기(단위 「통」 포함) — 0.1 미만은 「0.1통 미만」, 10 미만은 소수 한 자리, 그 위는 정수 */
 export const casksText = (n: number): string => (n < 0.1 ? '0.1통 미만' : n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}통` : `${Math.round(n)}통`);
 
-/** 할 일 한 줄 문구 */
+/**
+ * 할 일 한 줄 문구 — 숫자만([결정 #544] ⑤ · 오너 1판 216자가 목록에서 두세 줄로 접혔다). 까닭 · 셈은 판매 탭 제품 줄,
+ * 할 일 버튼(「판매 · 자동 납품」)이 맡는다
+ */
 export function maltBudgetText(b: MaltBudget): string {
-  const head = `몰트 통: 12개월 넘은 통 ${b.over12}개${b.reserved > 0 ? `(예비 ${b.reserved}개 빼고)` : ''}`;
-  const fill = b.fillCasks > 0 ? `지난 ${FILL_WINDOW_MONTHS}달 통입은 월 ${casksText(b.fillCasks)}` : `지난 ${FILL_WINDOW_MONTHS}달 통입이 없다${b.autoFillOff ? '(자동 통입 꺼짐)' : ''}`;
-  const flow = `자동 납품이 매달 약 ${casksText(b.useCasks)} 몫을 가져가고 ${fill}`;
-  const tank = b.tankCasks >= 0.1 ? ` · 뉴메이크가 통입 전 탱크 몰트 월 약 ${casksText(b.tankCasks)} 몫을 먼저 쓴다` : '';
-  const thin = b.over12 < b.useCasks * LOW_STOCK_MONTHS;
-  const end = b.over12 <= 0 || thin
-    ? `12개월이 되는 통을 바로 가져가 2 ~ 4년 통이 쌓이지 않는다${b.starved ? ' — 품절 제품이 통을 기다린다' : ''}`
-    : `약 ${Math.max(1, Math.round(b.monthsLeft))}개월 뒤 바닥`;
-  return `${head} — ${flow}${tank} → ${end}. 통입(자동 통입 · 몰트 지시)을 늘리거나 자동 납품 개월(판매 탭)을 줄인다`;
+  const head = `몰트 통: 12개월↑ ${b.over12}개${b.reserved > 0 ? `(예비 ${b.reserved})` : ''}`;
+  const fill = `통입 월 ${b.fillCasks > 0 ? casksText(b.fillCasks) : '0통'}${b.fillCasks > 0 || !b.autoFillOff ? '' : '(자동 통입 꺼짐)'}`;
+  const tank = b.tankCasks >= 0.1 ? ` · 뉴메이크 탱크 ${casksText(b.tankCasks)}` : '';
+  const thin = b.over12 <= 0 || b.over12 < b.useCasks * LOW_STOCK_MONTHS;
+  const end = thin ? '2 ~ 4년 통이 안 쌓인다' : `약 ${Math.max(1, Math.round(b.monthsLeft))}개월 뒤 바닥`;
+  return `${head} · 자동 납품 월 ${casksText(b.useCasks)} ↔ ${fill}${tank} → ${end}`;
 }
 
 /** 판매 탭 자동 납품 줄 — 이 제품이 가져가는 몰트 · 그레인(통 몫). 몰트를 쓰면 몰트 생산 몫을 함께 */
