@@ -1,4 +1,4 @@
-// [결정 #543] p74 — 품절 달 판매 평균(`salesEma`)을 줄이지 않는다. 옛 판(legacy-v15)은 옛 동작(×0.7) 그대로(옛 판 보존 · X0L 바이트 동일)
+// [결정 #543 · #546] p74 — 품절 달 판매 평균(`salesEma`)을 줄이지 않는다. 옛 판(legacy-v15)은 옛 동작(×0.7) 그대로(옛 판 보존 · X0L 바이트 동일)
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parsePlayFile } from '../store/playlog';

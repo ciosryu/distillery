@@ -547,7 +547,7 @@ export function runSales(s: GameState, _rng: Rng, monthOfYear: number, report?: 
   for (const p of s.commerce.products) {
     // [결정 #543] 품절 달에는 판매 평균(`salesEma`)을 줄이지 않는다 — 줄이면 다시 채운 달 적체 배수(`overhangFactor`) · 자동 가격 재고 개월이
     // 「팔리지 않는 제품」으로 읽어 수요를 최대 ×0.6까지 깎았다(오너 판 「다시 채우면 안 팔린다」). 이달 판매 0은 `lastMonthSold`에 남는다
-    // 옛 판(legacy-v15)은 옛 동작 그대로(×0.7 — 옛 판 보존 원칙 · X0L 바이트 동일, architecture §10)
+    // [결정 #546] 옛 판(legacy-v15)은 옛 동작 그대로(×0.7 — 옛 판 보존 · X0L 바이트 동일, architecture §10)
     if (p.stockBottles <= 0) { p.lastMonthSold = 0; if (rulesVersionOf(s) === 'legacy-v15') p.salesEma = (p.salesEma ?? 0) * 0.7; continue; }
     const demand = Math.round(domestic.get(p.id)!.demandBottles * salesNoise(s, noiseKeyOf(p)));
     wants.push({ p, demand, want: Math.min(p.stockBottles, demand) });
