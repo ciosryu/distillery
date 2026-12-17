@@ -10,6 +10,7 @@ import { deliverOwnedCasks } from './investment';
 import { runOffice, runStaffLifecycle } from './hr';
 import { runTourism } from './tourism';
 import { runHandfill } from './handfill';
+import { rulesVersionOf } from './rules'; // [결정 #541] 자동 통입 순서(옛 판 그대로)
 import { applyAutoFill } from './autoFill';
 import { emptyCaskOf } from './newGame';
 import { refillState } from './maturation';
@@ -191,8 +192,12 @@ export function advanceMonth(prev: GameState): GameState {
   phasePrepare(s, report);                                   // 0
   phaseEvents(s, report);                                    // 1
   const ctx = buildTickContext(s);                           //   이번 달 조건 확정
-  applyAutoFill(s, report);                                  // 2 앞: 자동 통입 (#239) — 진행 전에 통입한 것과 같은 때
+  // [결정 #541] R2 — v16은 자동 통입을 생산 **뒤**로: 그달 새 원액까지 통에 넣은 다음에 뉴메이크 자동 납품(4) · 방문객 뉴메이크(5)가 탱크를 쓴다.
+  // 전에는 생산 앞이라 그달 원액이 탱크에 남아 뉴메이크가 먼저 가져갔다(오너 2판: 원액 제품 3종이 몰트의 44 ~ 66%). 옛 판(legacy-v15)은 그대로
+  const fillFirst = rulesVersionOf(s) !== 'legacy-v15';
+  if (!fillFirst) applyAutoFill(s, report);                  // 2 앞: 자동 통입 (#239) — 옛 판 · 진행 전에 통입한 것과 같은 때
   const { runsUsed, mashKg } = runProduction(s, report, ctx); // 2
+  if (fillFirst) applyAutoFill(s, report);                   // 2 뒤: 자동 통입 (#239 · [결정 #541]) — 뉴메이크보다 먼저
   runMaturation(s, report, ctx);                             // 3 엔젤스 셰어·도수·향미
   phaseContracts(s, report, ctx);                            // 4 원액 계약 → 자동 납품(#492) → 대형 유통
   const sales = phaseSales(s, report, ctx);                  // 5

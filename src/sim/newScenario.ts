@@ -74,6 +74,8 @@ export function newScenarioGame(plan: BusinessPlan): GameState {
   if (rules !== 'legacy-v15') s.difficulty = pinDifficultyValues(normalizeDifficulty(plan.difficulty)); // P-MGT-59: 시작 때 값 고정
   // [결정 #399 A] 연령 띠 정책 기본값은 새 판(v16)에만 — 진행 중 세이브 · 옛 판은 필드가 없어 지금 동작(PROD ageBand.ts)
   if (rules !== 'legacy-v15') s.inventory.agePolicy = defaultAgePolicy();
+  // [결정 #542] R0 — 새 판(v16)은 자동 통입을 켠 채 시작한다(기본 설정 = 몰트 · 그레인을 빈 나무 통에 63.5%로, 꽉 차는 통만). 진행 중 세이브 · 옛 판은 그대로
+  if (rules !== 'legacy-v15') s.inventory.autoFill = {};
   // F6b 인건비 배수(finance.laborMul): newGame이 먼저 정한 시작 직원 급여를 난이도 반영 값으로 다시 정한다 — Normal(1)은 건너뛰어 바이트 동일
   if (laborMul(s) !== 1) for (const x of s.hr.staff) x.salary = salaryFor(x.role, x.stats, x.level, staffLaborCost(s));
   const locked = scenarioLockedKeys(d, rules); // F5a: v16 새 판은 kindsV16·lockedV16 — 옛 판(X0L)은 옛 키 그대로. 규칙은 **생성 때** 정해진다
