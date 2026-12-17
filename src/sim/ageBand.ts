@@ -2,6 +2,7 @@
 // 공개 정보만 읽는다 — 목재 개월 · 통 종류 · 부피(원액 맛 · 품질은 읽지 않는다). 9차 판: 찬 통 54개 중 60 ~ 119개월 3통인데 이를 보이는 화면이 없었다(prod.md §9.1)
 import { CASKS } from './content/catalog';
 import { rulesVersionOf } from './rules';
+import { PROD_TUNING } from './prodTuning';
 import type { AgePolicy, AgePolicyRule, Cask, GameState } from './types';
 
 /** 연령 띠 — 목재 개월 [lo, hi]. 문턱 `[튜닝]` (#380: 0 ~ 2 · 3 ~ 4 · 5 ~ 9 · 10년 이상) */
@@ -84,9 +85,14 @@ export const agePolicyRuleText = (r: AgePolicyRule | undefined): string => (!r ?
  * 자동이 손대는 통(조금이라도 뽑는 통)은 「쓴 통」으로 세므로 남기는 k통은 그대로 남는다. `held`는 정책 때문에 뺀 통 수(띠별 — 못 채운 사유 메모용)
  */
 export function agePolicyFilter<C extends Cask & { contents: NonNullable<Cask['contents']> }>(s: Pick<GameState, 'inventory' | 'rulesVersion'>, ordered: readonly C[]): { allowed: C[]; held: Partial<Record<AgeBandId, number>> } {
-  const policy = agePolicyOf(s);
-  if (!policy || !Object.keys(policy).length) return { allowed: [...ordered], held: {} };
+  const base = agePolicyOf(s);
+  if (!base || !Object.keys(base).length) return { allowed: [...ordered], held: {} };
+  // [결정 #539 실험 R1] 띠 정책이 있는 판에 1 ~ 4년 남김을 더한다(그 띠 규칙을 플레이어가 정했으면 그대로). 0 ~ 2년은 법정 숙성(한국 12개월) 넘은 통만 센다
+  const policy: AgePolicy = { ...base };
+  if (PROD_TUNING.exp539Keep02 > 0 && !policy['0-2']) policy['0-2'] = { auto: 'keep', keep: PROD_TUNING.exp539Keep02 };
+  if (PROD_TUNING.exp539Keep34 > 0 && !policy['3-4']) policy['3-4'] = { auto: 'keep', keep: PROD_TUNING.exp539Keep34 };
   const counts = bandCounts(s);
+  if (PROD_TUNING.exp539Keep02 > 0 && !base['0-2']) counts['0-2'] = { casks: s.inventory.casks.filter((c) => bandCask(c) && c.contents.oakMonths >= 12 && c.contents.oakMonths <= 35 && c.contents.volumeL >= 1).length, liters: 0 };
   const used: Partial<Record<AgeBandId, number>> = {};
   const held: Partial<Record<AgeBandId, number>> = {};
   const allowed: C[] = [];
