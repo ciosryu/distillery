@@ -8,7 +8,7 @@ import { PolicyBasisLegend, PricePolicyAll, PricePolicyPicker } from '../PricePo
 import { PRICE_MODE_LABEL, priceModeOf } from '../../sim/priceEngine';
 import { PRODUCT_NAME_MAX } from '../../sim/actions.prod';
 import { CATEGORY } from '../../sim/content/categories';
-import { AUTO_RESTOCK_LONG_FLOOR, autoRestockContest, autoRestockFloor, AUTO_RESTOCK_MONTHS, autoRestockShortReason, autoRestockSupported } from '../../sim/economics';
+import { AUTO_RESTOCK_LONG_FLOOR, autoRestockContest, autoRestockFloor, AUTO_RESTOCK_MONTHS, autoRestockMonths, autoRestockShortReason, autoRestockSupported, WHISKY_AUTO_RESTOCK_MAX_MONTHS } from '../../sim/economics';
 import { agedLabelLossWarn, agedLabelWarnText, contestLineText, whiskyFloorShift, whiskyFloorWarnText } from '../agedLabelWarn';
 import { autoRestockQualityOptions, autoRestockRangeOptions, autoRestockSourceLine, autoRestockSourceOptions, autoRestockTitle, qualityKey, rangeKey, sourceKey } from '../autoRestockLine';
 import { whiskyMinMonths } from '../../sim/blending';
@@ -229,6 +229,8 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
                 <option value={0}>끔</option>
                 {AUTO_RESTOCK_MONTHS.map((m) => <option key={m} value={m}>{m}개월분</option>)}
               </select>
+              {/* [결정 #544] ④ m2 — 위스키 계열은 3 · 6개월분을 골라도 2개월분까지만 채운다(고른 값과 다르게 도는 것을 적는다) */}
+              {autoRestockMonths(p) < (p.autoRestock ?? 0) && <span className="text-amber-700 dark:text-amber-400">위스키는 {WHISKY_AUTO_RESTOCK_MAX_MONTHS}개월분까지 채운다 — 숙성 통을 남기려고</span>}
             </label>
           )}
           {/* [결정 #537] 원액 수지 — 이 제품이 매달(품절이면 다시 채울 때 한 번에) 가져가는 몰트 · 그레인 통 몫. 위스키 · 블렌디드만(뉴본은 아래 「탱크 몰트를 월 약 nL」 줄) */}
