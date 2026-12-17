@@ -393,7 +393,7 @@ export const PROD_HANDLERS: Handlers<ProdAction> = {
     if (!s.inventory.handfillAuto.last && now) s.inventory.handfillAuto.last = handfillLikeOf(now);
     const like = s.inventory.handfillAuto.last;
     const cond = like ? `같은 조건(${handfillLikeText(like)} — 통 종류는 같은 것 먼저)` : '화면 추천 통과 같은 순서';
-    if (now) return { state: s, message: `핸드필 다음 통 자동 지정 켬 — 지금 통이 비면 ${cond}으로 고른다(보호 태그 · 12년 후보는 쓰지 않는다)` };
+    if (now) return { state: s, message: `핸드필 다음 통 자동 지정 켬 — 지금 통이 비면 ${cond}으로 고른다(보호 태그 · 12년 후보는 쓰지 않는다 · 띠 정책을 지킨다)` };
     const got = assignAutoHandfill(s);
     return { state: s, message: got ? `핸드필 다음 통 자동 지정 켬 — 지금 비어 있어 바로 지정: ${got}` : `핸드필 다음 통 자동 지정 켬 — ${cond}의 통이 지금은 없다. 생기면 다음 진행 때 고른다` };
   },

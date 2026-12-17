@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { migrateSave } from './migrate';
 import { advanceMonth, applyAction } from './index';
 import { newScenarioGame } from './newScenario';
-import { AGE_BANDS, ageBand, agePolicyFilter, agePolicyRows, bandCounts, defaultAgePolicy, THIN_BAND_CASKS } from './ageBand';
+import { AGE_BANDS, ageBand, agePolicyFilter, agePolicyRows, bandCounts, defaultAgePolicy, keepCounts, legalOakMonths, THIN_BAND_CASKS, YOUNG_BAND_KEEP } from './ageBand';
 import { autoRestockCeiling, autoRestockFloor, autoRestockRangeChoices, autoRestockShortReason, autoRestockSources, CASK_TYPE_GROUPS, whiskyRange } from './economics';
 import type { Cask, GameState } from './types';
+import { REGIONS } from './content/regions';
+import { whiskyMinMonths } from './blending';
+import { emptyCaskOf } from './index';
 
 // 9차 134개월 세이브 — 찬 통 54: 0 ~ 2년 29 · 3 ~ 4년 13 · 5 ~ 9년 3 · 10년+ 9. 진행 중 v16 세이브라 띠 정책 필드가 없다(#399 A)
 const load = (): GameState => migrateSave(JSON.parse(readFileSync('docs/playtest/9/distillery-mvp-standard-y12m2-202611241000.json', 'utf8')).save)!;
@@ -15,9 +18,10 @@ const ids = (s: GameState, id: string) => autoRestockSources(s, s.commerce.produ
 const oakOf = (s: GameState, id: string) => s.inventory.casks.find((c) => c.id === id)!.contents!.oakMonths;
 
 describe('#399 띠 정책 — 기본값은 새 판에만(A)', () => {
-  it('새 v16 판은 기본값(10년+ 안 씀 · 5 ~ 9년 6통 남김) · 옛 판 · 진행 중 세이브는 필드 없음', () => {
+  it('새 v16 판은 기본값(10년+ 안 씀 · 5 ~ 9년 6통 · [결정 #540] 0 ~ 2년 · 3 ~ 4년 10통 남김) · 옛 판 · 진행 중 세이브는 필드 없음', () => {
     expect(newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed: 1 }).inventory.agePolicy).toEqual(defaultAgePolicy());
-    expect(defaultAgePolicy()).toEqual({ '10+': { auto: 'off' }, '5-9': { auto: 'keep', keep: THIN_BAND_CASKS } });
+    expect(defaultAgePolicy()).toEqual({ '0-2': { auto: 'keep', keep: YOUNG_BAND_KEEP }, '3-4': { auto: 'keep', keep: YOUNG_BAND_KEEP }, '10+': { auto: 'off' }, '5-9': { auto: 'keep', keep: THIN_BAND_CASKS } });
+    expect(YOUNG_BAND_KEEP).toBe(10);
     expect(newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed: 1, rules: 'legacy-v15' }).inventory.agePolicy).toBeUndefined();
     expect(load().inventory.agePolicy).toBeUndefined();
   });
@@ -93,6 +97,9 @@ describe('#399 9차 134 세이브 — 기본 띠 정책을 켜면', () => {
     const note = s.history.reports.at(-1)!.notes.find((n) => n.includes('「김포 싱글몰트 셰리 6년」'))!;
     expect(note).toContain('쓸 원액이 없어 못 채웠다');
     expect(note).toContain('띠 정책');
+    // [결정 #544 ⑤-a] 쓸 통이 모두 띠 정책이 남긴 통이면 「모자란다」가 먼저 · 처방은 통입 · 개월(오너 2판 121개월 — 띠 정책이 원인으로 읽혔다)
+    expect(why.startsWith('쓸 통이 띠 정책이 남긴 통뿐이다 — ')).toBe(true);
+    expect(note).toContain('통입을 늘리거나 자동 납품 개월을 줄이세요');
     expect(s.commerce.products.find((x) => x.id === SHERRY6)!.stockBottles).toBe(0);
   });
   it('손 병입은 정책과 무관하다(B) — 10년 통으로 직접 병입할 수 있다', () => {
@@ -164,14 +171,15 @@ describe('#399 setAgePolicy', () => {
 });
 
 describe('#399 ② 화면 함수 — 띠 정책 표 · 통 범위 선택지', () => {
-  it('agePolicyRows — 띠마다 통 수 · 규칙 · 자동이 쓸 수 있는 통(쓰지 않음 0 · n통 남김 = 통 수 − n)', () => {
+  it('agePolicyRows — 띠마다 통 수 · 규칙 · 자동이 쓸 수 있는 통(쓰지 않음 0 · n통 남김 = 법정 숙성 넘은 통 수 − n)', () => {
     const s = load();
-    expect(agePolicyRows(s).every((r) => !r.locked && r.autoUsable === r.casks)).toBe(true);
+    expect(agePolicyRows(s).every((r) => !r.locked && r.autoUsable === r.legal && r.legal <= r.casks)).toBe(true);
     s.inventory.agePolicy = defaultAgePolicy();
     const rows = Object.fromEntries(agePolicyRows(s).map((r) => [r.id, r]));
     expect(rows['10+']).toMatchObject({ casks: 9, autoUsable: 0, locked: true });
     expect(rows['5-9']).toMatchObject({ casks: 3, autoUsable: 0, locked: true }); // 3통 < 6
-    expect(rows['3-4']).toMatchObject({ casks: 13, autoUsable: 13, locked: false });
+    expect(rows['3-4']).toMatchObject({ casks: 13, legal: 13, autoUsable: 13 - YOUNG_BAND_KEEP, locked: true }); // [결정 #540] 10통 남김
+    expect(rows['0-2']).toMatchObject({ locked: true, autoUsable: Math.max(0, rows['0-2']!.legal - YOUNG_BAND_KEEP) });
   });
   it('autoRestockRangeChoices — 지금 규칙 + (상한 12 · 24 · 36개월 · 없음) × (아무거나 · 버번 · 셰리), 통 수는 자동 납품 후보 수와 같다', () => {
     const s = load();
@@ -187,5 +195,23 @@ describe('#399 ② 화면 함수 — 띠 정책 표 · 통 범위 선택지', ()
     expect(p.autoRestockSource).toBeUndefined();
     const soju = s.commerce.products.find((x) => x.category === 'soju_distilled')!;
     expect(autoRestockRangeChoices(s, soju)).toEqual([]);
+  });
+});
+
+describe('[결정 #540] 어린 띠 남김 — 법정 숙성을 넘은 통만 센다', () => {
+  it('legalOakMonths는 blending whiskyMinMonths(지역 규칙)와 같다 — 모든 지역', () => {
+    for (const id of Object.keys(REGIONS)) expect(legalOakMonths({ regionId: id } as GameState)).toBe(whiskyMinMonths(REGIONS[id as keyof typeof REGIONS]!.whisky));
+  });
+  it('0 ~ 2년 띠에 갓 채운 통이 많아도 12개월 넘은 통이 10통 아래면 자동 납품이 쓰지 않는다 · 넘는 만큼만 어린 통부터 쓴다', () => {
+    const s = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'standard', loanAmount: 0, seed: 1 });
+    const legal = legalOakMonths(s);
+    const mk = (id: string, oak: number) => { const c = emptyCaskOf(s, 'ex_bourbon_barrel'); c.id = id; c.contents = { id: `L${id}`, name: id, kind: 'malt', volumeL: 150, abv: 0.6, flavor: {}, createdMonth: 0, oakMonths: oak, sourced: false, costPerLPA: 1, batchId: `B${id}` }; s.inventory.casks.push(c); return c; };
+    for (let i = 0; i < 20; i++) mk(`Y${i}`, 2); // 갓 채운 통 20개 — 세지 않는다
+    const old = Array.from({ length: 12 }, (_, i) => mk(`O${i}`, legal + i)); // 법정 숙성 넘은 통 12개
+    expect(keepCounts(s)['0-2']).toBe(12);
+    expect(bandCounts(s)['0-2'].casks).toBe(32);
+    const r = agePolicyFilter(s, old as never);
+    expect(r.allowed.map((c) => c.id)).toEqual(['O0', 'O1']); // 12 − 10 = 2통, 쓸 순서(어린 통부터) 그대로
+    expect(r.held['0-2']).toBe(10);
   });
 });

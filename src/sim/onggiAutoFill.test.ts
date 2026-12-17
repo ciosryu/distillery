@@ -60,6 +60,7 @@ describe('#425 소주 → 옹기 자동 통입', () => {
   it('탱크 소주 제품 몫은 남긴다 — 새 원액부터 떼어 두고 오래된 원액을 옹기에', () => {
     const s0 = migrateSave(JSON.parse(readFileSync('docs/playtest/9/distillery-mvp-standard-y12m2-202611241000.json', 'utf8')).save)!;
     const cfg = { kinds: ['malt', 'grain', 'soju'] as ('malt' | 'grain' | 'soju')[] };
+    for (const p of s0.commerce.products) if (p.category === 'soju_distilled' && p.stockBottles === 0) p.autoRestock = 3; // [결정 #544 b1] 품절 소주(옹기 · 오크)의 페이스가 「나눈 수요」로 줄어 9차 그대로면 몫이 탱크보다 약 60L 작다 — 「다 제품 몫」 전제를 지키려 두 제품 개월만 3으로
     // 9차 133개월: 소주 제품 셋 모두 탱크에서 채운다 → 탱크 소주 1,150L가 다 제품 몫이라 옹기에 넣지 않는다
     const all = autoFillPreview(s0, cfg).onggi!;
     expect(all.tankL).toBeGreaterThan(1000);

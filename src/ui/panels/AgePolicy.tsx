@@ -1,6 +1,6 @@
 // [결정 #399 · #386] 연령 띠 정책 줄 — 자동 납품(위스키)이 띠마다 쓸 수 있는가 · 몇 통을 남기나. 숙성고 탭(PROD)에 끼우고, 홈 띠 줄(ARCH)이 같은 부품을 펼쳐 쓴다.
 // 공개 값(목재 개월 · 통 수)만 읽는다. 손 병입 · 블렌더 맡기기 · IB 입찰은 이 정책을 읽지 않는다(#399 B)
-import { agePolicyRows, defaultAgePolicy, agePolicyRuleText } from '../../sim/ageBand';
+import { AGE_BANDS, agePolicyRows, defaultAgePolicy, agePolicyRuleText, legalOakMonths } from '../../sim/ageBand';
 import { rulesVersionOf } from '../../sim/rules';
 import type { AgePolicy, AgePolicyRule } from '../../sim/types';
 import { useGame } from '../../store/game';
@@ -33,13 +33,13 @@ export function AgePolicyRow() {
         <span className={on ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'text-stone-500'}>{on ? '켜짐' : '꺼짐'}</span>
         {on
           ? <Button small variant="secondary" onClick={() => dispatch({ type: 'setAgePolicy', policy: null })} title="자동 납품이 모든 띠의 통을 쓴다(제품의 통 범위 · 보호 태그는 그대로)">끄기</Button>
-          : <Button small onClick={() => dispatch({ type: 'setAgePolicy', policy: defaultAgePolicy() })} title={`기본값: 10년 이상은 자동이 쓰지 않음 · 5 ~ 9년은 ${agePolicyRuleText(defaultAgePolicy()['5-9'])}`}>기본값으로 켜기</Button>}
+          : <Button small onClick={() => dispatch({ type: 'setAgePolicy', policy: defaultAgePolicy() })} title={`기본값: ${AGE_BANDS.map((b) => `${b.label} ${agePolicyRuleText(defaultAgePolicy()[b.id])}`).join(' · ')}`}>기본값으로 켜기</Button>}
       </div>
       <div className="mt-1.5 grid grid-cols-[auto_auto_1fr] items-center gap-x-3 gap-y-1 sm:grid-cols-[auto_auto_auto_1fr]">
         {rows.map((r) => (
           <div key={r.id} className="contents">
             <span className="text-stone-700 dark:text-stone-200">{r.locked ? '🔒 ' : ''}{r.label}</span>
-            <span className="tabular-nums text-stone-500">{r.casks}통 · {liters(r.liters)}</span>
+            <span className="tabular-nums text-stone-500" title={r.legal < r.casks ? `「n통 남김」은 법정 숙성(${legalOakMonths(s)}개월)을 넘은 통만 센다 — 자동 납품이 위스키로 쓸 수 있는 통` : undefined}>{r.casks}통 · {liters(r.liters)}{r.legal < r.casks ? ` (${legalOakMonths(s)}개월 넘은 통 ${r.legal})` : ''}</span>
             <span className="inline-flex items-center gap-1">
               <select className={sel} aria-label={`${r.label} 띠 규칙`} value={keyOf(r.rule)}
                 onChange={(e) => { const k = e.target.value as RuleKey; setRule(r.id, k === 'none' ? undefined : k === 'off' ? { auto: 'off' } : { auto: 'keep', keep: r.rule?.auto === 'keep' ? r.rule.keep : 6 }); }}>

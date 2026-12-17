@@ -104,6 +104,7 @@ describe('[결정 #470 R8] 소주 → 나무 통 자동 통입', () => {
   it('탱크 소주 제품 몫은 남긴다 — 9차 133개월: 탱크 소주가 다 제품 몫이면 나무 통에도 넣지 않는다', () => {
     const s0 = migrateSave(JSON.parse(readFileSync('docs/playtest/9/distillery-mvp-standard-y12m2-202611241000.json', 'utf8')).save)!;
     for (let i = 0; i < 4; i++) s0.inventory.casks.push(emptyCaskOf(s0, B));
+    for (const p of s0.commerce.products) if (p.category === 'soju_distilled' && p.stockBottles === 0) p.autoRestock = 3; // [결정 #544 b1] 품절 소주(옹기 · 오크)의 페이스가 「나눈 수요」로 줄어 9차 그대로면 몫이 탱크보다 약 60L 작다 — 「다 제품 몫」 전제를 지키려 두 제품 개월만 3으로
     const cfg: AutoFillSettings = { kinds: ['malt', 'grain'], casksFor: { soju: { maxCasks: 5 } } };
     const all = autoFillPreview(s0, cfg).sojuWood!;
     expect(all.tankL).toBeGreaterThan(1000);
@@ -132,6 +133,7 @@ describe('[결정 #470 R8] 소주 → 나무 통 자동 통입', () => {
     expect(on.casksPerMonth).toBeCloseTo(off.casksPerMonth, 9); // 몰트 · 그레인 몫 숫자는 그대로(ARCH 「빈 통」 줄의 「몰트·그레인에 달마다 n통」)
     expect(on.months).toBe(1);
     const s9 = load('docs/playtest/9/distillery-mvp-standard-y12m2-202611241000.json');
+    for (const p of s9.commerce.products) if (p.category === 'soju_distilled' && p.stockBottles === 0) p.autoRestock = 3; // [결정 #544 b1] 품절 소주(옹기 · 오크)의 페이스가 「나눈 수요」로 줄어 9차 그대로면 몫이 탱크보다 약 60L 작다 — 「다 제품 몫」 전제를 지키려 두 제품 개월만 3으로
     const base = caskRunway(s9)!.months;
     s9.inventory.autoFill = { ...s9.inventory.autoFill, casksFor: { soju: { maxCasks: 5 } } };
     expect(caskRunway(s9)!.sojuWoodPerMonth).toBe(0);
