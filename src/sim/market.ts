@@ -1,3 +1,4 @@
+import { exp539 } from './rules'; // [#539 측정 브랜치 전용]
 import { DISTRIBUTION, logisticsCost } from './content/catalog';
 import { finishLabelOn } from './finishLabel';
 import { agedWhitePerception, BRANDS, FINISH_LABEL, PRICE_CURVE, SKU, STYLE, STYLE_WEIGHTS } from './content/market';
@@ -544,7 +545,7 @@ export function runSales(s: GameState, _rng: Rng, monthOfYear: number, report?: 
   const exportD = new Map(active.map((e) => [e, exportDemands(s, e)]));
   const wants: { p: Product; demand: number; want: number }[] = [];
   for (const p of s.commerce.products) {
-    if (p.stockBottles <= 0) { p.lastMonthSold = 0; p.salesEma = (p.salesEma ?? 0) * 0.7; continue; }
+    if (p.stockBottles <= 0) { p.lastMonthSold = 0; if (!exp539('p74')) p.salesEma = (p.salesEma ?? 0) * 0.7; continue; } // [#539 측정] p74: 품절 달에는 판매 평균을 그대로 둔다
     const demand = Math.round(domestic.get(p.id)!.demandBottles * salesNoise(s, noiseKeyOf(p)));
     wants.push({ p, demand, want: Math.min(p.stockBottles, demand) });
   }
