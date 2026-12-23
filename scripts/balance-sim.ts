@@ -6,7 +6,7 @@ import { dutyFreeSlotBlocker, fillingCaskLPA, inventoryLoanRoom, inventoryLtv, O
 import { EVENTS } from '../src/sim/content/events';
 import { RETAIL } from '../src/sim/ops';
 import { EQUIPMENT } from '../src/sim/content/catalog';
-import { EXPORT_MARKETS, EXPORT_SALES, ORIGIN_HALO } from '../src/sim/content/exports';
+import { EMERGING_ACCLAIM, EXPORT_MARKETS, EXPORT_SALES, ORIGIN_HALO } from '../src/sim/content/exports';
 import type { ExportMarketId } from '../src/sim/types';
 const EQUIPMENT_KIND = (id: string) => EQUIPMENT[id]?.kind;
 
@@ -27,6 +27,9 @@ if (process.env.OVERFLOW_SHARE) RETAIL.overflowShare = Number(process.env.OVERFL
 if (process.env.GRAIN_DEPTH) REGIONS[REGION].grainSpotDepthLPA = Number(process.env.GRAIN_DEPTH);
 // 실험용: 재고 부족 시 국내·수출 배분 (proportional | domestic)
 if (process.env.EXPORT_ALLOC) EXPORT_SALES.allocation = process.env.EXPORT_ALLOC as typeof EXPORT_SALES.allocation;
+// 실험용: 신흥 산지 명성 보너스(#115)·원산지 후광(#114) 끄기
+if (process.env.NO_EMERGING === '1') for (const k of Object.keys(EMERGING_ACCLAIM)) delete EMERGING_ACCLAIM[k as RegionId];
+if (process.env.NO_HALO === '1') for (const k of Object.keys(ORIGIN_HALO)) delete ORIGIN_HALO[k as RegionId];
 // 실험용: 수입사 매입가 비율 범위(예: 0.85,0.95)·마케팅 분담 배수 덮어쓰기
 if (process.env.EXPORT_PF) { const [lo, hi] = process.env.EXPORT_PF.split(',').map(Number); for (const m of Object.values(EXPORT_MARKETS)) m.offer.priceFactor = [lo!, hi!]; }
 if (process.env.EXPORT_MKT) for (const m of Object.values(EXPORT_MARKETS)) m.monthlyCost *= Number(process.env.EXPORT_MKT);
