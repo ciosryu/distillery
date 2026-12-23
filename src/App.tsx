@@ -93,6 +93,8 @@ export default function App() {
   useEffect(() => { setPlayTab(tab); }, [tab]); // [P-ARCH-98] 플레이 기록 — 탭별 머문 시간
   const [planOpen, setPlanOpen] = useState(startedFresh);
   const [newGameOpen, setNewGameOpen] = useState(false);
+  // [제안 P-REV-11 ②] 처음 들어온 사람에게는 사업 계획서만 보인다 — 아직 판을 시작하지 않았고(샌드박스 0개월) 계획서가 열려 있는 동안, 그 아래 개발자 샌드박스 화면 · 경고 · 「샌드박스」 딱지를 가린다. 계획서를 닫거나 진행하면 예전대로다(화면만)
+  const welcome = planOpen && !s.scenario && s.month === 0 && s.status === 'running';
   const [ngName, setNgName] = useState('');
   const [ngRegion, setNgRegion] = useState<RegionId>('KR');
   const [ngSite, setNgSite] = useState('');
@@ -121,7 +123,7 @@ export default function App() {
       <header ref={headerRef} className="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur dark:border-stone-800 dark:bg-stone-900/90">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div>
-            <h1 className="text-base font-bold">{s.distilleryName} <ModeBadge s={s} /> <span className="text-xs font-normal text-stone-500">Distillery Tycoon · {s.siteId ? `${REGIONS[s.regionId].nameKo.replace(/\s*\(.*\)$/, '')} (${siteOf(s).nameKo})` : REGIONS[s.regionId].nameKo}</span></h1>
+            <h1 className="text-base font-bold">{welcome ? 'Distillery Tycoon' : s.distilleryName} {welcome ? <span className="ml-1 inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 align-middle text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-200">새 판 — 사업 계획서</span> : <ModeBadge s={s} />} <span className="text-xs font-normal text-stone-500">Distillery Tycoon · {s.siteId ? `${REGIONS[s.regionId].nameKo.replace(/\s*\(.*\)$/, '')} (${siteOf(s).nameKo})` : REGIONS[s.regionId].nameKo}</span></h1>
             <div className="text-sm text-stone-600 dark:text-stone-300">
               <span className="font-semibold">{monthLabel(s.startYear, s.month)}</span> · 현금 <span className={`font-semibold tabular-nums ${s.finance.cash < 0 ? 'text-rose-700 dark:text-rose-400' : ''}`}>{won(s.finance.cash)}</span>
               {s.scenario && !s.progress.verdict && (rulesVersionOf(s) === 'legacy-v15'
@@ -238,13 +240,13 @@ export default function App() {
           <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
             <b>시작 가이드</b> — 모든 일은 <b>증류소</b> 화면에서 한다. ① <b>생산 지시</b>에서 소주·몰트 월 배치 수를 정한다 ② 한 달을 진행하면 원액이 탱크에 쌓인다 ③ 소주는 <b>블렌딩·병입</b> 탭에서 바로 병입해 팔고(가격은 증류소 화면의 <b>가격과 수요</b>), 몰트는 <b>숙성고 공간</b>에서 빈 통에 통입한다({REGIONS[s.regionId].whisky.minMonths}개월부터 위스키). 소주를 옹기에 숙성할 수도 있다 ④ 비지터 센터 베이직 투어는 화면 아래 <b>설비</b>를 펼쳐 짓는다 ⑤ 현금이 위급하면 <b>원액 B2B</b>에서 뉴메이크를 현물로 팔거나 <b>재무</b>에서 대출·급전을 받는다.</div>
         )}
-        {running && s.month === 0 && !s.scenario && (
+        {running && s.month === 0 && !s.scenario && !welcome && (
           <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
             <p className="mb-1 font-semibold">⚠ 지금은 개발자 샌드박스입니다 — 모든 시스템이 켜져 있고 MVP 경제 설정이 없어 MVP 플레이테스트 판정에 쓰지 않습니다. 플레이테스트라면 머리글의 <b>새 게임</b> → 사업 계획서 → <b>사업 시작</b>으로 여세요.</p>
             <b>시작 가이드</b> — ① <b>생산</b>에서 월 배치 수를 정하고 ② 한 달을 진행하면 원액이 탱크에 쌓입니다. ③ 소주·진 같은 비숙성 주종은 <b>블렌딩·병입</b>에서 바로 병입해 팔고, 몰트는 <b>숙성고</b>에서 캐스크에 통입해 숙성하세요({REGIONS[s.regionId].whisky.minMonths > 0 ? `${REGIONS[s.regionId].whisky.minMonths}개월부터 위스키` : '이 나라는 법정 최소 숙성이 없어 바로 위스키 표기 가능 — 단 3년 미만은 값을 덜 받는다'}). 그동안은 <b>숙성고</b>의 브로커에게 숙성 원액을 사서 병입하거나 <b>원액 B2B</b> 계약으로 현금을 만들 수 있습니다. ④ <b>직원</b>에서 영업 직원을 뽑으면 유통이 넓어집니다. 자금이 모자라면 <b>재무</b>의 대출을 쓰세요.
           </div>
         )}
-        {tabs.find((t) => t.id === tab)!.el}
+        {!welcome && tabs.find((t) => t.id === tab)!.el}
       </main>
 
       {toast && (
