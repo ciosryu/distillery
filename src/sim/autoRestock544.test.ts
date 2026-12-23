@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { migrateSave } from './migrate';
 import { calendar } from './util';
-import { autoRestockMonths, autoRestockTarget, productMonthlyPace, WHISKY_AUTO_RESTOCK_MAX_MONTHS } from './economics';
+import { applyAction } from './actions';
+import { applyAutoRestock, autoRestockMonths, autoRestockTarget, productMonthlyPace, WHISKY_AUTO_RESTOCK_MAX_MONTHS } from './economics';
 import { restockedDemand } from './market';
-import type { GameState } from './types';
+import type { GameState, MonthReport } from './types';
 
 const load = (): GameState => migrateSave(JSON.parse(readFileSync('docs/playtest/9/distillery-mvp-standard-y12m2-202611241000.json', 'utf8')).save)!;
 
@@ -25,5 +26,30 @@ describe('[결정 #544] 자동 납품 목표', () => {
     expect(productMonthlyPace(s, out, m)).toBeGreaterThanOrEqual(restockedDemand(s, out, m).demandBottles);
     const six = { ...out, autoRestock: 6 };
     expect(autoRestockTarget(s, six, m)).toBe(autoRestockTarget(s, { ...out, autoRestock: 2 }, m)); // 6개월분을 골라도 2개월분
+  });
+  it('m2 표시 — 위스키 3개월분을 고르면 켬 안내와 월 결산 보충 기록 모두 실제로 채우는 2개월분으로 적는다', () => {
+    const s = load();
+    const m = calendar(s).monthOfYear;
+    let seen = 0;
+    for (const w of s.commerce.products.filter((p) => p.category === 'whisky')) {
+      const run = (months: number) => {
+        const r = applyAction(structuredClone(s), { type: 'setAutoRestock', productId: w.id, months });
+        expect(r.error).toBeUndefined();
+        for (const p of r.state.commerce.products) if (p.id !== w.id) delete p.autoRestock;
+        r.state.commerce.products.find((p) => p.id === w.id)!.stockBottles = 0;
+        delete r.state.inventory.agePolicy;
+        r.state.finance.cash = 1e10;
+        const rep = { expenses: {}, notes: [] as string[] } as unknown as MonthReport;
+        applyAutoRestock(r.state, rep, m);
+        return { msg: r.message ?? '', note: rep.notes.find((n) => n.includes('개월분')), stock: r.state.commerce.products.find((p) => p.id === w.id)!.stockBottles };
+      };
+      const three = run(3);
+      if (three.msg.includes('개월분')) expect(three.msg).toContain('약 2개월분');
+      if (!three.note) continue;
+      seen++;
+      expect(three.note).toContain('= 2개월분');
+      expect(three.stock).toBe(run(2).stock); // 채우는 양은 그대로
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 });
