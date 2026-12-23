@@ -4,6 +4,7 @@ import { macroDetect, macroForecast } from '../../sim/earlyWarning';
 import { pct } from '../format';
 import { Badge, Button, Card, Empty } from '../kit';
 import { rushCashLine, stillDownHint, stillDownLine } from './eventImpact';
+import { modifierEffectText } from '../modifierText';
 
 /** 시장 상황: 선택 대기 이벤트 · 예보 · 활성 보정치 · 최근 이벤트 */
 export function EventsCard() {
@@ -33,10 +34,10 @@ export function EventsCard() {
                 {active.map((m) => (
                   <li key={m.id}>
                     <Badge tone={m.factor >= 1 ? (m.key.startsWith('ingredient') || m.key === 'energy' || m.key === 'packaging' || m.key.startsWith('cask') || m.key === 'evaporation' || m.key.startsWith('consumerPrice') ? 'bad' : 'good') : (m.key.startsWith('ingredient') || m.key === 'energy' || m.key === 'packaging' ? 'good' : 'bad')}>{m.label}</Badge>{' '}
-                    <span className="text-xs text-stone-600 dark:text-stone-300">{m.key} × {m.factor.toFixed(2)} · {monthLabel(s.startYear, m.untilMonth)}까지</span>
+                    <span className="text-xs text-stone-600 dark:text-stone-300">{[modifierEffectText(m.key, m.factor), `${monthLabel(s.startYear, m.untilMonth)}까지`].filter(Boolean).join(' · ')}</span>
                   </li>
                 ))}
-                {upcoming.map((m) => <li key={m.id} className="text-xs text-stone-500">예정: {m.label} ({m.key} × {m.factor.toFixed(2)}) {monthLabel(s.startYear, m.fromMonth)}부터</li>)}
+                {upcoming.map((m) => <li key={m.id} className="text-xs text-stone-500">예정: {m.label}{modifierEffectText(m.key, m.factor) ? ` (${modifierEffectText(m.key, m.factor)})` : ''} {monthLabel(s.startYear, m.fromMonth)}부터</li>)}
               </ul>
             )}
           </div>
