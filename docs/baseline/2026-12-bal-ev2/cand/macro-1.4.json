@@ -1,0 +1,26 @@
+{
+ "macro.eventChance": {
+  "easy": 1,
+  "hard": 1.4
+ },
+ "macro.bulkSigma": {
+  "easy": 1,
+  "hard": 1
+ },
+ "macro.bulkReversion": {
+  "easy": 1,
+  "hard": 1
+ },
+ "macro.bulkRange": {
+  "easy": 1,
+  "hard": 1
+ },
+ "macro.eventMagnitude": {
+  "easy": 1,
+  "hard": 1
+ },
+ "macro.eventDuration": {
+  "easy": 1,
+  "hard": 1
+ }
+}

@@ -1,0 +1,12 @@
+840040fbc12b54c1  x0r-X0R-easy-micro-160.txt
+6a853a1ce1a93e69  x0r-X0R-easy-standard-160.txt
+2d27435cd7b07a9b  x0r-X0R-hard-micro-160.txt
+40217789d2d3a9fc  x0r-X0R-hard-standard-160.txt
+6a5d4b6d154c8bad  x0r-X0R-normal-micro-160.txt
+ac1e93fdac582263  x0r-X0R-normal-standard-160.txt
+ad79828789342283  x0r-X0RD-easy-micro-160.txt
+1fb2df4a480e6fdd  x0r-X0RD-easy-standard-160.txt
+8a5740faeae8a65b  x0r-X0RD-hard-micro-160.txt
+4b04ac5db2282950  x0r-X0RD-hard-standard-160.txt
+4acd9794f0298b01  x0r-X0RD-normal-micro-160.txt
+2b35cbe68f66ff77  x0r-X0RD-normal-standard-160.txt

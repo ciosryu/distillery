@@ -1,0 +1,7 @@
+BAL 2026-12-08 · P-BAL-11 대안 수입 갈래(DV 묶음) · 판정 봇 X0-R · 40시드 × 180개월
+커밋: main 594bbcf5(#1678 e88a54f1 머지 — src · scripts는 e88a54f1과 같음)
+로컬 패치(커밋 안 함 · 읽기만 · 측정 전용): ../price-patch.diff — mgt-x0r XR_SOJU 연차 칸 [9] Σ 판매 병 × 출고가 · [10] Σ 판매 병 × currentSuggested
+명령(패치 판 10잡): DV=1 ONLY=<D0F|D2F|D11F|D12F|D13F> XR=1 TIER=<standard|micro> XR_BREAKDOWN=log XR_SOJU=1 npx tsx scripts/experiments/mgt-x0r.ts 40 180 > dv-<pol>-<tier>.txt
+대조 1잡(패치 없음 · XR_SOJU 없음): DV=1 ONLY=D0F,D11F XR=1 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180 > dv-ctl-D0F_D11F-standard.txt
+  → 패치 판 D0F · D11F 표준의 #G에서 soju를 빼면 대조 판과 40 / 40 같다(패치 · XR_SOJU는 판을 바꾸지 않음)
+rc: 11잡 모두 0 · stderr 비어 있음 · 4코어 병렬(xargs -P4) 약 8분

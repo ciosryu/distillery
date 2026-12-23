@@ -38,9 +38,14 @@
 //   DV=1 (P8=1과 함께) 이면 Death Valley 생존 경로 묶음(D0~D10, MGT-A)을 돈다 — 대출·비지터 센터·소주 비중·증산·제한적 B2B·설비 시점
 //   GAME_TAGS=1 이면 병입·핸드필이 게임의 보호 태그(protectedCaskIds, #260·#300)를 읽는다(기본 끔 — 변경 전 기준 고정, #281)
 //   RC=1 (P8=1과 함께) 이면 회복 가능성 묶음(R0~R9, G05) · LC=1 이면 후반 자본 배분 묶음(L0~L10, G03). 둘 다 같은 시드 짝 차이·회복 기간 표를 더 낸다
+//   LC=v16 이면 후반 묶음 v16판(L0F ~ L12 — 기준판 X0F · 핵심 전문가 · 납품 배분, late-game-gate §12.3 ⑥) · LC=1은 옛 L0 ~ L10 그대로
+//   LATE=seeds 이면 LATE 표에 더해 시드별 줄(등급 · 판정 달 · 판정 순자산 · S 문턱 · 180개월 순자산)을 낸다
+//   LATE=1 (LC=1과 함께) 이면 게이트 L 봇 몫 표(L1 · L4 재료, late-game-gate.md §10)를 더 낸다 — 첫 정책(L0 = 96개월 뒤 바꾸지 않음 = 「고정」) 대비 같은 시드 짝 차이를
+//     S 순자산 문턱(판정 `sNetWorthTarget`) 대비 %로 · 등급이 갈린 시드 · 결과가 모든 시드에서 L0과 같으면 「적용 안 됨 의심」(잠긴 기능 등). 판정 문턱은 쓰지 않는다(오너 승인 전 · 숫자만)
 //   METRICS=1 이면 판정 지표 표(MGT-D, scripts/experiments/metrics.ts)와 자본·유동성 표(MGT-C, capitalCost.ts)를 더 낸다
 //   티어 손잡이(TIER_OVERHEAD·TIER_EQUITY·TIER_WAREHOUSE·GOAL_MULT, mgtKnobs.ts — MGT-B)도 함께 쓸 수 있다
-//   ONLY=X0,X5 이면 이름의 첫 낱말(정책 ID)이 그중 하나인 정책만 돈다
+//   VERDICT=1 이면 게임 판정 등급 표(`progress.verdict` — mgt-x0r `#G v`와 같은 값)를 더 낸다. METRICS 「등급」(metrics.ts, 옛 #263 ①안)과 다른 정의 — BAL B0 대조
+//   ONLY=X0,X5 이면 이름의 첫 낱말(정책 ID)이 그중 하나인 정책만 돈다 (묶음에 없는 이름은 stderr로 경고 — D 묶음은 DV=1)
 //   YEARLY=1 이면 정책마다 연차별 매출 구성(국내·수출·관광·영업현금·연말 현금·순자산) 표를 더 낸다 — P8 보정용
 //   DUMP=<폴더> 이면 정책 묶음의 첫 정책·시드 1 판을 59·83·107·119·179개월에 기록 파일(playlog 없음)로 떨군다 — 화면에서 "기록 파일 불러오기"로 열어
 //     단계 해금(6·8·10·11년 차)을 직접 지나가 보는 점검용(5차 전 점검, mvp.md §7.1). 출력 표는 그대로다
@@ -56,9 +61,10 @@ import { specialistOffers, type SpecialistRole } from '../../src/sim/hr';
 if (process.env.RULES === 'legacy') setDefaultRulesVersion('legacy-v15');
 import { EVENTS } from '../../src/sim/content/events';
 import { cashAlert } from '../../src/ui/alerts';
-import { campaignMinOakMonths, netWorth, netWorthLegacy } from '../../src/sim/progress';
+import { campaignMinOakMonths, GRADE, netWorth, netWorthLegacy } from '../../src/sim/progress';
 import { usesObservedValuation } from '../../src/sim/valuation';
-import type { Cask } from '../../src/sim/types';
+import type { Cask, Product } from '../../src/sim/types';
+import { knownReads } from '../../src/sim/blendTable';
 import { monthlyFixedCost } from '../../src/sim/loans';
 import { isFlagshipCandidate } from '../../src/sim/delegateCheck';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -67,12 +73,13 @@ import { applyMgtKnobs, applyTierKnobs, DIFF, hireSales, mgtPolicy } from './mgt
 /** 판 만들기 — `DIFF=`(F6c)가 있으면 사업 계획서에 난이도를 넣는다. 없으면 지금 그대로 */
 const newScenarioGame = (plan: BusinessPlan) => newScenarioGameCore(DIFF ? { ...plan, difficulty: DIFF } : plan);
 import { applyProdKnobs } from './prodKnobs';
-import { achieved, comparePaired, MonthTracker, outcomeOf, quantile, summarize, summarizeWin, winOutcomeOf, WIN_CURVE_MONTHS, type RunOutcome, type WinOutcome } from './metrics';
+import { applyMktKnobs } from './mktKnobs';
+import { achieved, comparePaired, MonthTracker, outcomeOf, quantile, summarize, summarizeWin, wilson, winOutcomeOf, WIN_CURVE_MONTHS, type RunOutcome, type WinOutcome } from './metrics';
 import { campaignWon, caskEligibility } from '../../src/sim/ledger';
 import { rulesVersionOf } from '../../src/sim/rules';
 import { protectedCaskIds, reserveCaskIds } from '../../src/sim/tags';
 import { liquidity, spiritCapital } from './capitalCost';
-import { bestAutoPrice, currentSuggested, supplyHorizon } from '../../src/sim/economics';
+import { autoRestockSupported, bestAutoPrice, currentSuggested, supplyHorizon } from '../../src/sim/economics';
 import { defaultPolicyPrice } from '../../src/sim/content/market';
 import { SUPPLY_HINT_MONTHS, supplyHintOf } from '../../src/sim/pricePolicy';
 
@@ -107,13 +114,58 @@ const LOAN = Number(process.env.LOAN ?? 0);
 if (!process.env.P8) EVENTS.splice(0);
 applyMgtKnobs(); // MGT 실험 손잡이 (T-0) — 환경 변수가 없으면 아무 일도 하지 않는다
 applyProdKnobs(); // PROD 실험 손잡이 — 환경 변수가 없으면 아무 일도 하지 않는다
+applyMktKnobs(); // MKT 실험 손잡이(PRICE_K · RHO · MARKET — bal-plan §4.1) — 환경 변수가 없으면 아무 일도 하지 않는다
 // 게임 자동 납품으로 위스키 보충 (PROD 요청, P8만) — 0이면 끔
 const AUTORESTOCK = process.env.P8 && process.env.AUTORESTOCK === '1' ? Number(process.env.AUTORESTOCK_MONTHS ?? 2) : 0;
 // AUTORESTOCK_RETIRE=1 (자동 납품 어긋남 조사 — 결정 #296 H1 · PM 요청 2026-11-12): 3년 표기 계열을 시작하는 달(labelFrom)부터
 //   그보다 짧은 표기(1·2년)의 옛 위스키 제품은 자동 납품을 끈다 — 옛 제품의 하한(법정 12개월·표기 24개월)이 낮아 자동 납품이 3년이 되기 전의 통을 계속 쓰는지 가린다
 const AUTORESTOCK_RETIRE = process.env.AUTORESTOCK_RETIRE === '1';
+// AUTORESTOCK_SCOPE=label3|one (자동 납품 변형 예비 — PM · PROD 2026-12-08 「사람이 켤 법한 설정」): 자동 납품을 켤 제품을 줄인다. AUTORESTOCK=1과 함께만 쓴다.
+//   label3 = 3년 표기(labelFrom[1]개월 이상) 위스키 제품에만 켠다 — 옛 1·2년 제품은 처음부터 켜지 않는다. 3년 계열이 차면(lineup) 봇 손 보충을 멈춘다(지금 규칙 그대로)
+//   one    = 3년 표기 제품 중 가장 먼저 만든 하나에만 켠다. 나머지는 봇이 손으로 보충한다(계열이 차도 손 보충을 멈추지 않는다)
+//   두 갈래 모두 「병입할 때 범주의 꺼진 제품을 다시 켜는」 자리(bottleAs)가 고른 제품만 켠다 — RETIRE로 끈 제품이 다시 켜지는 새는 자리(PROD 지적)를 막는다. 없으면 지금 그대로(바이트 같음)
+// LAUNCH_QFLOOR=<품질> (MGT [제안] 근거 — BAL #1647 §3: 봇 「플래그십 출시」가 첫 적격 달에 품질을 보지 않고 옛 저품질 통을 뽑는다): 고른 출시 통 2개의
+//   아는 품질(샘플 추정 `knownReads` estQuality 평균)이 이 값보다 낮으면 그달 출시하지 않고 다음 달 다시 본다(예비 통이 적격이 될 때까지 기다리는 사람 흉내).
+//   고른 통에 추정이 하나도 없으면 막지 않는다. 없으면 지금 그대로(바이트 같음)
+const LAUNCH_QFLOOR = process.env.LAUNCH_QFLOOR == null ? null : Number(process.env.LAUNCH_QFLOOR);
+if (LAUNCH_QFLOOR != null && !(LAUNCH_QFLOOR > 0 && LAUNCH_QFLOOR <= 100)) throw new Error(`LAUNCH_QFLOOR는 0 ~ 100 품질 — 받은 값 ${process.env.LAUNCH_QFLOOR}`);
+const AUTORESTOCK_SCOPE = (process.env.AUTORESTOCK_SCOPE ?? null) as 'label3' | 'one' | null;
+if (AUTORESTOCK_SCOPE && !['label3', 'one'].includes(AUTORESTOCK_SCOPE)) throw new Error(`AUTORESTOCK_SCOPE는 label3|one — 받은 값 ${AUTORESTOCK_SCOPE}`);
+if (AUTORESTOCK_SCOPE && !AUTORESTOCK) throw new Error('AUTORESTOCK_SCOPE는 AUTORESTOCK=1(P8)과 함께만 쓴다');
+// HUMANSET=<달> (BAL #539 재측정 · #1850 §2 「사람 설정」 · MGT 2026-12-17): 그 달부터 사람이 켜 두는 설정으로 바꾼다 — 오너 두 판(docs/playtest/final/owner-1 · owner-2) 꼴.
+//   ① 봇 손 통입을 멈춘다(통 사기는 그대로 — 게임 자동 통입은 빈 통에 넣기만 하고 통을 사지 않는다) ② 게임 자동 통입을 켠다(`setAutoFill {}` = 게임 기본: 매달 · 몰트 · 그레인 · 새 통 먼저 · 63.5%)
+//   ③ 자동 납품을 지원하는 **모든 범주** 제품(소주 · 뉴메이크 · 위스키 · 그레인 · 블렌디드 — 플래그십 · 면세 전용 빼고)에 자동 납품을 켠다(매달 · 새로 만든 제품도) — 개월분 HUMANSET_MONTHS(기본 2 · 게임에는 기본값이 없고 화면이 1 · 2 · 3 · 6 중 고름 · 오너 두 판 2 ~ 3)
+//   ④ 자동 납품이 켜진 제품이 있는 범주(소주 · 뉴메이크 · 위스키)는 봇 손 병입을 멈춘다(이중 보충 막음). 플래그십 · 승리 출시는 그대로.
+//   P8에서만 · 없으면 지금 그대로(바이트 같음). mgt-x0r는 XR_HUMANSET으로 같은 값을 넘긴다
+const HUMANSET = process.env.HUMANSET == null || process.env.HUMANSET === '' ? null : Number(process.env.HUMANSET);
+if (HUMANSET != null && !(Number.isInteger(HUMANSET) && HUMANSET >= 1)) throw new Error(`HUMANSET은 1 이상의 달(정수) — 받은 값 ${process.env.HUMANSET}`);
+if (HUMANSET != null && !process.env.P8) throw new Error('HUMANSET은 P8=1과 함께만 쓴다');
+const HUMANSET_MONTHS = Number(process.env.HUMANSET_MONTHS ?? 2);
+if (HUMANSET != null && ![1, 2, 3, 6].includes(HUMANSET_MONTHS)) throw new Error(`HUMANSET_MONTHS는 1 · 2 · 3 · 6(게임 AUTO_RESTOCK_MONTHS) — 받은 값 ${process.env.HUMANSET_MONTHS}`);
+// HUMANSET_AF=0 — (b′) 「자동 통입을 끈 사람」(오너 2판 85 ~ 100개월 · PROD 요청 · BAL 2026-12-17): ②만 빼고 나머지(손 통입 멈춤 · 통 사기 · 자동 납품 · 손 병입 멈춤)는 그대로. 기본 1 = 켬
+const HUMANSET_AF = process.env.HUMANSET_AF ?? '1';
+if (!['0', '1'].includes(HUMANSET_AF)) throw new Error(`HUMANSET_AF는 0|1 — 받은 값 ${HUMANSET_AF}`);
+if (HUMANSET_AF === '0' && HUMANSET == null) throw new Error('HUMANSET_AF는 HUMANSET과 함께만 쓴다');
+const humanOn = (s: GameState) => HUMANSET != null && s.month >= HUMANSET;
+/** HUMANSET: 이 계열(이름 base · 범주 cat)의 봇 손 병입을 멈추나 — 계열이 찼으면(lineup) 멈추고 보충은 게임 자동 납품에 맡긴다.
+ *  계열이 덜 찼으면 새 제품을 만드는 병입은 그대로 한다(사람도 제품을 늘린다 — 오너 1판 13개 · 2판 8개).
+ *  (BAL #539 (c) 거의 전원 파산 원인 — 처음 판은 「자동 납품 켠 제품이 하나라도 있으면 범주 전체 멈춤」이라 1개월부터 켜면 범주마다 제품이 하나뿐이었다 · MGT 2026-12-17)
+ *  lineup이 없는 정책은 자동 납품 켠 제품이 하나라도 있으면 멈춘다(보충 대상이 따로 없어 늘 새 제품을 만들기 때문) */
+const humanAR = (s: GameState, p: Policy, cat: ProductCategory, base: string) => {
+  if (!humanOn(s)) return false;
+  const own = (x: Product) => x.category === cat && !x.dutyFreeOnly && !x.name.startsWith('플래그십');
+  if (!p.lineup) return s.commerce.products.some((x) => own(x) && x.autoRestock);
+  return s.commerce.products.filter((x) => own(x) && (x.name === base || x.name.startsWith(`${base} `))).length >= p.lineup;
+};
+/** HUMANSET: 그 달부터 매달 — 자동 통입 켜기 · 지원하는 모든 제품에 자동 납품 켜기 */
+function humanSet(s: GameState): GameState {
+  if (!humanOn(s)) return s;
+  if (HUMANSET_AF === '1' && !s.inventory.autoFill) s = act(s, { type: 'setAutoFill', settings: {} });
+  for (const x of s.commerce.products.filter((y) => !y.autoRestock && !y.dutyFreeOnly && !y.name.startsWith('플래그십') && autoRestockSupported(y, s))) s = act(s, { type: 'setAutoRestock', productId: x.id, months: HUMANSET_MONTHS });
+  return s;
+}
 
-interface Policy { name: string; /** 「플래그십 출시」 승리 시도 (결정 #320 — 'new' 새 제품 · 'restock' 기존 제품 보충) */ launch?: 'new' | 'restock'; /** 게임 예비 보호(#260 4통 · 'reserve' 144)를 읽는다 — v16 판에서만(옛 판 X0L은 자기 규칙 그대로, 바이트 동일) */ gameTags?: boolean; /** 대형 유통 납품 수락(v16 `y7_retail` — MKT §1-c 규칙 사본): 그 달부터 위스키 제안은 받고 병입 목표에 납품량을 더한다, 다른 범주는 재고 6개월치↑일 때만 */ retailFrom?: number; /** 핵심 전문가 1인(#316): 열리면 이 직군을 고른다 · 'none' = 안 고름 */ specialist?: SpecialistRole | 'none'; soju: 'stock' | 'all'; loans: 'bot' | 'banner' | 'cheap' | 'none'; cut: 'none' | 'onCrisis' | 'at27' | 'y2to5' | 'p3'; visitor: boolean; farm: boolean; bigMalt: boolean; maltB?: number; sojuB?: number; sellNewMake?: boolean; mkt?: [number, number][]; fillEvery?: number; fillStopAt?: number; wipeAt?: number; maltOff?: [number, number]; skipBelow?: number; order?: 'old' | 'young'; labelFrom?: [number, number]; protect?: number; giftshopAt?: number; handfillAt?: number; exportFrom?: number; exportMax?: number; raiseIfCash?: number; exportPrice?: number; autoPrice?: boolean; lineup?: number; newMake?: { from: number; until: number; stock: number }; exportDemand?: boolean; maltFrom?: [number, number]; autoRestock?: number; visitorAt?: number; equipAt?: number; b2b?: { share: number; until: number }; flagship?: boolean; price?: 'table' | 'markup'; markup?: number; sojuOff?: [number, number]; overprod?: [number, number]; loansFrom?: number; fixAt?: number; buyAt?: [number, string][]; repayAt?: number; protectFrom?: [number, number]; salesAt?: number; pricePolicy?: Partial<Record<PriceKey, PriceGoal>>; engineA?: boolean; supplyHint?: boolean; /** 래퍼 고유 정책 값(p8Hooks.ts — interface를 글자로 고치지 않는다) */ ext?: Record<string, unknown>; /** 납품 수락 방식(F7 C-2): 'selective' = 위스키 제안도 재고 6개월치↑일 때만(기본 = 위스키는 늘 받음) */ retailMode?: 'selective' }
+interface Policy { name: string; /** 「플래그십 출시」 승리 시도 (결정 #320 — 'new' 새 제품 · 'restock' 기존 제품 보충) */ launch?: 'new' | 'restock'; /** 게임 예비 보호(#260 4통 · 'reserve' 144)를 읽는다 — v16 판에서만(옛 판 X0L은 자기 규칙 그대로, 바이트 동일) */ gameTags?: boolean; /** 대형 유통 납품 수락(v16 `y7_retail` — MKT §1-c 규칙 사본): 그 달부터 위스키 제안은 받고 병입 목표에 납품량을 더한다, 다른 범주는 재고 6개월치↑일 때만 */ retailFrom?: number; /** 핵심 전문가 1인(#316): 열리면 이 직군을 고른다 · 'none' = 안 고름 */ specialist?: SpecialistRole | 'none'; soju: 'stock' | 'all'; loans: 'bot' | 'banner' | 'cheap' | 'none'; cut: 'none' | 'onCrisis' | 'at27' | 'y2to5' | 'p3'; visitor: boolean; farm: boolean; bigMalt: boolean; maltB?: number; sojuB?: number; sellNewMake?: boolean; mkt?: [number, number][]; fillEvery?: number; fillStopAt?: number; wipeAt?: number; maltOff?: [number, number]; skipBelow?: number; order?: 'old' | 'young'; labelFrom?: [number, number]; protect?: number; giftshopAt?: number; handfillAt?: number; exportFrom?: number; exportMax?: number; raiseIfCash?: number; exportPrice?: number; autoPrice?: boolean; lineup?: number; newMake?: { from: number; until: number; stock: number }; exportDemand?: boolean; maltFrom?: [number, number]; autoRestock?: number; visitorAt?: number; equipAt?: number; b2b?: { share: number; until: number }; flagship?: boolean; price?: 'table' | 'markup'; markup?: number; sojuOff?: [number, number]; overprod?: [number, number]; loansFrom?: number; fixAt?: number; buyAt?: [number, string][]; repayAt?: number; protectFrom?: [number, number]; salesAt?: number; pricePolicy?: Partial<Record<PriceKey, PriceGoal>>; engineA?: boolean; supplyHint?: boolean; /** 래퍼 고유 정책 값(p8Hooks.ts — interface를 글자로 고치지 않는다) */ ext?: Record<string, unknown>; /** 납품 수락 방식(F7 C-2): 'selective' = 위스키 제안도 재고 6개월치↑일 때만(기본 = 위스키는 늘 받음) */ retailMode?: 'selective'; /** 후반 납품 배분(G03 v16 · late-game-gate §12.3 ⑥): [달, 방식] — 그 달부터 'all' = 모든 범주 제안을 재고와 무관하게 받음 · 'off' = 새 제안을 받지 않음(맺은 계약은 그대로 간다). 재고 · 흐름으로 거르는 중간안은 3시드 시험에서 모두 'off'와 같아(96개월 뒤 위스키 재고가 거름 선을 넘지 않음) 넣지 않았다 */ retailLate?: [number, 'all' | 'off'] }
 /** 자동 가격 3정책(#288 — AP3) 봇 흉내: 범주별로 고른다. 플래그십 제품은 따로 */
 /** 자동 가격 3정책(결정 #291) — 엔진 이름과 1:1: A = 'turnover'(#200) · B = 'profit'(다기간 B′) · C = 'premium'(목표 배수 유지) */
 type PriceGoal = 'A' | 'B' | 'C' | 'D'; // D = 'drain'(#1295 — 「n개월에 다 팔 값」 · MGT B 수리 측정 2026-11-28)
@@ -190,7 +242,37 @@ const P8_POLICY = (['A', 'B', 'C', 'D'] as const).find((x) => x === process.env.
 //   [결정 #441] 정책 D의 S 드묾을 부분 판 P4(D 켜 보기) 뒤 「오너가 켠 범주만 D」로 재기 위한 자리(PM 2026-11-29)
 const P8_POLICY_KEYS: PriceKey[] = process.env.P8_POLICY_KEYS ? process.env.P8_POLICY_KEYS.split(',').map((k) => k.trim()).filter((k): k is PriceKey => ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'].includes(k)) : ['soju_distilled', 'malt_spirit', 'whisky', 'flagship'];
 if (process.env.P8_POLICY_KEYS && P8_POLICY_KEYS.length !== process.env.P8_POLICY_KEYS.split(',').length) throw new Error(`P8_POLICY_KEYS는 soju_distilled · malt_spirit · whisky · flagship 가운데서 — 받은 값 ${process.env.P8_POLICY_KEYS}`);
-const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>> } : {});
+// P8_POLICY_FROM=<달> ([결정 #498] 남은 원인 조사 · PM · MKT 2026-12-09 — 측정 도구, 규칙 · 수치 불변): P8_POLICY로 정한 정책을 그 달부터 쓰고, 그 전에는 A(현금회전)를 쓴다.
+//   「정책 D의 초반(첫 채움 통이 한꺼번에 공급으로 잡혀 값이 바닥까지 내려가는 24 ~ 42개월)을 빼면 Hard X0RD 붕괴가 사라지나」를 가른다. P8_POLICY와 함께만 쓴다(아니면 오류).
+//   그 달에 진열 제품의 정책을 다시 건다(setPricePolicy는 기존 정책 칸을 펼쳐 두어 lastFactor가 남는다 — 가드가 한 단계씩만 움직인다). 없으면 지금 그대로(바이트 같음)
+//   ⚠ P8_POLICY가 붙는 행에만 닿는다(p8PolicyBase 조건 — 정책을 직접 정한 행(o.pricePolicy) · 손 가격 행(autoPrice: false)에는 조용히 안 붙는다). 봇 행동은 루프 변수 m과 s.month가 같은 전제다(지금 그렇다)
+const P8_POLICY_FROM = process.env.P8_POLICY_FROM == null ? null : process.env.P8_POLICY_FROM.trim() === '' ? NaN : Number(process.env.P8_POLICY_FROM);
+if (P8_POLICY_FROM != null && !(Number.isInteger(P8_POLICY_FROM) && P8_POLICY_FROM >= 1)) throw new Error(`P8_POLICY_FROM은 1 이상 정수 달 — 받은 값 ${process.env.P8_POLICY_FROM}`);
+if (P8_POLICY_FROM != null && !P8_POLICY) throw new Error('P8_POLICY_FROM은 P8_POLICY와 함께만 쓴다');
+const p8PolicyBase = (o: Partial<Policy>): Partial<Policy> => (P8_POLICY && !o.pricePolicy && o.autoPrice !== false ? { pricePolicy: Object.fromEntries(P8_POLICY_KEYS.map((k) => [k, P8_POLICY])) as Partial<Record<PriceKey, PriceGoal>>, ...(P8_POLICY_FROM != null ? { ext: { ...(o.ext ?? {}), policyFrom: P8_POLICY_FROM } } : {}) } : {});
+// VISITOR_AT=-1|<달> (BAL 2026-12-08 T-MKT-7 — P8 묶음 전부에): -1 = 비지터 센터 · 기프트 샵을 짓지 않는다(D2F와 같은 정의) · <달> = 그 달에 짓는다(기프트 샵이 그보다 이르면 그다음 달로 미룬다).
+//   정책이 이미 visitor: false이면 건드리지 않는다. 없으면 지금 그대로(바이트 같음). **0은 「없음」과 같다**(기본 판은 0월에 이미 짓는다 — 0을 달로 받으면 월 반복 안에서 지어 상태 순서가 달라진다 · BAL #1656 메모 ①).
+//   <달>(1 이상)일 때는 비지터 · 기프트 샵 · 핸드필을 「그 달부터, 못 사면 다음 달에 다시」 산다(현금이 빠듯해 조용히 안 짓는 판을 막는다 · BAL 메모 ②). 핸드필도 비지터 다음 달 뒤로 미룬다
+const VISITOR_AT = process.env.VISITOR_AT == null ? null : process.env.VISITOR_AT.trim() === '' ? NaN : Number(process.env.VISITOR_AT);
+if (VISITOR_AT != null && !(VISITOR_AT === -1 || (Number.isInteger(VISITOR_AT) && VISITOR_AT >= 0))) throw new Error(`VISITOR_AT는 -1 또는 0 이상 정수 달 — 받은 값 ${process.env.VISITOR_AT}`);
+// RETAIL_GATE=stock|flow (PM 2026-12-08 · PROD 진단 — 봇이 위스키 소매 제안을 재고를 안 보고 다 받는 것은 측정 정직성 문제): 위스키 제안에도 공급 거름을 건다(P8 묶음 전부에).
+//   stock = 다른 범주와 같은 「병 재고 ≥ 월 물량 × 6」(= retailMode 'selective') · flow = 통 원액 흐름: 앞으로 12개월 안에 병입 하한(표기)에 닿는 몰트 통 + 지금 닿은 통(보호 통 빼고)의 병 수 ÷ 12가
+//   「지난달 위스키 수요 + 지금 위스키 계약 월 물량 + 이 제안 월 물량」 이상일 때만 받는다. 없으면 지금 그대로(바이트 같음)
+const RETAIL_GATE = (process.env.RETAIL_GATE ?? null) as 'stock' | 'flow' | null;
+if (RETAIL_GATE && !['stock', 'flow'].includes(RETAIL_GATE)) throw new Error(`RETAIL_GATE는 stock|flow — 받은 값 ${RETAIL_GATE}`);
+const p8PolicyAll = (o: Partial<Policy>): Partial<Policy> => {
+  const x = p8PolicyBase(o);
+  if (VISITOR_AT != null && o.visitor !== false) {
+    if (VISITOR_AT === -1) Object.assign(x, { visitor: false, giftshopAt: undefined });
+    else if (VISITOR_AT > 0) {
+      const g = o.giftshopAt === undefined && 'giftshopAt' in o ? undefined : (o.giftshopAt ?? 85);
+      const hf = o.handfillAt === undefined && 'handfillAt' in o ? undefined : (o.handfillAt ?? 86);
+      Object.assign(x, { visitorAt: VISITOR_AT, ext: { ...(x.ext ?? o.ext ?? {}), visitorRetry: true }, ...(g != null && g <= VISITOR_AT ? { giftshopAt: VISITOR_AT + 1 } : {}), ...(hf != null && hf <= VISITOR_AT ? { handfillAt: VISITOR_AT + 1 } : {}) });
+    }
+  }
+  if (RETAIL_GATE === 'stock') x.retailMode = 'selective';
+  return x;
+};
 const P8 = (name: string, o: Partial<Policy>): Policy => P4(name, { mkt: MKT8, order: 'young', labelFrom: LABEL3, protect: 2, giftshopAt: 85, handfillAt: 86, exportFrom: 84, exportMax: 5, exportPrice: 1.25, raiseIfCash: 1_000_000_000, lineup: 3, autoPrice: true, newMake: { from: 5, until: 60, stock: 300 }, exportDemand: true, ...(AUTORESTOCK ? { autoRestock: AUTORESTOCK } : {}), ...o, ...p8PolicyAll(o) });
 /** 새 X0(v16): #320 승리 시도(출시 + 게임 예비 4통) + F5a 대형 유통 납품(84~) + 핵심 전문가(영업) */
 const X0F: Partial<Policy> = { launch: 'new', gameTags: true, retailFrom: 84, specialist: 'sales' };
@@ -198,6 +280,8 @@ const P8_POLICIES: Policy[] = [
   // X0 = 새 규칙(v16)에서 「플래그십 출시」 승리 시도 + 게임 예비 4통 (결정 #320). 이름은 옛 판 X0L(RULES=legacy)과 바이트 동일을 지키려고 그대로 둔다 — 옛 판에서는 둘 다 아무 일도 하지 않는다
   // F5a: + 대형 유통 납품(84~) + 핵심 전문가(영업 — 수출이 빠진 국내 판로형, P-MGT-49 표). 옛 판에서는 제안·후보가 없어 아무 일도 하지 않는다(X0L 바이트 동일)
   P8('X0 표준 규모 사람형(후반 확인 판 재현)', X0F),
+  // 주의(D-1, BAL 2026-12-08): X1 ~ X13 · X19 ~ X22 · D0 ~ D13 등 옛 행은 X0F(승리 출시 · 예비 4통 · 납품 · 전문가)를 물려받지 않는다 — 이름은 「X0 …」이지만 실제는
+  // 「X0N(무시도) + 변형」이라 v16에서 승리 0이 정상이다. 옛 기록과 비교하려고 이름 · 정의를 그대로 둔다. X0 위의 짝은 …F 행(X12F · X13F · X7F · X22F · D0F · D1F · D2F)을 쓴다. D 묶음은 `DV=1`이 있어야 돈다
   P8('X1 X0 − 수출', { exportFrom: undefined }),
   P8('X2 X0 − 기프트 샵·핸드필', { giftshopAt: undefined, handfillAt: undefined }),
   P8('X3 X0 + 예비 4통 보호', { protect: 4 }),
@@ -246,6 +330,9 @@ const P8_POLICIES: Policy[] = [
   // F7 진단(P-MGT-52, mgt-stage-t.md): 새 기준 행 — 증산 X12F·X13F, 장기 보유 X0P(96개월부터 8통 보호) · 모두 X0F 위
   P8('X12F X0 + 몰트 6배치', { ...X0F, maltB: 6 }),
   P8('X13F X0 + 몰트 8배치', { ...X0F, maltB: 8 }),
+  // [D-1 · BAL R6 · R7] X0F 위의 짝 — 1제품(ρ 판단 §4.1)과 손 가격 대조. 옛 X7 · X22는 X0F가 없어 승리 시도 · 납품 · 전문가 차이가 섞인다
+  P8('X7F X0 − 계열당 1제품', { ...X0F, lineup: 1 }),
+  P8('X22F X0 − 자동 가격 + 권장가 × 1.3(병입·보충·분기)', { ...X0F, autoPrice: false, price: 'markup', markup: 1.3 }),
   P8('X0P X0 + 장기 보유(96개월부터 8통)', { ...X0F, protectFrom: [96, 8] }),
   // C-1 전문가 선택 × 전략군(X0의 짝은 X0S0·X0SW·X0SB)
   P8('X12F-S0 X12F − 전문가', { ...X0F, maltB: 6, specialist: 'none' }),
@@ -289,6 +376,16 @@ const DV_POLICIES: Policy[] = [
   P8('D11 무차입 축소(몰트 2·소주 1, 현금 < 고정비 1개월이면 생산 건너뜀)', { maltB: 2, sojuB: 1, loans: 'none', skipBelow: 1 }),
   P8('D12 무차입 최소(몰트 1·소주 2, 생산 건너뜀)', { maltB: 1, sojuB: 2, loans: 'none', skipBelow: 1 }),
   P8('D13 D2 + 배너 대출(시설·운전자금까지 — 비싼 대출로 비지터 센터를 대신하나)', { visitor: false, giftshopAt: undefined, loans: 'banner' }),
+  // [D-1 · BAL R8] X0F 위의 짝 — 옛 D1 · D2는 X0F가 없다(승리 시도 · 납품 · 전문가 없음)
+  P8('D0F X0(= P8 묶음 X0 — DV 묶음 안 짝 비교의 기준 행)', X0F),
+  P8('D1F X0 − 대출', { ...X0F, loans: 'none' }),
+  P8('D2F X0 − 비지터 센터(기프트 샵 포함)', { ...X0F, visitor: false, giftshopAt: undefined }),
+  // D11F ~ D13F([제안 P-BAL-11] · MKT [제안 P-MKT-72] · PM 2026-12-08): 비지터 없이 대안 수입으로 메우는 길. 대출은 모두 X0F 그대로(cheap).
+  //   ⚠ P8 기본 SOJU_BATCHES = 2라 옛 D10의 「소주 2배치」는 증산이 아니었다(옛 D10 = D2 + B2B · 무차입). 그래서 소주는 3 · 4로 둔다.
+  //   D11F = 소주 증산만(MKT 대표 길) · D12F = D11F + B2B 25%(REQ-MKT-5 정상 사례 사본 · D12F − D11F = B2B 몫) · D13F = D12F의 소주 4(감도)
+  P8('D11F X0 − 비지터 센터 + 소주 3배치(대안 수입 대표 길)', { ...X0F, visitor: false, giftshopAt: undefined, sojuB: 3 }),
+  P8('D12F D11F + 제한적 B2B(몰트 원액 25% · 60개월)', { ...X0F, visitor: false, giftshopAt: undefined, sojuB: 3, b2b: { share: 0.25, until: 60 } }),
+  P8('D13F D12F의 소주 4배치(감도)', { ...X0F, visitor: false, giftshopAt: undefined, sojuB: 4, b2b: { share: 0.25, until: 60 } }),
 ];
 // 회복 가능성 (G05-MGT-1, GAME 프로그램 — P8=1 RC=1): 초반 실수를 넣고 fixAt 달에 바로잡는다. 기준은 X19(X0 + 플래그십 병입 — 플래그십 달성률을 재려고)
 const FL = { flagship: true } as const;
@@ -320,6 +417,27 @@ const LC_POLICIES: Policy[] = [
   P8('L8 대출 조기 상환(96개월)', { repayAt: 96 }),
   P8('L9 마케팅 600만(96개월부터)', { mkt: MKT_LATE }),
   P8('L10 플래그십 병입(= X19)', { ...FL }),
+];
+/**
+ * LC=v16 — 후반 자본 배분 묶음 v16판(late-game-gate.md §12.3 ⑥ · [결정 #524] · 판정 전에 BAL이 고정 — [결정 #278]).
+ * 기준판 = 승리 출시판 X0F([결정 #487] R1 — 출시 + 게임 예비 4통 + 대형 유통 납품 84~ + 핵심 전문가 영업). 모든 행이 X0F 위에서 96개월 뒤 하나만 바꾼다.
+ * 옛 L 목록과 견주게 번호를 맞췄다: L4 영업(v16 채용 잠금 — 적용 안 됨)은 핵심 전문가 다른 두 직군(L4W · L4B, 120개월 · 기준 = 영업)으로,
+ * L10 플래그십 병입은 기준판이 이미 출시하므로 뺐고, 대형 유통 납품 배분(L11 넓힘 · L12 끊음 — 기준판은 위스키는 늘 · 다른 범주는 재고 6개월치↑일 때만 받음)을 더했다. LC=1은 옛 목록 그대로(바이트 같음).
+ */
+const LC_V16_POLICIES: Policy[] = [
+  P8('L0F X0F(96개월 뒤 아무것도 안 함 = 고정)', { ...X0F }),
+  P8('L1F 랙 숙성고 +100통(96개월, 1.5억)', { ...X0F, buyAt: [[96, 'warehouse_rack_100']] }),
+  P8('L2F 더니지 숙성고 +45통(96개월, 1.2억)', { ...X0F, buyAt: [[96, 'warehouse_dunnage_45']] }),
+  P8('L3F VIP 라운지(108개월, 2억·월 400만)', { ...X0F, buyAt: [[108, 'visitor_vip']] }),
+  P8('L4W 핵심 전문가 숙성고 매니저(120개월 · 영업 대신)', { ...X0F, specialist: 'warehouse' }),
+  P8('L4B 핵심 전문가 마스터 블렌더(120개월 · 영업 대신)', { ...X0F, specialist: 'blender' }),
+  P8('L5F 증산 6배치(96개월)', { ...X0F, maltFrom: [96, 6] }),
+  P8('L6F L5F + 랙 숙성고(96개월)', { ...X0F, maltFrom: [96, 6], buyAt: [[96, 'warehouse_rack_100']] }),
+  P8('L7F 장기 보유 — 96개월부터 후보 12통 보호', { ...X0F, protectFrom: [96, 12] }),
+  P8('L8F 대출 조기 상환(96개월)', { ...X0F, repayAt: 96 }),
+  P8('L9F 마케팅 600만(96개월부터)', { ...X0F, mkt: MKT_LATE }),
+  P8('L11 납품 넓힘 — 96개월부터 모든 범주 제안을 재고와 무관하게 받음', { ...X0F, retailLate: [96, 'all'] }),
+  P8('L12 납품 끊음 — 96개월부터 새 제안 안 받음(맺은 계약은 유지)', { ...X0F, retailLate: [96, 'off'] }),
 ];
 const P3_POLICIES: Policy[] = [
   P3('R0 3차 규모 · 사람 기준(배너 대출·비지터 지음)', {}),
@@ -356,10 +474,15 @@ function buyEquip(s: GameState, p: Policy): GameState {
 
 /** F5b 측정: 지금 판의 숨은 오염 통 통입 카운터 — play()가 판마다 건다(fill의 기본 인자) */
 let FILL_COUNTER: { contamFills: number } | null = null;
+/** 측정만: B2B 현물 판매 기록 자리(래퍼가 `globalThis.__P8_B2B_LOG`에 함수를 두면 판 LPA · 원가를 받는다 — 없으면 아무 일도 하지 않음) */
+const B2B_LOG = (globalThis as Record<string, unknown>).__P8_B2B_LOG as ((month: number, lpa: number, cost: number) => void) | undefined;
 function fill(s: GameState, p?: Policy, cnt: { contamFills: number } | null = FILL_COUNTER): GameState {
   if (p?.fillStopAt != null && s.month >= p.fillStopAt) return s;
   // 제한적 원액 B2B (MGT-A): until 달 전까지 그달 몰트 원액의 share만 현물로 팔고 나머지는 통에 넣는다
-  if (p?.b2b && s.month < p.b2b.until) for (const lot of s.inventory.lots.filter((l) => l.kind === 'malt')) { const liters = Math.floor(lot.volumeL * p.b2b.share); if (liters > 0) s = act(s, { type: 'sellBulk', source: 'lot', id: lot.id, liters }); }
+  if (p?.b2b && s.month < p.b2b.until) for (const lot of s.inventory.lots.filter((l) => l.kind === 'malt')) {
+    const liters = Math.floor(lot.volumeL * p.b2b.share);
+    if (liters > 0) { const before = s; s = act(s, { type: 'sellBulk', source: 'lot', id: lot.id, liters }); if (s !== before) B2B_LOG?.(s.month, liters * lot.abv, liters * lot.abv * lot.costPerLPA); } // 측정만(래퍼 XR_SOJU — 끄면 아무 일도 안 함)
+  }
   if (p?.fillEvery && s.month % p.fillEvery !== 0) return s;
   if (p?.sellNewMake && s.month >= 48) { for (const lot of s.inventory.lots.filter((l) => l.kind === 'malt')) s = act(s, { type: 'sellBulk', source: 'lot', id: lot.id }); return s; }
   const cap = warehouseCapacity(s);
@@ -375,6 +498,7 @@ function fill(s: GameState, p?: Policy, cnt: { contamFills: number } | null = FI
     const usable = (c: Cask) => !c.contents && !(usesObservedValuation(s) ? c.contaminationKnown : c.contamination);
     const empty = s.inventory.casks.filter(usable).length;
     if (empty < need && room > 0 && s.finance.cash > 60_000_000) s = act(s, { type: 'buySpotCasks', caskType: 'ex_bourbon_barrel', qty: Math.min(need - empty, room) });
+    if (humanOn(s)) continue; // HUMANSET: 통은 사 두고 넣기는 게임 자동 통입에 맡긴다
     const ids = s.inventory.casks.filter(usable).slice(0, need).map((c) => c.id);
     if (cnt) cnt.contamFills += s.inventory.casks.filter((c) => ids.includes(c.id) && c.contamination).length; // 측정만: 숨은 오염 통에 넣은 수(봇 결정에는 쓰지 않는다)
     if (ids.length) s = act(s, { type: 'fillCasks', lotId: lot.id, caskIds: ids, entryAbv: 0.635 });
@@ -390,8 +514,10 @@ const goalOf = (p: Policy, x: { name: string; category: ProductCategory }): Pric
 /** 병입·보충 직후 — 이 범주 제품에 고른 정책을 엔진으로 건다(이미 같은 정책이면 그대로). 정책이 없는 범주는 autoPrice면 A */
 function policyAfterBottle(s: GameState, p: Policy, cat: ProductCategory): GameState {
   for (const x of s.commerce.products.filter((y) => y.category === cat && !y.dutyFreeOnly)) {
-    const g = goalOf(p, x) ?? (p.autoPrice ? 'A' : undefined);
-    if (!g) continue;
+    const g0 = goalOf(p, x) ?? (p.autoPrice ? 'A' : undefined);
+    if (!g0) continue;
+    const from = p.ext?.policyFrom as number | undefined; // P8_POLICY_FROM: 그 달 전에는 A
+    const g: PriceGoal = from != null && s.month < from ? 'A' : g0;
     const mode = ENGINE_MODE[g];
     if (x.autoPrice && (x.pricePolicy?.mode ?? 'turnover') === mode) continue;
     s = act(s, { type: 'setPricePolicy', productId: x.id, mode });
@@ -441,7 +567,7 @@ function bottleAs(s: GameState, p: Policy, comps: { source: 'lot' | 'cask'; id: 
     if (x) s = manualPrice(s, p, x);
   }
   // 게임 자동 납품(AUTORESTOCK): 새로 만든 위스키 제품에 켠다 — 쓸 통의 최소 숙성은 표기(기본)
-  if (p.autoRestock && isWhiskyCategory(cat)) for (const x of s.commerce.products.filter((y) => y.category === cat && !y.autoRestock && !y.dutyFreeOnly && !y.name.startsWith('플래그십'))) s = act(s, { type: 'setAutoRestock', productId: x.id, months: p.autoRestock });
+  if (p.autoRestock && isWhiskyCategory(cat)) for (const x of s.commerce.products.filter((y) => y.category === cat && !y.autoRestock && !y.dutyFreeOnly && !y.name.startsWith('플래그십') && (!AUTORESTOCK_SCOPE || arScoped(s, p, y)))) s = act(s, { type: 'setAutoRestock', productId: x.id, months: p.autoRestock });
   // ⚠ prod-hold-p8 「-L」이 이 자리에서 아래 가격 처리 줄들을 같은 순서로 대신한다 — 바꾸면 PROD에 알릴 것(p8Hooks.ts priceAfterBottle)
   { const h = H.priceAfterBottle?.(s, p, opts, cat, P8_API); if (h) return h; } // @hook:price-after-bottle
   if (p.pricePolicy) s = policyAfterBottle(s, p, cat);
@@ -450,16 +576,27 @@ function bottleAs(s: GameState, p: Policy, comps: { source: 'lot' | 'cask'; id: 
   return s;
 }
 
+/** AUTORESTOCK_SCOPE가 자동 납품을 켜는 제품인가 — label3: 3년 표기 이상 · one: 그중 가장 먼저 만든 것(만든 달 → id 순) */
+function arScoped(s: GameState, p: Policy, x: Product): boolean {
+  if (!p.labelFrom) return false;
+  const long = (y: Product) => isWhiskyCategory(y.category) && !y.dutyFreeOnly && !y.name.startsWith('플래그십') && (y.ageYears ?? 0) * 12 >= p.labelFrom![1];
+  if (!long(x)) return false;
+  if (AUTORESTOCK_SCOPE === 'label3') return true;
+  const first = s.commerce.products.filter(long).sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))[0];
+  return first?.id === x.id;
+}
+
 function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?: boolean; launchDone?: boolean; winFail?: number[] }): GameState {
   if (AUTORESTOCK_RETIRE && p.autoRestock && p.labelFrom && s.month >= p.labelFrom[0])
     for (const x of s.commerce.products.filter((y) => isWhiskyCategory(y.category) && y.autoRestock && (y.ageYears ?? 0) * 12 < p.labelFrom![1])) s = act(s, { type: 'setAutoRestock', productId: x.id, months: null });
   for (const lot of [...s.inventory.lots]) {
     if (lot.kind !== 'soju') continue;
+    if (humanAR(s, p, 'soju_distilled', '소주')) continue; // HUMANSET: 계열이 찼으면 소주는 게임 자동 납품이 채운다
     if (p.soju === 'stock' && (stockOf(s, 'soju_distilled') >= 1500 || s.month - lot.createdMonth < 1)) continue;
     s = bottleAs(s, p, [{ source: 'lot', id: lot.id, liters: lot.volumeL }], { name: p.lineup ? '소주' : `소주 ${s.month}`, targetAbv: 0.25, bottleMl: 375, chillFilter: true, packagingId: 'standard' }, 'soju_distilled');
   }
   // 뉴메이크 제품(P8, MKT 명세 — 후반 판: 5개월째부터 언피티드·피티드 뉴메이크를 팔았다, 합계 약 9,800병): 재고가 stock병 밑이면 몰트 원액 일부를 500ml 46%로
-  if (p.newMake && s.month >= p.newMake.from && s.month < p.newMake.until) {
+  if (p.newMake && s.month >= p.newMake.from && s.month < p.newMake.until && !humanAR(s, p, 'malt_spirit', '뉴메이크')) { // HUMANSET: 계열이 찼으면 뉴메이크는 게임 자동 납품이 채운다
     const have = stockOf(s, 'malt_spirit');
     const lot = s.inventory.lots.filter((l) => l.kind === 'malt').sort((a, b) => b.volumeL - a.volumeL)[0];
     if (lot && have < p.newMake.stock) {
@@ -486,9 +623,12 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
   // 옛 판(legacy-v15)에서는 하지 않는다 — 옛 판도 새로 증류한 원액은 원장에 'self'로 남아 적격이 될 수 있지만 승리 판정은 v16만이다(X0L = 승리 시도 없음, 바이트 동일)
   if (p.launch && !t.launchDone && rulesVersionOf(s) === 'v16' && !campaignWon(s) && H.launchGate?.(s, p) !== false) { // @hook:launch-gate
     const reserve = reserveCaskIds(s);
+    const lo = H.caskOrder?.(s, p, 'launch'); // @hook:cask-order — 승리 출시 통 순서(MGT T-a S3 · X0-Q). 없으면 지금 그대로
     const pick = s.inventory.casks.filter((c) => caskEligibility(s, c).eligible)
-      .sort((a, b) => Number(reserve.has(b.id)) - Number(reserve.has(a.id)) || b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id)).slice(0, 2);
-    if (pick.length) {
+      .sort(lo ?? ((a, b) => Number(reserve.has(b.id)) - Number(reserve.has(a.id)) || b.contents!.oakMonths - a.contents!.oakMonths || a.id.localeCompare(b.id))).slice(0, 2);
+    let floorOk = true;
+    if (LAUNCH_QFLOOR != null && pick.length) { const kr = knownReads(s); const est = pick.map((c) => kr.get(c.id)?.estQuality).filter((x): x is number => x != null); if (est.length && est.reduce((a, x) => a + x, 0) / est.length < LAUNCH_QFLOOR) floorOk = false; }
+    if (pick.length && floorOk) {
       const before = s;
       const comps = pick.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
       if (p.launch === 'restock') {
@@ -510,13 +650,14 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
   const target = Math.max(600, (demandLast(s, 'whisky') + exportLast + retailWhisky) * 1.5);
   // 게임 자동 납품을 쓰면 계열이 찬 뒤에는 봇이 위스키를 직접 보충하지 않는다
   const wName = p.lineup ? (p.labelFrom && s.month >= p.labelFrom[0] && p.labelFrom[1] >= 36 ? '싱글 몰트 3년' : '싱글 몰트') : '';
-  const familyFull = !!p.autoRestock && (p.lineup ? s.commerce.products.filter((x) => x.category === 'whisky' && x.name.startsWith(`${wName} `)).length >= p.lineup : s.commerce.products.some((x) => x.category === 'whisky'));
-  if (stock < target && !familyFull) {
+  const familyFull = !!p.autoRestock && AUTORESTOCK_SCOPE !== 'one' && (AUTORESTOCK_SCOPE !== 'label3' || wName === '싱글 몰트 3년') && (p.lineup ? s.commerce.products.filter((x) => x.category === 'whisky' && x.name.startsWith(`${wName} `)).length >= p.lineup : s.commerce.products.some((x) => x.category === 'whisky'));
+  if (stock < target && !familyFull && !humanAR(s, p, 'whisky', p.labelFrom && s.month >= p.labelFrom[0] && p.labelFrom[1] >= 36 ? '싱글 몰트 3년' : '싱글 몰트')) { // HUMANSET: 그 계열이 찼으면 위스키는 게임 자동 납품이 채운다
     const n = Math.min(10, Math.max(1, Math.ceil((target - stock) / 330)));
     const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
     const kept = keptCasks(s, p);
+    const bo = H.caskOrder?.(s, p, 'bottle'); // @hook:cask-order — 일반 병입 통 순서(MGT T-a X0-Q · PM 2026-12-08 범위 ⓑ). 집합은 그대로, 순서만. 없으면 나이 순 그대로
     const ready = s.inventory.casks.filter((c) => c.contents && !H.bottleSkip?.(s, p, c) && c.contents.kind === 'malt' && c.contents.oakMonths >= minOak && !kept.has(c.id)) // @hook:bottle-skip
-      .sort((a, b) => (p.order === 'young' ? 1 : -1) * (a.contents!.oakMonths - b.contents!.oakMonths)).slice(0, n);
+      .sort(bo ?? ((a, b) => (p.order === 'young' ? 1 : -1) * (a.contents!.oakMonths - b.contents!.oakMonths))).slice(0, n);
     if (ready.length) {
       const comps = ready.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
       const opts = { name: p.lineup ? (minOak >= 36 ? '싱글 몰트 3년' : '싱글 몰트') : `싱글 몰트 ${s.month}`, targetAbv: 0.46, bottleMl: 700, chillFilter: false, packagingId: 'standard' };
@@ -530,12 +671,25 @@ function bottle(s: GameState, p: Policy, t: { firstWhisky: number; flagshipDone?
 
 /** 대형 유통 납품 수락(F5a — MKT §1-c 봇 규칙 사본): 위스키 제안은 받는다(병입 목표가 납품량을 더한다), 다른 범주는 그 범주 재고가 납품 6개월치↑일 때만. 잠겨 있거나 한도면 행동이 실패하고 그대로 */
 function retail(s: GameState, p: Policy): GameState {
+  const late = p.retailLate && s.month >= p.retailLate[0] ? p.retailLate[1] : undefined; // 없으면 지금 그대로(바이트 같음)
+  if (late === 'off') return s;
   for (const o of [...s.commerce.retailOffers]) {
-    if ((o.category !== 'whisky' || p.retailMode === 'selective') && stockOf(s, o.category) < 6 * o.bottlesPerMonth) continue;
+    if (late !== 'all' && (o.category !== 'whisky' || p.retailMode === 'selective') && stockOf(s, o.category) < 6 * o.bottlesPerMonth) continue;
+    if (late !== 'all' && RETAIL_GATE === 'flow' && o.category === 'whisky' && p.retailMode !== 'selective' && !retailFlowOk(s, p, o.bottlesPerMonth)) continue;
     const r = applyAction(s, { type: 'acceptRetail', offerId: o.id });
     if (!r.error) s = r.state;
   }
   return s;
+}
+
+/** RETAIL_GATE=flow — 통 원액 흐름으로 위스키 제안을 받을지(측정 손잡이 · 병 수 = 원액 L × abv ÷ (0.7L × 0.46) 근사) */
+function retailFlowOk(s: GameState, p: Policy, offerPerMonth: number): boolean {
+  const minOak = p.labelFrom && s.month >= p.labelFrom[0] ? p.labelFrom[1] : 12;
+  const kept = keptCasks(s, p);
+  const bottles = s.inventory.casks.filter((c) => c.contents && c.contents.kind === 'malt' && !kept.has(c.id) && c.contents.oakMonths >= minOak - 12)
+    .reduce((t, c) => t + (c.contents!.volumeL * c.contents!.abv) / (0.7 * 0.46), 0);
+  const committed = s.commerce.retailContracts.filter((c) => c.category === 'whisky').reduce((t, c) => t + c.bottlesPerMonth, 0);
+  return bottles / 12 >= demandLast(s, 'whisky') + committed + offerPerMonth;
 }
 
 const has = (s: GameState, id: string) => s.finance.loans.some((l) => l.offerId === id);
@@ -620,7 +774,7 @@ const spiritsValue = (s: GameState) => [...s.inventory.lots, ...s.inventory.cask
 
 interface Split { cash: number; loans: number; spirits: number; products: number; whiskyRevY6to9: number; whiskyRevY10to15: number; spiritsGainY2to5: number; productionY2to5: number }
 interface Year { dom: number; exp: number; tour: number; op: number; cash: number; nw: number; /** 옛 식 순자산(CALIB가 사람 판 기준과 비교 — F5b) */ nwL: number; bottlesDom: number; bottlesExp: number }
-interface Row { years: Year[]; cands: number[]; flagCasks: number; split: Split; cutMonth: number; policy: string; bankrupt3: number; bankrupt6: number; minCash: number; minCashMonth: number; loansMax: number; firstWhisky: number; nw: number; goal: boolean; verdict: string; whiskyY6to9: number; outcome: RunOutcome; cap: Cap; month: ReturnType<MonthTracker['summary']>; nw166: number; /** 새 승리 판정(F4 · P-MGT-46) — v16 판만 표에 낸다 */ win: WinOutcome; v16: boolean; winKind?: string; /** 「플래그십 출시」가 막힌 달 수(#320 winFail) */ winFail: number; /** F5a: 중반 목표 결과 · 대형 유통 납품 매출 · 핵심 전문가 직군 */ mid: Record<string, 'done' | 'missed'>; retailRev: number; ks?: string; /** F5b 측정: 숨은 오염 통에 넣은 통 수(봇은 아는 오염만 피한다) */ contamFills: number }
+interface Row { years: Year[]; cands: number[]; flagCasks: number; split: Split; cutMonth: number; policy: string; bankrupt3: number; bankrupt6: number; minCash: number; minCashMonth: number; loansMax: number; firstWhisky: number; nw: number; goal: boolean; verdict: string; whiskyY6to9: number; outcome: RunOutcome; cap: Cap; month: ReturnType<MonthTracker['summary']>; nw166: number; /** 게임 판정(`progress.verdict`) 원값 — VERDICT=1 표(BAL B0 · M3: 등급 · 판정 순자산 · S 문턱 · 품질 · 인지도) */ gv?: { month: number; grade: string | null; nw: number; st?: number; q?: number; aw?: number }; /** 새 승리 판정(F4 · P-MGT-46) — v16 판만 표에 낸다 */ win: WinOutcome; v16: boolean; winKind?: string; /** 「플래그십 출시」가 막힌 달 수(#320 winFail) */ winFail: number; /** F5a: 중반 목표 결과 · 대형 유통 납품 매출 · 핵심 전문가 직군 */ mid: Record<string, 'done' | 'missed'>; retailRev: number; ks?: string; /** F5b 측정: 숨은 오염 통에 넣은 통 수(봇은 아는 오염만 피한다) */ contamFills: number }
 /** 자본·유동성(MGT-C) — 6년 안 최저 현금·최저 런웨이, 현금 < 0 개월, 원액 시가 최고·그 달, 72개월 원액 비중, 이자 합계 */
 interface Cap { minCash72: number; minRunway72: number; negMonths: number; peakSpirit: number; peakSpiritMonth: number; spiritShare72: number; interest: number; minCash36: number; spirit60: number; cash96: number; cash180: number }
 
@@ -662,6 +816,12 @@ function play(p: Policy, seed: number): Row {
     if (p.cut === 'onCrisis' && !cut && cashAlert(s)) { s = setOrders(s, 0, 0); cut = true; cutMonth = m; }
     if (p.cut === 'at27' && !cut && m >= 27) { s = setOrders(s, 0, 0); cut = true; cutMonth = m; }
     if (p.visitor && p.visitorAt === m) s = act(s, { type: 'buyEquipment', catalogId: 'visitor_basic' });
+    if (p.ext?.visitorRetry) { // VISITOR_AT=<달>: 정한 달 뒤에도 아직 없으면 다시 산다(그 달 당일은 위 줄 · 기프트 샵 · 핸드필 줄이 산다)
+      const own = (id: string) => s.production.equipment.some((e) => e.catalogId === id);
+      if (p.visitor && p.visitorAt != null && m > p.visitorAt && !own('visitor_basic')) s = act(s, { type: 'buyEquipment', catalogId: 'visitor_basic' });
+      if (p.giftshopAt != null && m > p.giftshopAt && own('visitor_basic') && !own('visitor_giftshop')) s = act(s, { type: 'buyEquipment', catalogId: 'visitor_giftshop' });
+      if (p.handfillAt != null && m > p.handfillAt && own('visitor_basic') && !own('handfill_zone')) s = act(s, { type: 'buyEquipment', catalogId: 'handfill_zone' });
+    }
     // 회복 실험(G05): 소주 중단 [a, b) · 과잉 생산 [배치, 그 달까지] — 정정하는 달에 원래 지시로 돌아간다
     if (p.sojuOff && m > 0 && (m === p.sojuOff[0] || m === p.sojuOff[1])) s = setOrders(s, m === p.sojuOff[0] ? 0 : sojuBatches(p), p.overprod && m < p.overprod[1] ? p.overprod[0] : maltBatches(p));
     if (p.overprod && m === p.overprod[1]) s = setOrders(s, p.sojuOff && m >= p.sojuOff[0] && m < p.sojuOff[1] ? 0 : sojuBatches(p), maltBatches(p));
@@ -679,10 +839,12 @@ function play(p: Policy, seed: number): Row {
     if (p.specialist && p.specialist !== 'none' && specialistOffers(s)) s = act(s, { type: 'pickSpecialist', role: p.specialist });
     // 손 가격 정책(price): 분기마다 재고 있는 제품 값을 다시 매긴다(MKT-B — 자동 가격을 분기 1번 손으로 하는 것)
     if (p.supplyHint) s = policySupply(s);
+    if (p.pricePolicy && p.ext?.policyFrom === s.month) for (const cat of [...new Set(s.commerce.products.map((x) => x.category))]) s = policyAfterBottle(s, p, cat); // P8_POLICY_FROM: 그 달에 진열 제품의 정책을 다시 건다
     if (!p.autoPrice && p.price && m > 0 && m % 3 === 0) for (const x of [...s.commerce.products]) if (x.stockBottles > 0 && !x.autoPrice && !x.dutyFreeOnly) s = manualPrice(s, p, x);
     s = H.beforeBottle?.(s, p, m, P8_API) || s; // @hook:before-bottle
     s = bottle(s, p, t);
     s = fill(s, p);
+    s = humanSet(s); // HUMANSET — 없으면 아무 일도 하지 않는다
     s = H.afterFill?.(s, p, m, P8_API) || s; // @hook:after-fill
     if (p.wipeAt === m) for (const c of s.inventory.casks) if (c.contents && !c.owner && c.contents.oakMonths >= 12 && (c.contents.kind === 'malt' || c.contents.kind === 'grain')) delete (c as { contents?: unknown }).contents;
     s = finance(s, p);
@@ -751,7 +913,7 @@ function play(p: Policy, seed: number): Row {
     endBankrupt: s.status === 'bankrupt',
     eligibleAtWindow: s.inventory.casks.some((c) => caskEligibility(s, c).eligible) || (s.commerce.lots ?? []).some((l) => l.eligibleAtBottling && l.bottles > 0),
   });
-  return { mid: Object.fromEntries((s.progress.midGoals ?? []).map((g) => [g.id, g.result])), retailRev, ...(s.hr.staff.find((x) => x.keySpecialist) ? { ks: s.hr.staff.find((x) => x.keySpecialist)!.role } : {}), win, winFail: t.winFail?.length ?? 0, v16: rulesVersionOf(s) === 'v16', ...(s.progress.win ? { winKind: s.progress.win.kind } : {}), years, cands, flagCasks, split, cutMonth, policy: p.name, bankrupt3, bankrupt6, minCash, minCashMonth, loansMax, firstWhisky: t.firstWhisky, nw, goal: alive && bankrupt3 < 0 && !!s.scenario && nw >= s.scenario.equity * s.scenario.goal.netWorthMultiple, verdict: v ? `${v.result}${v.grade ? ':' + v.grade : ''}` : '-', whiskyY6to9, outcome: outcome ?? outcomeOf(s, true), cap, month: tracker.summary(), nw166: nw166 ?? (outcome ?? outcomeOf(s, true)).netWorthLegacy, contamFills: t.contamFills ?? 0 };
+  return { mid: Object.fromEntries((s.progress.midGoals ?? []).map((g) => [g.id, g.result])), retailRev, ...(s.hr.staff.find((x) => x.keySpecialist) ? { ks: s.hr.staff.find((x) => x.keySpecialist)!.role } : {}), win, winFail: t.winFail?.length ?? 0, v16: rulesVersionOf(s) === 'v16', ...(s.progress.win ? { winKind: s.progress.win.kind } : {}), years, cands, flagCasks, split, cutMonth, policy: p.name, bankrupt3, bankrupt6, minCash, minCashMonth, loansMax, firstWhisky: t.firstWhisky, nw, goal: alive && bankrupt3 < 0 && !!s.scenario && nw >= s.scenario.equity * s.scenario.goal.netWorthMultiple, verdict: v ? `${v.result}${v.grade ? ':' + v.grade : ''}` : '-', ...(v ? { gv: { month: v.month, grade: v.grade, nw: v.netWorth, st: v.sNetWorthTarget, q: v.flagshipQuality, aw: v.awareness } } : {}), whiskyY6to9, outcome: outcome ?? outcomeOf(s, true), cap, month: tracker.summary(), nw166: nw166 ?? (outcome ?? outcomeOf(s, true)).netWorthLegacy, contamFills: t.contamFills ?? 0 };
 }
 
 const eok = (v: number) => (Number.isFinite(v) ? `${(v / 1e8).toFixed(2)}억` : '—');
@@ -775,13 +937,15 @@ console.log(GAME_BANKRUPT
   ? '| 정책 | 파산 (게임 규칙, 중앙 월) | 최저 현금 중앙값 (그 달) | 최대 대출 잔액 평균 | 첫 위스키 | 6~9년 차 위스키 판매(병, 평균) | 15년 순자산 평균(생존 판) | 순자산 목표 달성 |\n|---|---|---|---|---|---|---|---|'
   : '| 정책 | 파산 (3개월 규칙, 중앙 월) | 파산 (6개월 규칙, 중앙 월) | 최저 현금 중앙값 (그 달) | 최대 대출 잔액 평균 | 첫 위스키 | 6~9년 차 위스키 판매(병, 평균) | 15년 순자산 평균(3개월 규칙 생존) | 순자산 목표 달성 |\n|---|---|---|---|---|---|---|---|---|');
 const ALL = new Map<string, Row[]>();
-const ALL_RUN = process.env.P8 ? (process.env.DV ? DV_POLICIES : process.env.RC ? RC_POLICIES : process.env.LC ? LC_POLICIES : P8_POLICIES) : process.env.P7 ? P7_POLICIES : process.env.P6 ? P6_POLICIES : process.env.P5 ? P5_POLICIES : process.env.P4 ? P4_POLICIES : process.env.P3 ? P3_POLICIES : POLICIES;
+const ALL_RUN = process.env.P8 ? (process.env.DV ? DV_POLICIES : process.env.RC ? RC_POLICIES : process.env.LC ? (process.env.LC === 'v16' ? LC_V16_POLICIES : LC_POLICIES) : P8_POLICIES) : process.env.P7 ? P7_POLICIES : process.env.P6 ? P6_POLICIES : process.env.P5 ? P5_POLICIES : process.env.P4 ? P4_POLICIES : process.env.P3 ? P3_POLICIES : POLICIES;
 // ONLY=X0,X5 이면 이름의 첫 낱말이 그중 하나인 정책만 돈다(측정 시간 줄이기) — 없으면 묶음 전체
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 // CALIB=1 (P8=1과 함께, B1-MGT-1 재보정 합격선 — 결정 #296 H1~H4): X0와 X0E(같은 판, 자동 가격만 3정책 엔진 A로 켬) 둘만 돌고 판정표를 낸다
 const CALIB = process.env.CALIB === '1' && !!process.env.P8;
 // CALIB는 RUN을 만든 뒤에 바꾼다. 래퍼는 RUN을 글자로 고치지 않고 끼움 자리 run(p8Hooks.ts)으로 바꾼다
 const RUN = ONLY ? ALL_RUN.filter((p) => ONLY.has(p.name.split(' ')[0]!)) : ALL_RUN;
+// ONLY가 이 묶음에 없는 이름을 가리키면 조용히 빠지지 않게 stderr로 알린다(BAL B0 — DV=1이면 D 묶음만, 없으면 X 묶음만 돈다). stdout은 그대로
+if (ONLY) { const miss = [...ONLY].filter((id) => !ALL_RUN.some((p) => p.name.split(' ')[0] === id)); if (miss.length) console.error(`경고: ONLY의 ${miss.join(', ')}는 이 묶음(${process.env.DV ? 'DV=1 → D 묶음' : process.env.P8 ? 'P8 X 묶음 — D 묶음은 DV=1' : '이 실험 묶음'})에 없어 돌지 않는다`); }
 if (H.run) RUN.splice(0, RUN.length, ...H.run(RUN.slice())); // @hook:run
 if (CALIB) { const x0 = P8_POLICIES[0]!; RUN.splice(0, RUN.length, x0, P8('X0E X0 — 자동 가격을 3정책 엔진 A로(setPricePolicy turnover) · H4 확인용', { ...X0F, engineA: true })); }
 for (const p of RUN) {
@@ -836,6 +1000,22 @@ if (METRICS) {
       const months = w.count.win ? `${w.winMonthMedian} · ${w.winMonthP10} · ${w.winMonthP90}개월` : '—';
       const cum = WIN_CURVE_MONTHS.map((m) => (Number.isFinite(w.cum[m]) ? pct(w.cum[m]) : '—')).join(' · ');
       console.log(`| ${p.name} | ${w.count.win}/${w.n} (${pct(w.ci.win[0])}~${pct(w.ci.win[1])}) | ${months} | ${kinds} | ${w.count.bankrupt}/${w.n} | ${w.count.ended}/${w.n} | ${w.count.censored_ready}/${w.n} | ${w.count.censored_none}/${w.n} | ${cum} | ${avg(rows.map((r) => r.winFail)).toFixed(1)} | ${rows.filter((r) => r.mid.reserve_casks === 'done').length}/${rows.length} | ${eok(avg(rows.map((r) => r.retailRev)))} | ${[...new Set(rows.map((r) => r.ks ?? '없음'))].map((k) => `${k} ${rows.filter((r) => (r.ks ?? '없음') === k).length}`).join(' · ')} |`);
+    }
+    // VERDICT=1 (BAL B0 대조 · MGT 2026-12-08): 게임 판정 등급(`progress.verdict` — mgt-x0r `#G v`와 같은 값). 위 METRICS 「등급」(metrics.ts = 옛 #263 ①안)과 다른 정의다.
+    // A 까닭은 「순자산 < S 문턱(둘 다 포함) · 품질 < 80(둘 다 포함) · 둘 다」. 끄면 출력이 그대로다
+    if (process.env.VERDICT === '1') {
+      console.log('\n| 정책 | 판정 판 | 게임 판정 등급 S / A / B / C / 없음(판정 없음 · 파산 포함) | S (95% CI) | A 까닭: 순자산 < S 문턱 · 품질 < 80 · 둘 다 | 판정 달 중앙 | 판정 순자산 중앙 | ÷ S 문턱 중앙 |');
+      console.log('|---|---|---|---|---|---|---|---|');
+      for (const p of RUN) {
+        const rows = ALL.get(p.name) ?? [];
+        const g = rows.flatMap((r) => (r.gv ? [r.gv] : []));
+        const n = (x: string) => g.filter((v) => v.grade === x).length;
+        const ci = wilson(n('S'), rows.length);
+        const A = g.filter((v) => v.grade === 'A');
+        const low = (v: (typeof g)[number]) => v.st != null && v.nw < v.st, badQ = (v: (typeof g)[number]) => (v.q ?? 0) < 80;
+        const ratio = g.filter((v) => v.st).map((v) => v.nw / v.st!);
+        console.log(`| ${p.name} | ${g.length}/${rows.length} | ${n('S')} / ${n('A')} / ${n('B')} / ${n('C')} / ${rows.length - g.length + g.filter((v) => !v.grade).length} | ${n('S')}/${rows.length} (${pct(ci[0])}~${pct(ci[1])}) | ${A.filter(low).length} · ${A.filter(badQ).length} · ${A.filter((v) => low(v) && badQ(v)).length} | ${g.length ? med(g.map((v) => v.month)) : '—'} | ${g.length ? eok(med(g.map((v) => v.nw))) : '—'} | ${ratio.length ? med(ratio).toFixed(2) : '—'} |`);
+      }
     }
     // F5b 가치평가 3종(#317) — v16 판: ③처분 예상액 = netWorth · ②추정 시장가치 · ①장부 원가 · 옛 식(F5b 전 기준선 비교용 netWorthLegacy) · 담보 가치 q̂ 대 참 품질 · 숨은 오염 통 통입
     console.log('\n| 정책 | ③ 처분 예상액 = 순자산 평균 · P10 | ② 추정 시장가치 평균 | ① 장부 원가 평균 | 옛 식 순자산 평균 · P10(F5b 전 비교) | 담보 가치 q̂ · 참 품질(평균) | 숨은 오염 통 통입(평균 통) | 파산 |');
@@ -918,6 +1098,51 @@ if (process.env.RC || process.env.LC) {
       rec = `${ok.length ? Math.round(med(ok)) : '—'} · ${ok.length}/${rows.length}`;
     }
     console.log(`| ${p.name} | ${eok(m)} · t ${t.toFixed(1)} · ${d.filter((x) => x > 0).length}/${d.length} | ${rows.filter((r) => r.outcome.survived).length}/${rows.length} | ${p.fixAt ?? '—'} | ${rec} |`);
+  }
+}
+
+if (process.env.LATE && (process.env.RC || process.env.LC)) {
+  // 게이트 L 봇 몫(late-game-gate.md §10 · [결정 #274]) — 숫자만 낸다. 합격 문턱(L1 「목표의 10%」 · L4 「시드 70%」)은 오너 승인 전이라 여기서 판정하지 않는다
+  const base = ALL.get(RUN[0]!.name) ?? [];
+  if (!/^[LR]0/.test(RUN[0]!.name)) console.log(`\n⚠ 기준(고정)이 L0(R0)이 아니다 — ${RUN[0]!.name}. ONLY로 L0을 뺐으면 아래 차이는 이 정책 대비다`);
+  const sOf = (r: Row) => r.gv?.st ?? GRADE.sNetWorthV16[TIER] ?? NaN; // 판정이 없는 판(승리 전 180개월)은 규모별 기본 문턱(미룬 개월 가산 없음)
+  const gradeOf = (r: Row) => r.gv?.grade ?? (r.outcome.survived ? '-' : '파산');
+  console.log(`\n게이트 L 봇 몫 — 기준(고정) = ${RUN[0]!.name} · 시드 ${base.length} · 차이 = 같은 시드 짝(정책 − 기준)의 판 끝 순자산 · % = 그 판의 S 순자산 문턱(판정 sNetWorthTarget · 판정 없는 판은 규모별 기본 문턱 GRADE.sNetWorthV16) 대비`);
+  console.log('| 정책(적응) | 차이 중앙 | 문턱 대비 중앙 | 차이 범위(최소 ~ 최대) | 이긴 시드 | 등급이 갈린 시드 | 적용 |');
+  console.log('|---|---|---|---|---|---|---|');
+  const wins: boolean[][] = [];
+  for (const p of RUN.slice(1)) {
+    const rows = ALL.get(p.name) ?? [];
+    const d = rows.map((r, i) => r.outcome.netWorth - base[i]!.outcome.netWorth);
+    const pc = rows.map((_r, i) => d[i]! / sOf(base[i]!)).filter(Number.isFinite);
+    const same = rows.every((r, i) => r.outcome.netWorth === base[i]!.outcome.netWorth && gradeOf(r) === gradeOf(base[i]!));
+    const split = rows.filter((r, i) => gradeOf(r) !== gradeOf(base[i]!)).length;
+    wins.push(d.map((x) => x > 0));
+    console.log(`| ${p.name} | ${eok(med(d))} | ${pc.length ? `${(med(pc) * 100).toFixed(1)}%` : '—'} | ${eok(Math.min(...d))} ~ ${eok(Math.max(...d))} | ${d.filter((x) => x > 0).length}/${d.length} | ${split}/${rows.length} | ${same ? '적용 안 됨 의심(모든 시드 L0과 같음)' : '바뀜'} |`);
+  }
+  // L4 재료: 시드마다 「적응 정책 중 하나라도 고정보다 나은가」(가장 좋은 적응 대 고정) — 사후 최선이라 낙관 쪽 상한이다(정책을 미리 고른 것이 아님)
+  const n = base.length;
+  const anyWin = Array.from({ length: n }, (_, i) => wins.some((w) => w[i]));
+  console.log(`\nL4 재료: 적응 정책 중 하나라도 고정(${RUN[0]!.name.split(' ')[0]})보다 순자산이 높은 시드 ${anyWin.filter(Boolean).length}/${n} — 시드마다 사후 최선을 고른 값이라 상한으로 읽는다. 정책별 「이긴 시드」는 위 표`);
+  // 판정 여유(BAL 요청 · §12.1 「결과 = ① 승리 판정 + ② 180개월(참고)」): 여유 = 판정 순자산 − 그 판 S 문턱(gv.nw − gv.st · 미룸 몫 포함).
+  // 판정 없는 판(승리 전 180개월)은 180개월 순자산 − 규모별 기본 문턱으로 대신한다 — 짝 한쪽만 판정이면 「섞인 짝」으로 센다. 위 표(180개월 순자산 차)는 바이트 그대로 둔다
+  const margin = (r: Row) => (r.gv ? r.gv.nw - (r.gv.st ?? GRADE.sNetWorthV16[TIER] ?? NaN) : r.outcome.netWorth - (GRADE.sNetWorthV16[TIER] ?? NaN));
+  console.log(`\n판정 여유 차 — 같은 시드 짝(정책 − 기준)의 (판정 순자산 − S 문턱) · % = 기준판 그 판 S 문턱 대비 · 판정 없는 판은 180개월 순자산 − 기본 문턱`);
+  console.log('| 정책(적응) | 여유 차 중앙 | 문턱 대비 중앙 | 여유 차 범위 | 이긴 시드 | 섞인 짝(한쪽만 판정) | 판정 달 차 중앙 |');
+  console.log('|---|---|---|---|---|---|---|');
+  for (const p of RUN.slice(1)) {
+    const rows = ALL.get(p.name) ?? [];
+    const d = rows.map((r, i) => margin(r) - margin(base[i]!));
+    const pc = rows.map((_r, i) => d[i]! / sOf(base[i]!)).filter(Number.isFinite);
+    const mixed = rows.filter((r, i) => !!r.gv !== !!base[i]!.gv).length;
+    const dm = rows.map((r, i) => (r.gv && base[i]!.gv ? r.gv.month - base[i]!.gv!.month : NaN)).filter(Number.isFinite);
+    console.log(`| ${p.name} | ${eok(med(d))} | ${pc.length ? `${(med(pc) * 100).toFixed(1)}%` : '—'} | ${eok(Math.min(...d))} ~ ${eok(Math.max(...d))} | ${d.filter((x) => x > 0).length}/${d.length} | ${mixed}/${rows.length} | ${dm.length ? `${med(dm) >= 0 ? '+' : ''}${med(dm)}개월` : '—'} |`);
+  }
+  if (process.env.LATE === 'seeds') {
+    // 시드별 줄(BAL이 따로 셈) — 정책 · 시드 · 등급 · 판정 달 · 판정 순자산 · 그 판 S 문턱 · 180개월 순자산(원)
+    console.log('\n| 정책 | 시드 | 등급 | 판정 달 | 판정 순자산 | S 문턱 | 180개월 순자산 |');
+    console.log('|---|---|---|---|---|---|---|');
+    for (const p of RUN) (ALL.get(p.name) ?? []).forEach((r, i) => console.log(`| ${p.name.split(' ')[0]} | ${i + 1} | ${gradeOf(r)} | ${r.gv?.month ?? '—'} | ${r.gv?.nw ?? '—'} | ${r.gv?.st ?? '—'} | ${r.outcome.netWorth} |`));
   }
 }
 

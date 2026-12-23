@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { winChannelLabel } from './winLabel'; // F5c-2 승리 채널 문구
 import { handfillCask, hasHandfillZone } from '../sim/handfill';
 import { CaskTagBar, CaskTagChips } from './CaskTags';
-import { TurnBrief } from './TurnBrief';
 import { AutoFillRow } from './panels/AutoFill';
 import { AGE_BANDS, agePolicyRows, agePolicyRuleText, bandCounts, thinBands, THIN_BAND_CASKS } from '../sim/ageBand'; // #380 연령 띠 정의 · #399 띠 정책(PROD)
 import { AgePolicyRow } from './panels/AgePolicy'; // #399 띠 정책 줄(PROD)
@@ -25,10 +24,12 @@ import { CATEGORY } from '../sim/content/categories';
 import { equipmentCost } from '../sim/sites';
 import { equipmentSalvage } from '../sim/valuation'; // [결정 #398]
 import { sNetWorthTarget } from '../sim/progress'; // [결정 #393]
+import { autoRestockTarget } from '../sim/economics'; // [결정 #525] overstock — 자동 납품 목표 안의 재고는 과잉으로 세지 않는다
 import { caskSlots, pendingOrderSlots, slotsDifferFromCasks, slotsUsed, campaignMinOakMonths, campaignWon, caskTagIds, HINT_HORIZON_MONTHS, rulesVersionOf, reserveCaskIds, isLocked, monthLabel, netWorth, regionalCaskPrice, warehouseCapacity, whiskyMinMonths, type Cask, type CaskTypeId, type GameState, type SpiritLot } from '../sim';
 import { useGame } from '../store/game';
 import { markFacilitiesSeen, useUnseenFacilities } from './seenFacilities'; // #388 ① A3
 import { useUi } from '../store/ui';
+import { leftoverTail, sojuFillAction, sojuTankGroups } from './sojuTanks'; // [결정 #536]
 import { FixedCostLine } from './panels/FixedCost';
 import { LineChart } from './charts';
 import { CashFlowLine, JourneyStrip, MonthTodo, OPEN_FOLD_EVENT } from './AlertsView';
@@ -75,6 +76,9 @@ export function overstock(s: GameState): { category: string; stock: number; perM
   if (!recent.length) return [];
   const byCat = new Map<string, { stock: number; sold: number }>();
   for (const p of s.commerce.products) {
+    // [결정 #525] 대리 판 표 #6(MKT 안 ②) — 자동 납품이 스스로 채운 양(목표 = 수요 × n개월 · `autoRestockTarget`) 안이면 과잉으로 세지 않는다.
+    // 분모가 최근 결산 판매(제품이 생기기 전 달 0 포함)라 자동 납품 3개월분이 「약 8개월치」로 불렸다. 손 과잉 병입 경고(#178)는 그대로
+    if (p.autoRestock && p.stockBottles <= autoRestockTarget(s, p)) continue;
     const e = byCat.get(p.category) ?? { stock: 0, sold: 0 };
     e.stock += p.stockBottles;
     e.sold += recent.reduce((t, r) => t + r.sales.filter((x) => x.productId === p.id).reduce((a, x) => a + x.bottles, 0), 0);
@@ -88,8 +92,7 @@ export function MvpHome() {
   return (
     // grid-cols-1 = minmax(0, 1fr) — 열이 가장 긴 할 일 줄 폭만큼 커져 홈 전체가 창보다 넓어지던 것(7차 판 고정 빌드: 1280px 창에서 문서 폭 1,506px, 할 일 버튼이 화면 밖)을 막는다
     <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
-      {/* 이번 달 소식 창 — 진행 뒤 고를 것·이벤트·새 기능이 있으면 (5차 오너 요청) */}
-      <TurnBrief />
+      {/* 이번 달 소식 창은 App.tsx로 옮겼다 — 어느 탭에서 진행해도 뜬다([결정 #525] 대리 판 막힘 ①) */}
       {/* [결정 #416] 새 시설 · 새 선택 — 첫 화면 맨 위 강조(본 뒤 닫힘). 9차 판: VIP 라운지 · 운영 모드를 "못봤다" */}
       <NewChoicesBanner />
       {/* 선택 대기 이벤트 — 고르지 않으면 다음 달 기본값 (5차 MVP 플레이테스트: 대시보드에만 있어 못 찾았다) */}
@@ -222,6 +225,10 @@ function WarehouseFold() {
   );
 }
 
+// 승리 판정(v16 `judgeWin`)이 적은 S 문턱 — 승리 뒤에는 이 값으로 멈춘다(대리 판 #532: 승리 뒤에도 「이번 달에 팔면」 문턱이 미룬 개월만큼 계속 올라 20.30 → 21.80억으로 보였다)
+export const sTargetFixed = (s: GameState): number | null => (campaignWon(s) ? s.progress.verdict?.sNetWorthTarget ?? null : null);
+export const shownSTarget = (s: GameState): number => sTargetFixed(s) ?? sNetWorthTarget(s) ?? 0;
+
 function Headline() {
   const s = useGame((g) => g.state);
   const setTab = useUi((u) => u.setTab);
@@ -232,7 +239,7 @@ function Headline() {
   const inv = nw - s.finance.cash + loans - s.finance.receivables.reduce((t, r) => t + r.amount, 0) - salvage;
   const sc = s.scenario;
   const target = sc ? sc.equity * sc.goal.netWorthMultiple : null;
-  const sTarget = sNetWorthTarget(s) ?? 0; // [결정 #393 · #407] v16은 규모별 고정 금액 + 승리를 미룬 만큼(MGT `progress.ts` — 이번 달에 팔면의 문턱), 옛 판은 성과 기준 × 1.5
+  const sTarget = shownSTarget(s); // [결정 #393 · #407] v16은 규모별 고정 금액 + 승리를 미룬 만큼(MGT `progress.ts` — 이번 달에 팔면의 문턱), 옛 판은 성과 기준 × 1.5
   const delayNote = winDelayNote(s); // [결정 #407]
   const run = runway(s);
   const flagMin = campaignMinOakMonths(s);
@@ -265,7 +272,7 @@ function Headline() {
           hint={run.months != null ? `이 속도면 약 ${run.months}개월 버팀` : run.avg != null ? '자체 현금 흐름 흑자' : '기록 없음'} />
         {/* 순자산·재고 평가액은 참 품질 합계라 100만 원 단위로만 보인다 ([결정 #310] 1단계 — architecture §11.4 안 A, I3). 현금·대출·목표는 그대로 */}
         <Stat label="순자산" value={wonCoarse(nw)} tone={target != null && nw >= target ? 'good' : undefined}
-          hint={target == null ? `현금 − 대출 + 재고 평가액${salvage ? ` + 설비 처분가 ${wonCoarse(salvage)}` : ''}` : salvage ? `설비 처분가 ${wonCoarse(salvage)} 포함(산 값의 30%에서 감가) · ${legacyRules ? `목표 ${won(target)}의 ${pct(nw / target, 0)}` : `성과 지표(승리 조건 아님) · S 등급 기준 ${won(sTarget)}의 ${pct(nw / sTarget, 0)}`}${delayNote ? ` · ${delayNote}` : ''}` : legacyRules ? `목표 ${won(target)}의 ${pct(nw / target, 0)}` : `성과 지표(승리 조건 아님) · S 등급 기준 ${won(sTarget)}의 ${pct(nw / sTarget, 0)}${delayNote ? ` · ${delayNote}` : ''}`} />
+          hint={target == null ? `현금 − 대출 + 재고 평가액${salvage ? ` + 설비 처분가 ${wonCoarse(salvage)}` : ''}` : salvage ? `설비 처분가 ${wonCoarse(salvage)} 포함(산 값의 30%에서 감가) · ${legacyRules ? `목표 ${won(target)}의 ${pct(nw / target, 0)}` : `성과 지표(승리 조건 아님) · S 등급 기준 ${won(sTarget)}의 ${pct(nw / sTarget, 0)}`}${delayNote ? ` · ${delayNote}` : ''}` : legacyRules ? `목표 ${won(target)}의 ${pct(nw / target, 0)}` : `성과 지표(승리 조건 아님) · ${sTargetFixed(s) ? '판정 때 S 등급 기준' : 'S 등급 기준'} ${won(sTarget)}의 ${pct(nw / sTarget, 0)}${delayNote ? ` · ${delayNote}` : ''}`} />
         <Stat label="재고 평가액" value={wonCoarse(inv)} hint="원액 현물가 + 제품 재고 원가 (소주 원액 0) · 100만 원 단위" />
         <Stat label="대출 잔액" value={won(loans)} hint={loans ? `${s.finance.loans.length}건` : '없음'} />
         <Stat label="가장 오래된 자체 원액" value={months(oldest)} tone={oldest >= flagMin ? 'good' : sc && !flagDone && noMoreNew && cands === 0 ? 'bad' : undefined}
@@ -287,7 +294,7 @@ function CurveCard() {
   const s = useGame((g) => g.state);
   const sc = s.scenario;
   const target = sc ? sc.equity * sc.goal.netWorthMultiple : null;
-  const sTarget = sNetWorthTarget(s) ?? 0; // [결정 #393] v16은 규모별 고정 금액(표준 20억 · 마이크로 25.5억 — MGT `progress.ts`), 옛 판은 성과 기준 × 1.5
+  const sTarget = shownSTarget(s); // [결정 #393] · [결정 #491] v16은 규모별 고정 금액(표준 20.3억 [결정 #516] · 마이크로 26.4억 [결정 #550] — MGT `progress.ts`), 옛 판은 성과 기준 × 1.5
   const pts = useMemo(() => curvePoints(s), [s]);
   const xMax = sc?.goal.months ?? Math.max(120, (pts.at(-1)?.x ?? 0) + 12);
   return (
@@ -302,7 +309,7 @@ function CurveCard() {
             { label: '순자산', values: pts.map((p) => p.nw), stroke: 'stroke-amber-600', fill: 'fill-amber-600' },
             { label: '현금', values: pts.map((p) => p.cash), stroke: 'stroke-sky-600', fill: 'fill-sky-600' },
           ]}
-          refs={target == null ? [] : rulesVersionOf(s) === 'legacy-v15' ? [{ value: target, label: '순자산 목표' }] : [{ value: sTarget, label: 'S 등급 순자산 기준' }]}
+          refs={target == null ? [] : rulesVersionOf(s) === 'legacy-v15' ? [{ value: target, label: '순자산 목표' }] : [{ value: sTarget, label: sTargetFixed(s) ? '판정 때 S 등급 순자산 기준' : 'S 등급 순자산 기준' }]}
           fmtY={won}
           fmtX={(m) => (m % 12 === 0 ? `${m / 12}년` : `${Math.floor(m / 12)}년 ${m % 12}개월`)}
           fmtTip={(m) => `${monthLabel(s.startYear, m - 1)} 말 (${m}개월째)`}
@@ -603,15 +610,15 @@ function FillCard() {
   const empties = s.inventory.casks.filter((c) => !c.contents);
   // 숙성할 수 있는 탱크 원액 — 몰트·그레인(오크 → 위스키), 소주(옹기·오크 숙성 소주, #161)
   // 몰트·그레인을 먼저 — 기본 루프는 몰트 → 오크 통이고, 소주는 대개 바로 병입한다(실수로 소주를 버번 통에 담지 않게)
-  // 소주는 달마다 탱크가 따로 쌓인다(#166은 몰트·그레인만 합친다) → 레시피별로 가장 오래 쉰 탱크 하나만 고를 수 있게 묶는다.
-  // 탱크에서 쉬는 것도 숙성이라(#161) 가장 오래된 것부터 통에 담는다. 그 탱크가 비면 다음으로 오래된 것이 나온다
-  const sojuGroups = new Map<string, SpiritLot[]>();
-  for (const l of s.inventory.lots) if (l.kind === 'soju') { const k = l.recipeId ?? l.name.split(' · ')[0]!; sojuGroups.set(k, [...(sojuGroups.get(k) ?? []), l]); }
-  const sojuPick = [...sojuGroups.values()].map((g) => ({ lot: [...g].sort((a, b) => a.createdMonth - b.createdMonth || a.id.localeCompare(b.id))[0]!, count: g.length }));
-  const malts = [...s.inventory.lots.filter((l) => l.kind === 'malt' || l.kind === 'grain'), ...sojuPick.map((x) => x.lot)];
+  // [결정 #536] 소주는 달마다 탱크가 따로 쌓인다(#161 — 몰트·그레인만 합친다) → 레시피마다 「전체 nL」 한 줄. 통입하면 오래된 탱크부터 이어 써서 통을 꽉 채운다(sojuTanks.ts · fillCasks lotIds).
+  // 전에는 가장 오래 쉰 탱크 하나만 골랐다 — 오너 시험 판: 끝자리 26L 탱크가 가장 오래돼 꽉 찬 탱크를 고를 수 없었다
+  const sojuGroups = sojuTankGroups(s);
+  const malts = [...s.inventory.lots.filter((l) => l.kind === 'malt' || l.kind === 'grain'), ...sojuGroups.map((g) => g.lot)];
   const lotLabel = (l: SpiritLot) => {
-    const g = sojuPick.find((x) => x.lot.id === l.id);
-    return g && g.count > 1 ? `${l.name.split(' · ')[0]} · 탱크 ${g.count}개 중 가장 오래 쉰 것(${months(s.month - l.createdMonth)}) · ${liters(l.volumeL)} ${pct(l.abv)}` : `${l.name} · ${liters(l.volumeL)} ${pct(l.abv)}`;
+    const g = sojuGroups.find((x) => x.id === l.id);
+    if (!g || g.lots.length < 2) return `${l.name} · ${liters(l.volumeL)} ${pct(l.abv)}`;
+    const [a, b] = g.restRange;
+    return `${l.name} · 전체 ${liters(l.volumeL)} (탱크 ${g.lots.length}개 · 쉰 ${a === b ? months(a) : `${months(a)} ~ ${months(b)}`}) ${pct(l.abv)}`;
   };
   const emptyTypes = (Object.keys(CASKS) as CaskTypeId[]).filter((k) => empties.some((c) => c.typeId === k));
   const [lotId, setLotId] = useState('');
@@ -639,7 +646,7 @@ function FillCard() {
               <div className="flex flex-wrap items-end gap-2">
                 <Select label="빈 통" value={ft} options={emptyTypes.map((k) => ({ value: k, label: `${CASKS[k].nameKo} (${empties.filter((c) => c.typeId === k && !c.contaminationKnown).length})` }))} onChange={setFillType} />
                 <NumberField label="개수" value={fillN} min={1} max={200} width="w-16" onCommit={setFillN} />
-                <Button small variant="primary" disabled={!ofType.length} onClick={() => { setLotId(lot!.id); setLotKind(lot!.kind); dispatch({ type: 'fillCasks', lotId: lot!.id, caskIds: ofType.slice(0, fillN).map((c) => c.id), entryAbv: 0.635 }); }}>통입 ({pct(Math.min(0.635, lot!.abv))})</Button>
+                <Button small variant="primary" disabled={!ofType.length} onClick={() => { setLotId(lot!.id); setLotKind(lot!.kind); const ids = ofType.slice(0, fillN).map((c) => c.id); const g = sojuGroups.find((x) => x.id === lot!.id); dispatch(g ? sojuFillAction(g, ids, 0.635) : { type: 'fillCasks', lotId: lot!.id, caskIds: ids, entryAbv: 0.635 }); }}>통입 ({pct(Math.min(0.635, lot!.abv))})</Button>
               </div>
             )}
             {ft && lot && (() => {
@@ -662,7 +669,7 @@ function FillCard() {
                     return (
                       <p className="flex flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
                         <span>
-                          {short && `마지막 통은 ${Math.round(last! * 100)}%만 찬다 — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 ${liters(backL)}는 탱크에 남아 다음 통입 때 합칠 수 있다`}
+                          {short && `마지막 통은 ${Math.round(last! * 100)}%만 찬다 — 덜 찬 통도 자리·보관비는 같고, 개수를 하나 줄이면 약 ${liters(backL)}는 탱크에 남아 ${leftoverTail(lot!.kind)}`}
                           {idle > 0 && `${short ? ' ' : ''}(통 ${idle}개는 원액이 모자라 비어 남는다)`}
                         </span>
                         {short && shares.length > 1 && <Button small variant="ghost" onClick={() => setFillN(shares.length - 1)}>개수 {shares.length - 1}개로</Button>}

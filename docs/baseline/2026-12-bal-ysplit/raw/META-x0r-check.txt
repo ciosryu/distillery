@@ -1,0 +1,3 @@
+commit 06c83051eee9acfb1ab7b10d11abf8abcc86e1a3 start 2026-12-09T11:41:12Z
+x0r-X0R-normal-micro-fut-80 rc=0 365s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=micro YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0R-normal-standard-fut-80 rc=0 375s | XR=1 ONLY=X0 XR_BREAKDOWN=log TIER=standard YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180

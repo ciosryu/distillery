@@ -51,10 +51,11 @@ describe('S3 — 할 일 목록 상한(splitTodos)', () => {
 });
 
 describe('S3 — 사람 판 후반 세이브', () => {
-  it('10차 153개월: 10줄 → 6줄 보이고 안내 4줄이 접힌다', () => {
+  it('10차 153개월: 9줄 → 6줄 보이고 안내 3줄이 접힌다', () => {
+    // [결정 #535] 탱크 로트가 모두 300L 미만(언피티드 82 · 그레인 299 · 피티드 96L)이라 「통입 대기」는 뜨지 않는다 — 전에는 합계 477L로 떴다
     const r = splitTodos(monthTodos(load('docs/playtest/10/distillery-mvp-standard-y13m10-202611270816.json')));
-    expect(ids(r.shown)).toEqual(['cutback', 'stockout', 'overhang', 'cask-bid', 'handfill', 'fill']);
-    expect(foldedSummary(r.folded)).toBe('안내 4: 소주 병입 · 쌓인 현금 · 빈 옹기 · 샘플');
+    expect(ids(r.shown)).toEqual(['cutback', 'stockout', 'overhang', 'cask-bid', 'handfill', 'soju']);
+    expect(foldedSummary(r.folded)).toBe('안내 3: 쌓인 현금 · 빈 옹기 · 샘플');
   });
 
   it('11차 163개월: 11줄 → 6줄 · 이번 달까지인 IB 입찰은 pin · 주의 2줄이 접힌 것을 요약이 말한다', () => {
@@ -63,7 +64,9 @@ describe('S3 — 사람 판 후반 세이브', () => {
     const r = splitTodos(todos);
     expect(r.shown.length).toBe(TODO_SHOWN);
     expect(ids(r.shown)).toContain('cask-bid');
-    expect(foldedSummary(r.folded)).toBe('주의 2: 핸드필 통 없음 · 소주 생산 부족 / 안내 3: 통입 대기 · 쌓인 현금 · 샘플');
+    // [결정 #537] 「몰트 원액 수지」(warn — 12개월 넘은 몰트 통 0 · 「더 퍼스트」 품절)가 6줄에 들어 「자동 납품 원액 없음」이 접힌다
+    expect(ids(r.shown)).toContain('malt-budget');
+    expect(foldedSummary(r.folded)).toBe('주의 3: 자동 납품 원액 없음 · 핸드필 통 없음 · 소주 생산 부족 / 안내 3: 통입 대기 · 쌓인 현금 · 샘플');
   });
 
   it('초반 세이브(12차 27개월 · 4줄)는 그대로다', () => {

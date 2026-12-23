@@ -1,0 +1,20 @@
+commit fe6f23d204ac80542d694280e3743471cf915db0 start 2026-12-08T05:34:32Z
+x0r-X0R-base-standard rc=0 150s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ic1.5-standard rc=0 157s | INCIDENT_CHANCE=1.5 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ic1.25-standard rc=0 157s | INCIDENT_CHANCE=1.25 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ic0.5-standard rc=0 161s | INCIDENT_CHANCE=0.5 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ic1.25-standard rc=0 149s | INCIDENT_CHANCE=1.25 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ic1.5-standard rc=0 148s | INCIDENT_CHANCE=1.5 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ic0.5-standard rc=0 154s | INCIDENT_CHANCE=0.5 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-fac60-standard rc=0 163s | XR_FACILITY=60 XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-base-micro rc=0 144s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac60-standard rc=0 153s | XR_FACILITY=60 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ic1.25-micro rc=0 154s | INCIDENT_CHANCE=1.25 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ic0.5-micro rc=0 159s | INCIDENT_CHANCE=0.5 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-ic1.5-micro rc=0 156s | INCIDENT_CHANCE=1.5 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ic1.25-micro rc=0 145s | INCIDENT_CHANCE=1.25 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ic0.5-micro rc=0 152s | INCIDENT_CHANCE=0.5 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-fac60-micro rc=0 161s | XR_FACILITY=60 XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ic1.5-micro rc=0 136s | INCIDENT_CHANCE=1.5 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac60-micro rc=0 142s | XR_FACILITY=60 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T05:47:09Z

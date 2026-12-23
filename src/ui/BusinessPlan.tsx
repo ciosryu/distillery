@@ -183,7 +183,10 @@ export function BusinessPlan({ onClose, onSandbox }: { onClose?: () => void; onS
             <dt className="text-stone-600 dark:text-stone-300">예상 월 고정 지출</dt><dd className="text-right">{won(p.fixedMonthly)}</dd>
             <dt className="text-stone-600 dark:text-stone-300">대출 이자 (거치 중)</dt><dd className="text-right">{won(p.loanPaymentNow)}</dd>
             <dt className="text-stone-600 dark:text-stone-300">거치 기간 이후 월 상환액</dt><dd className={`text-right ${p.loanPaymentAfterGrace > 0 ? 'font-semibold text-rose-700 dark:text-rose-400' : ''}`}>{won(p.loanPaymentAfterGrace)}{graceEnd > 0 && <span className="ml-1 text-xs font-normal">({graceEnd}개월 차부터)</span>}</dd>
-            <dt className="text-stone-600 dark:text-stone-300">순자산 성과 기준(등급)</dt><dd className="text-right">{won(p.goalNetWorth)}<span className="ml-1 text-xs font-normal text-stone-500">· S 등급 {won(GRADE.sNetWorthV16[tierId] ?? p.goalNetWorth * GRADE.sNetWorthRatio)}</span></dd>
+            {GRADE.sNetWorthV16[tierId] != null
+              // [결정 #525] 대리 판 막힘 ② — 새 판(v16)의 등급은 승리 달 S 순자산 문턱 하나다([결정 #491] · #517). 옛 「성과 기준」(자본 × 배수 · goalNetWorth)은 v16 등급에 쓰이지 않아 「등급 기준」으로 보이지 않는다
+              ? <><dt className="text-stone-600 dark:text-stone-300">S 등급 순자산 기준(승리 달)</dt><dd className="text-right">{won(GRADE.sNetWorthV16[tierId]!)}</dd></>
+              : <><dt className="text-stone-600 dark:text-stone-300">순자산 성과 기준(등급)</dt><dd className="text-right">{won(p.goalNetWorth)}<span className="ml-1 text-xs font-normal text-stone-500">· S 등급 {won(GRADE.sNetWorthV16[tierId] ?? p.goalNetWorth * GRADE.sNetWorthRatio)}</span></dd></>}
           </dl>
           <div className={`mt-3 rounded-md p-2 ${p.runwayMonths < 24 ? 'bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-200' : 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100'}`}>
             <div className="text-xs">현재 런웨이</div>

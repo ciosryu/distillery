@@ -262,6 +262,9 @@ export function restockFamilyNote(p: Pick<Product, 'caskMix'>, family: CaskFamil
  */
 export function labelLadder(s: GameState, p: Product): { label: number; next: number; casks: number; bottles: number } | null {
   if (!restockAutoPickSupported(s, p)) return null;
+  // 재고가 0이면 보충 배치의 표기를 그대로 받는다(`restockedAgeFields` — 짧은 쪽 규칙은 남은 병이 있을 때만) — 「오르지 않는다」가 틀린 말이 된다.
+  // 그때는 병입 줄의 「보충 뒤 n년 → m년 표기」가 맞는 말을 한다(대리 판 11차 163개월: 「김포 싱글그레인 익셉셔널」 재고 0 · 두 줄이 함께 나왔다)
+  if (p.stockBottles <= 0) return null;
   const label = p.ageYears ?? 0;
   const next = label + 1;
   const kind = RESTOCK_KIND[p.category];

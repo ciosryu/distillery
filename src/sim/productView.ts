@@ -14,6 +14,11 @@ export const UNKNOWN_QUALITY_SIGMA = 15;
 /** [결정 #346] 같은 레시피 보충에서 이어받는 추정의 오차 하한 `[튜닝]` — 보충 원액이 이전과 조금 달라도 이 안(PROD 측정: 같은 제품 보충의 참 품질 변화 평균 3.0 · 중앙 2.4점) */
 export const RESTOCK_PRIOR_SIGMA_FLOOR = 4;
 /**
+ * [결정 #481] 같은 레시피라도 통마다 참 품질이 다르다(레시피 안 통 품질 sd — 11차 163 R8 8.8 · R43 13.3, 10차 7.1 ~ 11.0) `[잠정·튜닝]`.
+ * 보충 배치가 이어받는 추정의 오차에 τ²/k(k = 배치에 든 서로 다른 통 수)를 더한다 — 통 1 ~ 2개 배치가 옛 추정을 96% 잇고 「±3.9」로 보이던 것(11차 163: 참 54 · 아는 75)을 고친다. 평균은 그대로
+ */
+export const RESTOCK_BATCH_SPREAD_SIGMA = 10;
+/**
  * [결정 #377] 보충 원액에 제품 레시피 목록에 없던 원액이 섞이면 이어 받는 추정의 오차를 넓힌다 — 새 몫은 "모르는 원액"과 같은 오차로 본다 `[튜닝]`
  * (MKT 제안 2026-11-24: σ' = √(max(σ, 하한)² + (새 몫 × 이 값)²), 평균은 그대로)
  */
@@ -45,7 +50,7 @@ export function bottledQualityKnown(
   kind: SpiritKind,
   month: number,
   /** [결정 #346] 같은 레시피 보충이면 그 제품의 지금 아는 품질(`restockPrior`) — 모르는 몫은 이것으로 채우고, 아는 몫은 이것과 정밀도 가중으로 결합한다 */
-  carried?: { est: number; sigma: number },
+  carried?: { est: number; sigma: number; /** [결정 #481] 배치에 든 서로 다른 통 수(최소 1) — 있으면 오차에 τ²/k를 더한다. 없으면 옛 식(하한만) */ casks?: number },
   /**
    * 병입 단계 보정(희석 · 여과 · 섞을 때의 향미 상호작용)만큼의 차 — 샘플 · 사전값은 통 원액 하나의 품질이라, 병입 평가와 늘 어긋난다(통 블렌드 약 −3점,
    * MKT F5d 전후 표: 샘플을 켠 판이 끈 판보다 나빠짐). `bottlingOffset`(blending.ts)이 센다. 이어받은 추정(carried)은 이미 제품 품질이라 더하지 않는다
@@ -53,7 +58,9 @@ export function bottledQualityKnown(
   offset = 0,
 ): QualityKnown {
   const prior = carried ? carried.est : (QHAT_PRIOR[kind] ?? 45) + offset;
-  const priorSd = carried ? Math.max(carried.sigma, RESTOCK_PRIOR_SIGMA_FLOOR) : UNKNOWN_QUALITY_SIGMA;
+  const priorSd = carried
+    ? Math.sqrt(Math.max(carried.sigma, RESTOCK_PRIOR_SIGMA_FLOOR) ** 2 + (carried.casks != null ? RESTOCK_BATCH_SPREAD_SIGMA ** 2 / Math.max(1, carried.casks) : 0))
+    : UNKNOWN_QUALITY_SIGMA;
   if (est.quality == null) return { est: round1(prior), sigma: round1(priorSd), reviews: 0, month };
   const u = Math.min(1, Math.max(0, est.unknownShare));
   const k = 1 - u;

@@ -1,0 +1,22 @@
+bot-m012.json @1280: OK
+bot-m024.json @1280: OK
+bot-m036.json @1280: OK
+bot-m048.json @1280: OK
+bot-m059.json @1280: OK
+bot-m060.json @1280: OK
+bot-m072.json @1280: OK
+bot-m083.json @1280: OK
+bot-m084.json @1280: OK
+bot-m096.json @1280: OK
+bot-m107.json @1280: OK
+bot-m108.json @1280: OK
+bot-m119.json @1280: OK
+bot-m120.json @1280: OK
+bot-m132.json @1280: OK
+bot-m144.json @1280: OK
+bot-m156.json @1280: OK
+bot-m168.json @1280: OK
+bot-m179.json @1280: OK
+bot-m180.json @1280: OK
+bot-won-m154.json @1280: OK
+REACH_OK

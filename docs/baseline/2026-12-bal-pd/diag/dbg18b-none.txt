@@ -1,0 +1,104 @@
+M 1 cash 562 debt 0 nw 726 rev 0 ws 0 casks 0 pf  | 
+M 2 cash 530 debt 0 nw 701 rev 0 ws 0 casks 3 pf  | 
+M 3 cash 499 debt 0 nw 676 rev 0 ws 0 casks 6 pf  | 
+M 4 cash 471 debt 0 nw 647 rev 1 ws 0 casks 9 pf  | 
+M 5 cash 445 debt 0 nw 624 rev 1 ws 0 casks 12 pf  | 
+M 6 cash 419 debt 0 nw 600 rev 1 ws 0 casks 14 pf  | 
+M 7 cash 394 debt 0 nw 577 rev 2 ws 0 casks 17 pf  | 
+M 8 cash 370 debt 0 nw 555 rev 2 ws 0 casks 20 pf  | 
+M 9 cash 344 debt 0 nw 532 rev 2 ws 0 casks 23 pf  | 
+M 10 cash 319 debt 0 nw 507 rev 2 ws 0 casks 26 pf  | 
+M 11 cash 293 debt 0 nw 483 rev 2 ws 0 casks 29 pf  | 
+M 12 cash 265 debt 0 nw 462 rev 5 ws 0 casks 32 pf  | 
+M 13 cash 239 debt 0 nw 436 rev 5 ws 0 casks 35 pf  | 
+M 14 cash 213 debt 0 nw 412 rev 6 ws 0 casks 38 pf  | 
+M 15 cash 185 debt 0 nw 390 rev 5 ws 0 casks 41 pf  | 
+M 16 cash 162 debt 0 nw 368 rev 8 ws 658 casks 42 pf  | 
+M 17 cash 143 debt 0 nw 350 rev 9 ws 569 casks 45 pf  | 캐스크 K15 누수 — 5.7% 손실
+M 18 cash 119 debt 0 nw 332 rev 10 ws 822 casks 47 pf  | QC: 캐스크 K108에서 TCA(코르크·곰팡내) 오염 발견
+M 19 cash 100 debt 0 nw 314 rev 8 ws 712 casks 50 pf  | 
+M 20 cash 82 debt 0 nw 298 rev 9 ws 576 casks 53 pf  | 
+M 21 cash 365 debt 300 nw 279 rev 13 ws 756 casks 54 pf  | 마일스톤: 첫 대출
+M 22 cash 347 debt 300 nw 267 rev 14 ws 575 casks 56 pf  | 
+M 23 cash 330 debt 300 nw 251 rev 14 ws 786 casks 57 pf  | 
+M 24 cash 315 debt 300 nw 236 rev 17 ws 562 casks 59 pf  | 
+M 25 cash 295 debt 300 nw 219 rev 17 ws 728 casks 60 pf  | 
+M 26 cash 280 debt 300 nw 203 rev 19 ws 508 casks 62 pf  | 
+M 27 cash 260 debt 300 nw 183 rev 15 ws 692 casks 63 pf  | 
+M 28 cash 246 debt 300 nw 165 rev 16 ws 482 casks 65 pf  | 
+M 29 cash 230 debt 300 nw 155 rev 18 ws 635 casks 66 pf  | 
+M 30 cash 217 debt 300 nw 137 rev 18 ws 399 casks 68 pf  | QC: 캐스크 K91에서 곰팡이 오염 발견
+M 31 cash 200 debt 300 nw 127 rev 16 ws 576 casks 69 pf  | 
+M 32 cash 187 debt 300 nw 116 rev 19 ws 725 casks 70 pf  | 
+M 33 cash 181 debt 300 nw 104 rev 25 ws 421 casks 72 pf  | 
+M 34 cash 169 debt 300 nw 95 rev 21 ws 537 casks 73 pf  | 
+M 35 cash 156 debt 300 nw 86 rev 22 ws 682 casks 74 pf  | QC: 캐스크 K101에서 곰팡이 오염 발견
+M 36 cash 148 debt 300 nw 75 rev 28 ws 366 casks 76 pf  | 
+M 37 cash 139 debt 300 nw 66 rev 29 ws 396 casks 77 pf  | 
+M 38 cash 127 debt 300 nw 63 rev 27 ws 472 casks 78 pf  | 
+M 39 cash 113 debt 300 nw 56 rev 22 ws 595 casks 79 pf  | 
+M 40 cash 102 debt 300 nw 51 rev 23 ws 715 casks 80 pf  | 
+M 41 cash 96 debt 300 nw 46 rev 27 ws 422 casks 82 pf  | 
+M 42 cash 87 debt 300 nw 39 rev 26 ws 514 casks 83 pf  | 
+M 43 cash 77 debt 300 nw 29 rev 24 ws 629 casks 84 pf  | 
+M 44 cash 71 debt 300 nw 22 rev 27 ws 372 casks 86 pf  | 
+M 45 cash 74 debt 296 nw 25 rev 44 ws 229 casks 87 pf  | 
+M 46 cash 70 debt 292 nw 27 rev 35 ws 346 casks 87 pf  | 
+M 47 cash 69 debt 288 nw 33 rev 39 ws 317 casks 87 pf  | 
+M 48 cash 72 debt 284 nw 35 rev 47 ws 541 casks 87 pf  | 
+M 49 cash 80 debt 280 nw 45 rev 56 ws 309 casks 87 pf  | 
+M 50 cash 85 debt 276 nw 50 rev 51 ws 509 casks 87 pf  | 
+M 51 cash 80 debt 272 nw 47 rev 37 ws 503 casks 88 pf  | 
+M 52 cash 83 debt 268 nw 50 rev 44 ws 421 casks 89 pf  | 
+M 53 cash 89 debt 264 nw 60 rev 46 ws 293 casks 90 pf  | 
+M 54 cash 89 debt 260 nw 68 rev 45 ws 541 casks 90 pf  | 
+M 55 cash 93 debt 256 nw 74 rev 43 ws 456 casks 91 pf  | 
+M 56 cash 102 debt 252 nw 83 rev 47 ws 218 casks 92 pf  | 
+M 57 cash 116 debt 248 nw 103 rev 58 ws 308 casks 92 pf  | 
+M 58 cash 125 debt 244 nw 117 rev 48 ws 140 casks 92 pf  | 
+M 59 cash 127 debt 240 nw 131 rev 46 ws 20 casks 92 pf  | 캐스크 K110 누수 — 7.1% 손실
+M 60 cash 139 debt 236 nw 154 rev 56 ws 135 casks 91 pf  | 
+M 61 cash 147 debt 232 nw 169 rev 53 ws 142 casks 91 pf  | 새 기능 열림 — 6년 차 — 시장이 움직이고, 의뢰가 들어온다: 랜덤 이벤트(재해·원재료 값·트렌드·평론가 방문)가 시작되고, 블렌딩 테이블 탭에서 평론가·바이어의 블렌딩 의뢰를 받을 수 있다. 재해에 대비한 방재 설비(배수·제설·난방·제습)도 지을 수 있다 / 캐스크 K100 누수 
+M 62 cash 151 debt 228 nw 179 rev 51 ws 83 casks 91 pf  | 
+M 63 cash 151 debt 224 nw 184 rev 41 ws 42 casks 92 pf  | 
+M 64 cash 147 debt 220 nw 192 rev 39 ws 43 casks 93 pf  | 캐스크 K136 누수 — 4.4% 손실
+M 65 cash 148 debt 216 nw 193 rev 42 ws 300 casks 94 pf  | 
+M 66 cash 153 debt 212 nw 196 rev 50 ws 84 casks 96 pf  | 
+M 67 cash 154 debt 208 nw 200 rev 41 ws 8 casks 96 pf  | 
+M 68 cash 143 debt 204 nw 194 rev 30 ws 604 casks 96 pf  | 
+M 69 cash 150 debt 200 nw 207 rev 44 ws 186 casks 96 pf  | QC: 캐스크 K257에서 곰팡이 오염 발견
+M 70 cash 150 debt 196 nw 210 rev 40 ws 406 casks 94 pf  | 
+M 71 cash 147 debt 192 nw 215 rev 38 ws 376 casks 96 pf  | 
+M 72 cash 153 debt 188 nw 224 rev 49 ws 113 casks 98 pf  | 
+M 73 cash 151 debt 183 nw 220 rev 43 ws 429 casks 98 pf  | 
+M 74 cash 146 debt 179 nw 205 rev 46 ws 420 casks 99 pf  | 
+M 75 cash 141 debt 175 nw 211 rev 40 ws 604 casks 97 pf  | 
+M 76 cash 142 debt 171 nw 215 rev 39 ws 253 casks 100 pf  | 
+M 77 cash 142 debt 167 nw 222 rev 41 ws 439 casks 101 pf  | 
+M 78 cash 139 debt 163 nw 217 rev 37 ws 385 casks 103 pf  | 
+M 79 cash 137 debt 159 nw 216 rev 37 ws 325 casks 105 pf  | QC: 캐스크 K16에서 곰팡이 오염 발견
+M 80 cash 136 debt 154 nw 219 rev 37 ws 230 casks 107 pf  | 
+M 81 cash 144 debt 150 nw 231 rev 50 ws 46 casks 108 pf  | 
+M 82 cash 144 debt 146 nw 217 rev 41 ws 526 casks 107 pf  | QC: 캐스크 K192에서 곰팡이 오염 발견
+M 83 cash 149 debt 142 nw 223 rev 46 ws 222 casks 109 pf  | 캐스크 K192 누수 — 7.0% 손실
+M 84 cash 137 debt 138 nw 211 rev 52 ws 427 casks 106 pf  | 
+M 85 cash 149 debt 134 nw 222 rev 59 ws 303 casks 104 pf  | 
+M 86 cash 137 debt 129 nw 225 rev 56 ws 518 casks 104 pf  | 
+M 87 cash 111 debt 125 nw 206 rev 43 ws 491 casks 105 pf  | 
+M 88 cash 118 debt 121 nw 219 rev 49 ws 490 casks 106 pf  | 
+M 89 cash 129 debt 117 nw 228 rev 48 ws 560 casks 106 pf  | QC: 캐스크 K138에서 TCA(코르크·곰팡내) 오염 발견
+M 90 cash 137 debt 113 nw 195 rev 44 ws 453 casks 107 pf  | 
+M 91 cash 140 debt 108 nw 201 rev 35 ws 414 casks 108 pf  | 
+M 92 cash 151 debt 104 nw 219 rev 43 ws 280 casks 109 pf  | 
+M 93 cash 160 debt 100 nw 236 rev 50 ws 158 casks 109 pf  | 
+M 94 cash 176 debt 96 nw 255 rev 51 ws 458 casks 108 pf  | 
+M 95 cash 189 debt 91 nw 275 rev 52 ws 177 casks 109 pf  | QC: 캐스크 K99에서 곰팡이 오염 발견
+M 96 cash 204 debt 87 nw 289 rev 54 ws 17 casks 109 pf  | 
+M 97 cash 193 debt 83 nw 284 rev 38 ws 509 casks 107 pf  | 
+M 98 cash 196 debt 78 nw 293 rev 44 ws 284 casks 106 pf  | 
+M 99 cash 192 debt 74 nw 291 rev 33 ws 645 casks 107 pf  | 
+M 100 cash 193 debt 70 nw 302 rev 34 ws 248 casks 109 pf  | 
+M 101 cash 202 debt 66 nw 312 rev 43 ws 41 casks 109 pf  | QC: 캐스크 K76에서 곰팡이 오염 발견
+M 102 cash 190 debt 61 nw 320 rev 41 ws 315 casks 107 pf  | 
+M 103 cash 193 debt 57 nw 344 rev 33 ws 441 casks 106 pf  | 
+M 104 cash 197 debt 53 nw 379 rev 36 ws 507 casks 106 pf  | 

@@ -1,0 +1,14 @@
+commit 071c8dc0ce5fcf130a362e6a6098b4919d519ea8 start 2026-12-08T05:10:06Z
+x0r-X0R-off-standard rc=0 156s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-off-standard rc=0 166s | XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-rush-standard rc=0 167s | XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-off-standard rc=0 194s | XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-rush-standard rc=0 154s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-off-micro rc=0 159s | XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-off-micro rc=0 147s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-rush-standard rc=0 192s | XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-rush-micro rc=0 160s | XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-rush-micro rc=0 149s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-off-micro rc=0 187s | XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-rush-micro rc=0 184s | XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T05:19:08Z

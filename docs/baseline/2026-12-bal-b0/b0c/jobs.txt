@@ -1,0 +1,4 @@
+x0r-X0-standard|XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-micro|XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-standard|XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-micro|XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180

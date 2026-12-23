@@ -1,0 +1,5 @@
+commit c3f74e07d083bce03e1b4675efaea2f94df99835 (src · scripts = afc75cca) start 2026-12-09T04:32:48Z
+x0r-X0RD-hard-standard-80 rc=0 321s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard3-standard-80 rc=0 462s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/hard3-labor1.05-wage1.5.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-standard-80 rc=0 546s | XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 80 180
+end 2026-12-09T04:41:54Z

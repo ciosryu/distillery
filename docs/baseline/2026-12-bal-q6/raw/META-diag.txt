@@ -1,0 +1,5 @@
+commit 6c1e1e583b8205228a2c651d8d714be0eef0e82b start 2026-12-09T09:32:29Z
+andong rc=0
+KR rc=0
+end 2026-12-09T09:41:08Z
+명령: DIAG=1 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR [andong] — stdout은 sbx-KR*.txt와 바이트 같음(cmp), stderr = diag-*.jsonl

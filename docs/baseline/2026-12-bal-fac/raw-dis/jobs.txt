@@ -1,0 +1,5 @@
+# 커밋 bfb2000f(#1622 head · XR_DISASTER) · 4잡 병렬 · 출력 raw-dis/<이름>.txt
+x0r-X0R-dis-standard       XR_DISASTER=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-dis-fac60-standard XR_DISASTER=1 XR_FACILITY=60 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-dis-micro          XR_DISASTER=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-dis-fac60-micro    XR_DISASTER=1 XR_FACILITY=60 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180

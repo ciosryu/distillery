@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { BANKRUPT_AFTER_MONTHS, campaignWon, isLocked, monthLabel, type GameState, type RegionId, rulesVersionOf } from './sim';
+import { BANKRUPT_AFTER_MONTHS, blockingChoice, blockingChoiceText, campaignWon, isLocked, monthLabel, type GameState, type RegionId, rulesVersionOf } from './sim';
 
 import { OPS_MODE_FROM } from './ui/newChoices'; // [#388 ① A1] 운영 모드를 켤 수 있는 달 — 맨 위 「새로 열림」(#416)과 같은 값
 import { REGIONS, siteOf } from './sim/content/regions';
@@ -28,6 +28,8 @@ import { Production } from './ui/panels/Production';
 import { Sales } from './ui/panels/Sales';
 import { Staff } from './ui/panels/Staff';
 import { Warehouse } from './ui/panels/Warehouse';
+import { TurnBrief } from './ui/TurnBrief';
+import { winDelayButtonNote } from './ui/alerts'; // [결정 #538]
 
 /**
  * 시나리오가 끈 시스템의 탭은 숨긴다 (S-8) — 키가 없으면 늘 보인다.
@@ -48,6 +50,9 @@ const TABS: readonly { id: string; label: string; el: ReactElement; lockKey?: st
 ];
 const visibleTabs = (s: GameState) => TABS.filter((t) => (!t.lockKey || !isLocked(s, t.lockKey)) && (!t.mode || (t.mode === 'scenario') === !!s.scenario));
 
+// 받침이 있으면 「을」([결정 #490] 최종판 점검: 「증류기 고장」를 → 을)
+const objParticle = (w: string): string => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 !== 0 ? '을' : '를'; };
+
 export default function App() {
   const s = useGame((g) => g.state);
   const loadFile = useGame((g) => g.loadFile);
@@ -64,6 +69,9 @@ export default function App() {
   const [, setAckTick] = useState(0);
   const drift = s.scenario ? buildDrift(getPlaylog(), s.scenario.startBuild, BUILD_ID) : null;
   const advance = useGame((g) => g.advance);
+  const block = blockingChoice(s); // [결정 #490] ① 증류기 1대의 고장 카드 — 고르기 전에는 모든 진행 버튼이 꺼진다
+  const blockTitle = block ? blockingChoiceText(block) : undefined;
+  const delayNote = winDelayButtonNote(s); // [결정 #538] 12년 적격 통이 있고 병입 전 — 여러 달 진행 버튼 옆 한 줄 · title(막지 않는다)
   const advanceUntil = useGame((g) => g.advanceUntil);
   const undo = useGame((g) => g.undo);
   const undoInfo = useGame((g) => g.undoInfo);
@@ -130,12 +138,14 @@ export default function App() {
                 <input type="checkbox" checked={opsMode} onChange={(e) => setOpsMode(e.target.checked)} className="accent-amber-700" /> 운영 모드
               </label>
             )}
-            <Button variant={opsOn ? undefined : 'primary'} disabled={!running || !!advancing} onClick={() => advance(1)}>1개월 진행</Button>
-            <Button variant={opsOn ? 'primary' : undefined} disabled={!running || !!advancing} onClick={() => advance(3, opsOn)}>분기 진행</Button>
-            <Button disabled={!running || !!advancing} onClick={() => advance(12, opsOn)}>1년 진행</Button>
+            <Button variant={opsOn ? undefined : 'primary'} disabled={!running || !!advancing || !!block} title={blockTitle} onClick={() => advance(1)}>1개월 진행</Button>
+            <Button variant={opsOn ? 'primary' : undefined} disabled={!running || !!advancing || !!block} title={blockTitle ?? delayNote ?? undefined} onClick={() => advance(3, opsOn)}>분기 진행</Button>
+            <Button disabled={!running || !!advancing || !!block} title={blockTitle ?? delayNote ?? undefined} onClick={() => advance(12, opsOn)}>1년 진행</Button>
             {advancing
               ? <Button variant="ghost" onClick={cancelAdvance}>자동 진행 중 {advancing.done}/{advancing.total} — 멈춤</Button>
-              : <Button disabled={!running} onClick={() => void advanceUntil(24)} title="선택 이벤트·예보·현금 경고·설비 가동 시작·블렌딩 의뢰·12년 적격 통 중 하나가 생기면 멈춘다 (최대 24개월)">다음 알림까지</Button>}
+              : <Button disabled={!running || !!block} onClick={() => void advanceUntil(24)} title={blockTitle ?? delayNote ?? "선택 이벤트·예보·현금 경고·설비 가동 시작·블렌딩 의뢰·12년 적격 통 중 하나가 생기면 멈춘다 (최대 24개월)"}>다음 알림까지</Button>}
+            {!block && delayNote && <span role="note" className="text-xs font-medium text-amber-800 dark:text-amber-300">{delayNote}</span>}
+            {block && <span role="status" className="text-xs font-medium text-rose-700 dark:text-rose-400">「{block.title}」{objParticle(block.title)} 먼저 고른다(증류소 탭 맨 위)</span>}
             {/* 한 턴 되돌리기 (3차 MVP 플레이테스트 오너 요청 — 실수로 분기 진행을 누를 때) */}
             <Button variant="ghost" disabled={!undoInfo || !!advancing} onClick={undo} title={undoInfo ? `${monthLabel(s.startYear, undoInfo.month)}로 되돌린다 — 직전 진행 ${undoInfo.months}개월과 그 뒤에 한 행동이 사라진다(한 번만)` : '되돌릴 진행이 없다'}>↶ 되돌리기{undoInfo && undoInfo.months > 1 ? ` (${undoInfo.months}개월)` : ''}</Button>
             <Button variant="ghost" onClick={() => { setPlanOpen((v) => !v); setNewGameOpen(false); }}>새 게임</Button>
@@ -197,6 +207,8 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-4">
+        {/* 이번 달 소식 창(고정 겹창) — 진행 뒤 고를 것 · 이벤트 · 새 기능이 있으면(5차 오너 요청). 증류소 탭에만 있어 다른 탭에서 진행하면 증류소로 갈 때까지 안 떴다([결정 #525] 대리 판 막힘 ①) — 탭과 무관하게 여기서 그린다. 시나리오 판이 아니면 스스로 아무것도 그리지 않는다 */}
+        {!planOpen && <TurnBrief />}
         {/* [결정 #433] 「명작」 칭호를 받은 달에도 결과 화면을 다시 띄운다(오너 선택 #422 그대로) — 닫기는 같은 버튼(acknowledgeVerdict가 명작을 먼저 닫는다) */}
         {s.progress.verdict && (!s.progress.verdict.acknowledged || (s.progress.masterpiece != null && !s.progress.masterpiece.acknowledged)) && !planOpen && (
           <div className="mb-4">

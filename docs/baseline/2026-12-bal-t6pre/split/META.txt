@@ -1,0 +1,7 @@
+commit 2eaef875510b7b8cef5ea4b8ea0abbdb97f3f4dc (src · scripts = afc75cca) start 2026-12-09T01:45:58Z
+x0r-X0RD-hfinance-standard rc=0 255s | DIFF=custom:222223 XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hincidents-standard rc=0 311s | DIFF=custom:222232 XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hsupply-standard rc=0 318s | DIFF=custom:222322 XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-hmacro-standard rc=0 319s | DIFF=custom:322222 XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-htaste-standard rc=0 323s | DIFF=custom:223222 XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-09T01:51:21Z

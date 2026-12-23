@@ -1,0 +1,22 @@
+commit c5670075424011f8bef868078bde7fca3bccdf5d main-base a8384d3 start 2026-12-08T02:55:57Z
+x0r-X0R-micro rc=0 150s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-standard rc=0 154s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-micro rc=0 161s | XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-standard rc=0 164s | XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-standard rc=0 194s | XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-micro rc=0 190s | XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-micro rc=0 229s | P8_POLICY=D XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-standard rc=0 237s | P8_POLICY=D XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+surv-micro rc=0 473s | MVP=micro npx tsx scripts/experiments/mvp-survival.ts 40 180
+p8-R5R8-micro rc=0 598s | P8=1 METRICS=1 TIER=micro ONLY=X12,X13,X22,X7,D1,D2 npx tsx scripts/experiments/mvp-human.ts 40 180
+surv-standard rc=0 549s | MVP=standard npx tsx scripts/experiments/mvp-survival.ts 40 180
+p8-R5R8-standard rc=0 682s | P8=1 METRICS=1 TIER=standard ONLY=X12,X13,X22,X7,D1,D2 npx tsx scripts/experiments/mvp-human.ts 40 180
+sbx-KR rc=0 430s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+sbx-KR-andong rc=0 391s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+sbx-KR-jeju rc=0 401s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+sbx-JP rc=0 570s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+sbx-TW rc=0 384s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+sbx-JP-kansai rc=0 571s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+sbx-JP-hokkaido rc=0 557s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+sbx-TW-kinmen rc=0 364s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen
+end 2026-12-08T03:28:37Z

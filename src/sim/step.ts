@@ -10,6 +10,7 @@ import { deliverOwnedCasks } from './investment';
 import { runOffice, runStaffLifecycle } from './hr';
 import { runTourism } from './tourism';
 import { runHandfill } from './handfill';
+import { rulesVersionOf } from './rules'; // [결정 #541] 자동 통입 순서(옛 판 그대로)
 import { applyAutoFill } from './autoFill';
 import { emptyCaskOf } from './newGame';
 import { refillState } from './maturation';
@@ -44,16 +45,11 @@ export const BANKRUPT_AFTER_MONTHS = 3;
 const REPORTS_KEPT = 120;
 
 // ───────────── 월 틱 파이프라인 (architecture §3.5, PRD §2.2) ─────────────
-// 0 준비(기상 이상치 포함) → 1 이벤트 → [틱 컨텍스트] → 2 생산 → 3 숙성 → 4 계약 납품 → 5 판매·주세 → 6 운영 → 7 재무 → 8 성장 → 9 판정·리포트
+// 0 준비(기상 이상치 포함) → 1 이벤트 → [틱 컨텍스트] → 2 생산 → 3 숙성 → 4 계약 납품(원액 계약 → 자동 납품 #492 → 대형 유통) → 5 판매·주세 → 6 운영 → 7 재무 → 8 성장 → 9 판정·리포트
 // 각 단계는 같은 상태 사본(s)을 차례로 고친다. 난수는 단계마다 독립 스트림(rngFor(seed, month, 이름))이라 단계를 더해도 다른 단계 결과가 바뀌지 않는다.
 
-/** 5 판매·주세 — 규칙 본문은 sales.ts(MKT). 판매 직전에 자동 가격을 켠 제품의 값을 정한다(#291 3정책 — priceEngine.ts, 정책 함수는 MKT pricePolicy.ts) */
+/** 5 판매·주세 — 규칙 본문은 sales.ts(MKT). 자동 납품은 4단계로 옮겼다([결정 #492]). 판매 직전에 자동 가격을 켠 제품의 값을 정한다(#291 3정책 — priceEngine.ts, 정책 함수는 MKT pricePolicy.ts) */
 const phaseSales: typeof settleSales = (s, report, ctx) => {
-  // 자동 납품이 플래그십 후보 통을 쓰면 메모 (#261 — 기록만)
-  const cand = candidateVolumes(s);
-  const notesFrom = report.notes.length;
-  applyAutoRestock(s, report, ctx.monthOfYear);
-  noteCandidateUse(s, report, cand, notesFrom);
   runPricePolicies(s, report, ctx.monthOfYear); // 자동 가격 3정책 ([결정 #291] — 형제 동시 결정 S6)
   return settleSales(s, report, ctx);
 };
@@ -97,9 +93,15 @@ function phaseEvents(s: GameState, report: MonthReport): void {
   }
 }
 
-/** 4 계약 납품: 원액 B2B 계약, 대형 유통 납품 */
-function phaseContracts(s: GameState, report: MonthReport): void {
+/** 4 계약 납품: 원액 B2B 계약 → 자동 납품(자동 병입, [결정 #492]) → 대형 유통 납품 */
+function phaseContracts(s: GameState, report: MonthReport, ctx: TickContext): void {
   fulfillContracts(s, report);
+  // [결정 #492] 자동 납품(자동 병입)은 대형 유통 납품 앞 — 그달 병입한 병이 그달 납품에 나간다(전에는 5단계 맨 앞이라 납품이 못 받고 국내 판매로 먼저 나갔다, [결정 #206] 시점 고침).
+  // 원액 계약(fulfillContracts — 통 · 탱크 원액)은 병을 쓰지 않아 그 앞에 그대로 둔다. 자동 가격 · 판매는 5단계 그대로
+  const cand = candidateVolumes(s); // 자동 납품이 플래그십 후보 통을 쓰면 메모 (#261 — 기록만)
+  const notesFrom = report.notes.length;
+  applyAutoRestock(s, report, ctx.monthOfYear);
+  noteCandidateUse(s, report, cand, notesFrom);
   fulfillRetail(s, report);
 }
 
@@ -190,10 +192,14 @@ export function advanceMonth(prev: GameState): GameState {
   phasePrepare(s, report);                                   // 0
   phaseEvents(s, report);                                    // 1
   const ctx = buildTickContext(s);                           //   이번 달 조건 확정
-  applyAutoFill(s, report);                                  // 2 앞: 자동 통입 (#239) — 진행 전에 통입한 것과 같은 때
+  // [결정 #541] R2 — v16은 자동 통입을 생산 **뒤**로: 그달 새 원액까지 통에 넣은 다음에 뉴메이크 자동 납품(4) · 방문객 뉴메이크(5)가 탱크를 쓴다.
+  // 전에는 생산 앞이라 그달 원액이 탱크에 남아 뉴메이크가 먼저 가져갔다(오너 2판: 원액 제품 3종이 몰트의 44 ~ 66%). 옛 판(legacy-v15)은 그대로
+  const fillFirst = rulesVersionOf(s) !== 'legacy-v15';
+  if (!fillFirst) applyAutoFill(s, report);                  // 2 앞: 자동 통입 (#239) — 옛 판 · 진행 전에 통입한 것과 같은 때
   const { runsUsed, mashKg } = runProduction(s, report, ctx); // 2
+  if (fillFirst) applyAutoFill(s, report);                   // 2 뒤: 자동 통입 (#239 · [결정 #541]) — 뉴메이크보다 먼저
   runMaturation(s, report, ctx);                             // 3 엔젤스 셰어·도수·향미
-  phaseContracts(s, report);                                 // 4
+  phaseContracts(s, report, ctx);                            // 4 원액 계약 → 자동 납품(#492) → 대형 유통
   const sales = phaseSales(s, report, ctx);                  // 5
   const reviews = updateProductKnowledge(s, report, s.history.reports.at(-1)); // 5′ F5d 리뷰 → 아는 품질 (#338, MKT reviews.ts — 옛 판은 hidesProductQuality로 아무것도 안 함. 지난달 결산 = 가격 변동 신호)
   if (reviews.length) report.reviews = reviews;              //   피드(feedFor)가 같은 점수를 다시 보여 준다

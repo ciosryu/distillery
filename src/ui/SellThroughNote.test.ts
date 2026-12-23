@@ -115,7 +115,7 @@ describe('[결정 #447] 기본 기간 12개월 · 범위 끝이면 「기간을 
   });
   it('범위 끝이 아니면 한 줄이 없다 · 옆 기간도 같은 끝이면 그렇다고만 말한다', () => {
     expect(altHorizonText({ edge: null, alt: null })).toBeNull();
-    expect(altHorizonText({ edge: 'floor', alt: { months: 24, price: 1000, edge: 'floor' } })).toBe('24개월로 봐도 이익 나는 바닥 값에서도 남는다(공급이 아주 넉넉)');
+    expect(altHorizonText({ edge: 'floor', alt: { months: 24, price: 1000, edge: 'floor' } })).toBe(`24개월로 봐도 바닥 값(기준가 × ${PRICE_POLICY.drainMin} · 이익 나는 값 중 높은 쪽)에서도 남는다(공급이 아주 넉넉)`); // [결정 #505] 바닥 배수는 상수를 읽는다
     for (const s of [p10(), p153(), p11()]) {
       for (const p of s.commerce.products) {
         const v = view(s, p.name);

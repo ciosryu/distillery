@@ -24,6 +24,8 @@ const { chromium } = require('playwright');
     for (let k = 0; k < 20 && s.status === 'running' && s.month < 180; k++) {
       await close();
       const btn = p.getByRole('button', { name: '1개월 진행' });
+      // [결정 #490] ① 증류기 1대의 고장 카드는 고르기 전에 진행이 꺼진다 — 봇 세이브는 기본값(일반 수리)을 고른다(전처럼)
+      if (await btn.isDisabled()) { const fix = p.getByRole('button', { name: '일반 수리' }).first(); if (await fix.count()) { await fix.click(); await p.waitForTimeout(250); } }
       if (await btn.isDisabled()) break;
       await btn.click(); await p.waitForTimeout(250);
       s = await save();

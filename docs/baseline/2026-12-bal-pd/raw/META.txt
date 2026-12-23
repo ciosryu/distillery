@@ -1,0 +1,14 @@
+commit b1dc7a9b2c0c4629d07bd3d1c852e52ece68c8d2 start 2026-12-08T07:28:26Z
+x0r-X0R-none-standard rc=0 300s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-none-micro rc=0 319s | XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-none-standard rc=0 329s | XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-D-standard rc=0 462s | P8_POLICY=D XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-none-micro rc=0 296s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-Dnofl-standard rc=0 439s | P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-D-micro rc=0 416s | P8_POLICY=D XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-Dnofl-micro rc=0 363s | P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-Dnofl-micro rc=0 1072s | P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-D-micro rc=0 1084s | P8_POLICY=D XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-Dnofl-standard rc=0 1098s | P8_POLICY=D P8_POLICY_KEYS=soju_distilled,malt_spirit,whisky XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-D-standard rc=0 1099s | P8_POLICY=D XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T07:46:45Z

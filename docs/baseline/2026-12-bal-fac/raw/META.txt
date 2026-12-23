@@ -1,0 +1,10 @@
+commit 5809ba9a27e2ecfff88265b0309acd18fc8b873d start 2026-12-08T06:00:47Z
+x0r-X0R-fac-dehumid-standard rc=0 142s | XR_FACILITY=60:facility_dehumid XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-storm-standard rc=0 142s | XR_FACILITY=60:facility_storm XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-snow-standard rc=0 144s | XR_FACILITY=60:facility_snow XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-heating-standard rc=0 148s | XR_FACILITY=60:facility_heating XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-storm-micro rc=0 137s | XR_FACILITY=60:facility_storm XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-snow-micro rc=0 138s | XR_FACILITY=60:facility_snow XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-heating-micro rc=0 139s | XR_FACILITY=60:facility_heating XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-fac-dehumid-micro rc=0 137s | XR_FACILITY=60:facility_dehumid XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T06:05:32Z

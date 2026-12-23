@@ -1,0 +1,8 @@
+va-none-standard|XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+va-none-micro|XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+va-1-standard|VISITOR_AT=-1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+va-1-micro|VISITOR_AT=-1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+va24-standard|VISITOR_AT=24 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+va24-micro|VISITOR_AT=24 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log
+va48-standard|VISITOR_AT=48 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log
+va48-micro|VISITOR_AT=48 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log

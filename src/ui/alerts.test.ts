@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { advanceMonth, advanceMonths, applyAction, BANKRUPT_AFTER_MONTHS, newScenarioGame, type GameState } from '../sim';
 import { AUTO_SAMPLE_EXPENSE, AUTO_SAMPLE_MIN_AGE } from '../sim/blendTable';
-import { cashAlert, flagshipCandidates, flagshipImpact, runway, lastMonthFlow, loanSchedule, maltStoppedMonths, monthTodos, paymentJump, SAMPLE_STALE_MONTHS, spotSaleStake, TODO_ORDER } from './alerts';
+import { cashAlert, flagshipCandidates, flagshipImpact, runway, lastMonthFlow, loanSchedule, maltStoppedMonths, monthTodos, paymentJump, SAMPLE_STALE_MONTHS, spotSaleStake, TANK_WAIT_MIN_LOT_L, TODO_ORDER } from './alerts';
 import { newChoices } from './newChoices';
 import { AUTO_RESTOCK_EXPENSE, productionValue, whiskySupplyForecast } from '../sim/economics';
 import { spotQuote } from '../sim';
 
 // 1차 MVP 플레이테스트 대응 ①~④ — 화면용 계산이 시뮬레이션과 같은 값을 내는지 (코어 UI)
-const mvp = (loanAmount = 0) => newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount, seed: 1 });
+// [결정 #542] 새 판은 자동 통입을 켠 채 시작한다 — 이 시험은 손 통입 판을 본다(자동 통입은 시험 안에서 켠다)
+const mvp = (loanAmount = 0) => { const s = newScenarioGame({ scenarioId: 'mvp_kr', tierId: 'micro', loanAmount, seed: 1 }); delete s.inventory.autoFill; return s; };
 
 describe('파산 카운트다운 (①)', () => {
   it('현금 부족 n개월째면 월말 (파산 기준 − n)번 남았다고 말한다 — 1이면 이번 달 말', () => {
@@ -71,7 +72,13 @@ describe('이번 달 할 일 (③) · 지난달 현금 흐름 (④)', () => {
     s = applyAction(s, { type: 'setOrder', recipeId: malt.id, batchesPerMonth: 2 }).state;
     expect(monthTodos(s).some((t) => t.id === 'fill')).toBe(false);
     s = advanceMonth(s);
-    expect(monthTodos(s).some((t) => t.id === 'fill')).toBe(true);
+    // [결정 #535] 로트마다 TANK_WAIT_MIN_LOT_L 이상만 센다 — 그 아래만 있으면 뜨지 않고, 넘으면 뜬다
+    const lots = s.inventory.lots.filter((l) => l.kind === 'malt');
+    for (const l of lots) l.volumeL = TANK_WAIT_MIN_LOT_L - 1;
+    expect(monthTodos(s).some((t) => t.id === 'fill')).toBe(false);
+    lots[0]!.volumeL = TANK_WAIT_MIN_LOT_L;
+    const fill = monthTodos(s).find((t) => t.id === 'fill')!;
+    expect(fill.text).toContain(`${TANK_WAIT_MIN_LOT_L}L 통입 대기`); // 리터도 300L 이상 로트만
   });
 
   it('들어온 돈 + 나간 돈 = 그달 순현금 (결산표와 같은 원천)', () => {
@@ -147,6 +154,7 @@ describe('3차 MVP 플레이테스트 대응 (#203) — 멈춘 몰트 생산 · 
   it('할 일은 위기 > 생산 멈춤 > 비지터 센터 > 통입·병입 > 샘플 순서로 보인다', () => {
     let s: GameState = advanceMonths(setMalt(mvp(), 2), 1); // 탱크 몰트 → 통입 대기
     s = setMalt(s, 0);
+    for (const l of s.inventory.lots) if (l.kind === 'malt') l.volumeL = Math.max(l.volumeL, TANK_WAIT_MIN_LOT_L); // [결정 #535] 300L 이상 로트만 센다
     const ids = monthTodos(s).map((t) => t.id);
     expect(ids.indexOf('malt-stopped')).toBeLessThan(ids.indexOf('fill'));
     const ranks = ids.map((id) => (TODO_ORDER.includes(id) ? TODO_ORDER.indexOf(id) : 5.5));
@@ -269,6 +277,7 @@ describe('핸드필 존 할 일 (#233)', () => {
     const u = monthTodos(s).find((x) => x.id === 'handfill')!;
     expect(u.quick).toBeUndefined();
     expect(u.text).toContain('자동 지정이 켜져 있지만 지금 고를 통이 없다');
+    delete s.inventory.agePolicy; // [결정 #544 ⑤-b] 자동 지정은 띠 정책을 지킨다 — 여기서는 고를 통 유무만 본다(새 판 기본 3 ~ 4년 10통 남김이 40개월 통을 막지 않게)
     // 고를 통이 생기면 숨김(다음 진행 첫머리에 고른다). 승리 전에는 가장 오래된 자가 몰트 4통이 12년 예비라 자동 지정이 쓰지 않는다 — 그 넷 + 고를 통 하나
     [40, 110, 111, 112, 113].forEach((oak, i) => { s.inventory.casks[i]!.contents = { id: `LX${i}`, name: 'x', kind: 'malt', volumeL: 150, abv: 0.6, flavor: {}, createdMonth: 0, oakMonths: oak, sourced: false, costPerLPA: 1, batchId: `BX${i}` }; });
     expect(monthTodos(s).some((x) => x.id === 'handfill')).toBe(false);

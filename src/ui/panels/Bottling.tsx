@@ -25,7 +25,7 @@ import { labelLadder, restockAutoPickSupported } from '../../sim/restockAutoPick
 import { useGame } from '../../store/game';
 import { Radar } from '../charts';
 import { ProfileRadar } from './Production';
-import { liters, months, num, pct, won } from '../format';
+import { liters, months, num, pct, qualityShown, won } from '../format';
 import { Badge, Button, Card, Empty, NumberField, Select, Table, Td, TextField } from '../kit';
 
 const KIND_LABEL: Record<SpiritKind, string> = { soju: '소주', gin: '진', malt: '몰트', grain: '그레인', baijiu: '백주' };
@@ -368,7 +368,7 @@ export function Bottling() {
                       <select className={`min-w-0 max-w-full truncate rounded-md border border-stone-300 bg-white px-2 py-1 text-sm tabular-nums dark:border-stone-700 dark:bg-stone-800 ${cur ? cur.cls : ''}`} value={restockTarget.id} aria-label="보충할 제품" onChange={(e) => { const t1 = s.commerce.products.find((p) => p.id === e.target.value); if (t1) pickRestock(t1); }}>
                         {list.map((p) => {
                           const tag = stockTags.get(p.id);
-                          return <option key={p.id} value={p.id} className={tag ? tag.cls : 'text-stone-900 dark:text-stone-100'}>{`${tag ? `${tag.mark} · ` : ''}${p.name} · ${p.bottleMl}ml ${Math.round(p.abv * 1000) / 10}% · 재고 ${num(p.stockBottles)}병 · 품질 ${(() => { const k = knownProductQuality(s, p); return k.public ? p.quality : `추정 ${num(k.q, 1)}${k.sigma >= 0.5 ? ` ±${num(k.sigma, 1)}` : ''}`; })()} · ${monthLabel(s.startYear, p.createdMonth)} 출시`}</option>;
+                          return <option key={p.id} value={p.id} className={tag ? tag.cls : 'text-stone-900 dark:text-stone-100'}>{`${tag ? `${tag.mark} · ` : ''}${p.name} · ${p.bottleMl}ml ${Math.round(p.abv * 1000) / 10}% · 재고 ${num(p.stockBottles)}병 · 품질 ${(() => { const k = knownProductQuality(s, p); return k.public ? p.quality : `추정 ${num(qualityShown(k.q), 1)}${k.sigma >= 0.5 ? ` ±${num(k.sigma, 1)}` : ''}`; })()} · ${monthLabel(s.startYear, p.createdMonth)} 출시`}</option>;
                         })}
                       </select>
                     </label>

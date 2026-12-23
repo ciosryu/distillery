@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { createLocalEngine, DEFAULT_STOPS, OPS_STOPS, SAFETY_STOPS, newGame, setInvariantMode, newScenarioGame, type Action, type BusinessPlan, type GameState, type RegionId, type StopReason } from '../sim';
+import { blockingChoice, blockingChoiceText, createLocalEngine, DEFAULT_STOPS, OPS_STOPS, SAFETY_STOPS, newGame, setInvariantMode, newScenarioGame, type Action, type BusinessPlan, type GameState, type RegionId, type StopReason } from '../sim';
 import { flushSave, loadGame, queueSave, saveNow } from './persist';
 import { useUi } from './ui';
 import { advanceKindOf, fillTally, recordAdvance, parsePlayFile, recordAction, recordFill, recordBuild, recordTurns, recordUndo, replacePlaylog, resetPlaylog, setNextAdvance } from './playlog';
@@ -14,6 +14,7 @@ if (import.meta.env.DEV) setInvariantMode('warn');
 
 const STOP_LABEL: Record<StopReason, string> = {
   pendingEvent: '선택이 필요한 이벤트',
+  blockingChoice: '증류기 고장 — 증류기가 1대라 고를 때까지 진행하지 않는다(증류소 탭 맨 위)',
   cashWarning: '현금 부족 경고',
   bankrupt: '파산',
   gameOver: '게임 종료',
@@ -97,6 +98,8 @@ export const useGame = create<GameStore>((set) => {
     },
     advance: (months, ops = false) => {
       const before = engine.snapshot() as GameState;
+      const block = blockingChoice(before); // [결정 #490] ① 증류기 1대의 고장 카드 — 고르기 전에는 진행하지 않는다(버튼도 꺼진다 · 이것은 단축키 · 다른 길 방어)
+      if (block) { toast('error', blockingChoiceText(block)); return; }
       setNextAdvance(advanceKindOf(months));
       const res = engine.advance({ months, stopOn: months > 1 ? (ops ? OPS_STOPS : SAFETY_STOPS) : [] });
       setNextAdvance(undefined);
@@ -104,12 +107,14 @@ export const useGame = create<GameStore>((set) => {
       if (res.months > 0) { undoState = before; set({ undoInfo: { month: before.month, months: res.months } }); }
       const stoppedEarly = res.stoppedBy !== 'maxMonths' && res.months < months;
       const expired = months > 1 ? expiredBidsText(res.expiredBids) : ''; // [결정 #471] 한 달 진행은 매달 화면을 보니 알리지 않는다
-      if (stoppedEarly) toast(res.stoppedBy === 'verdict' || res.stoppedBy === 'flagshipReady' || res.stoppedBy === 'goalDone' || res.stoppedBy === 'caskBid' || res.stoppedBy === 'commission' || res.stoppedBy === 'pendingEvent' || res.stoppedBy === 'retailOffer' || res.stoppedBy === 'offerExpiring' || res.stoppedBy === 'stockout' || res.stoppedBy === 'restockStarved' ? 'ok' : 'error', [`${res.months}개월 진행 후 멈춤 — ${STOP_LABEL[res.stoppedBy]}`, expired].filter(Boolean).join(' · '));
+      if (stoppedEarly) toast(res.stoppedBy === 'verdict' || res.stoppedBy === 'flagshipReady' || res.stoppedBy === 'goalDone' || res.stoppedBy === 'caskBid' || res.stoppedBy === 'commission' || res.stoppedBy === 'pendingEvent' || res.stoppedBy === 'blockingChoice' || res.stoppedBy === 'retailOffer' || res.stoppedBy === 'offerExpiring' || res.stoppedBy === 'stockout' || res.stoppedBy === 'restockStarved' ? 'ok' : 'error', [`${res.months}개월 진행 후 멈춤 — ${STOP_LABEL[res.stoppedBy]}`, expired].filter(Boolean).join(' · '));
       else if (expired) toast('ok', expired);
     },
     advanceUntil: async (maxMonths, stopOn = DEFAULT_STOPS) => {
       const ui = useUi.getState();
       if (ui.advancing) return;
+      const block = blockingChoice(engine.snapshot()); // [결정 #490] ①
+      if (block) { toast('error', blockingChoiceText(block)); return; }
       cancelRequested = false;
       ui.setAdvancing({ done: 0, total: maxMonths });
       const before = engine.snapshot() as GameState;

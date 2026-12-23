@@ -1,0 +1,10 @@
+commit 385c3224ea8975d81c1a94d1932e45efbe058f22 start 2026-12-08T03:28:59Z
+p8-X12F13F-micro rc=0 338s | P8=1 METRICS=1 TIER=micro ONLY=X12F,X13F npx tsx scripts/experiments/mvp-human.ts 40 180
+p8-X12F13F-standard rc=0 435s | P8=1 METRICS=1 TIER=standard ONLY=X12F,X13F npx tsx scripts/experiments/mvp-human.ts 40 180
+surv-micro rc=0 478s | MVP=micro npx tsx scripts/experiments/mvp-survival.ts 40 180
+surv-standard rc=0 550s | MVP=standard npx tsx scripts/experiments/mvp-survival.ts 40 180
+p8-F-standard rc=0 270s | P8=1 METRICS=1 TIER=standard ONLY=X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+p8-F-micro rc=0 282s | P8=1 METRICS=1 TIER=micro ONLY=X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+dv-F-standard rc=0 325s | P8=1 DV=1 METRICS=1 TIER=standard ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+dv-F-micro rc=0 316s | P8=1 DV=1 METRICS=1 TIER=micro ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+end 2026-12-08T03:43:25Z

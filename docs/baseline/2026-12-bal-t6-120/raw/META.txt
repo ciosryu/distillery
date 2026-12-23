@@ -1,0 +1,5 @@
+commit 3857fbe3f5886a7cb5222f33f1fbb995d5ba29c0 start 2026-12-10T01:14:11Z
+x0r-X0RD-hard-standard-120 rc=0 542s | DIFF=hard XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 120 180
+x0r-X0RD-hard5-labor1.0-wage1.5-standard-120 rc=0 579s | DIFF=hard KNOB_CAND=docs/baseline/2026-12-bal-t6-120/hard5-labor1.0-wage1.5.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 120 180
+x0r-X0RD-normal-standard-120 rc=0 631s | XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 120 180
+end 2026-12-10T01:24:42Z

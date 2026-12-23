@@ -1,0 +1,6 @@
+commit 385c3224ea8975d81c1a94d1932e45efbe058f22 (main — M6 시드별 순자산) start 2026-12-08T04:05:02Z
+perseed-micro rc=0 165s | P8=1 DV=1 PERSEED=1 METRICS=1 TIER=micro ONLY=X13F,X22F,X7F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+perseed-standard rc=0 170s | P8=1 DV=1 PERSEED=1 METRICS=1 TIER=standard ONLY=X13F,X22F,X7F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+end 2026-12-08T04:07:52Z
+perseedX-micro rc=0 429s | P8=1 PERSEED=1 METRICS=1 TIER=micro ONLY=X13F,X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+perseedX-standard rc=0 466s | P8=1 PERSEED=1 METRICS=1 TIER=standard ONLY=X13F,X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180

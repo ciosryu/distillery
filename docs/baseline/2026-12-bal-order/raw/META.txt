@@ -1,0 +1,6 @@
+commit cefa2367f2415df31244397e5bf02205bd895ae2(PROD #1671 head) + 로컬 패치 ../order-patch.diff(커밋 안 함 · 게임 코드 아님) · 2026-12-08 BAL
+x0r-X0R-ar1one-order-standard rc=0 | AUTORESTOCK=1 AUTORESTOCK_SCOPE=one XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1one-order-micro rc=0 | AUTORESTOCK=1 AUTORESTOCK_SCOPE=one XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1label3-order-standard rc=0 | AUTORESTOCK=1 AUTORESTOCK_SCOPE=label3 XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-ar1label3-order-micro rc=0 | AUTORESTOCK=1 AUTORESTOCK_SCOPE=label3 XR_AR=1 XR_RD=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+패치 판 · 자동 납품 끔(대조 — 순서 무관 확인): XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log … 20 180 → #G가 패치 없는 판과 20 / 20 같음(raw에 넣지 않음)

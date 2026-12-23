@@ -8,7 +8,7 @@ import { PolicyBasisLegend, PricePolicyAll, PricePolicyPicker } from '../PricePo
 import { PRICE_MODE_LABEL, priceModeOf } from '../../sim/priceEngine';
 import { PRODUCT_NAME_MAX } from '../../sim/actions.prod';
 import { CATEGORY } from '../../sim/content/categories';
-import { AUTO_RESTOCK_LONG_FLOOR, autoRestockContest, autoRestockFloor, AUTO_RESTOCK_MONTHS, autoRestockShortReason, autoRestockSupported } from '../../sim/economics';
+import { AUTO_RESTOCK_LONG_FLOOR, autoRestockContest, autoRestockFloor, AUTO_RESTOCK_MONTHS, autoRestockMonths, autoRestockShortReason, autoRestockSupported, WHISKY_AUTO_RESTOCK_MAX_MONTHS } from '../../sim/economics';
 import { agedLabelLossWarn, agedLabelWarnText, contestLineText, whiskyFloorShift, whiskyFloorWarnText } from '../agedLabelWarn';
 import { autoRestockQualityOptions, autoRestockRangeOptions, autoRestockSourceLine, autoRestockSourceOptions, autoRestockTitle, qualityKey, rangeKey, sourceKey } from '../autoRestockLine';
 import { whiskyMinMonths } from '../../sim/blending';
@@ -23,7 +23,8 @@ import { isLocked } from '../../sim/scenario';
 import { retailCapacityOutlook } from '../../sim/market';
 import { OVERHANG, overhangFactor, overhangMonths } from '../../sim/retail';
 import { useGame } from '../../store/game';
-import { num, pct, won, wonFull } from '../format';
+import { num, pct, qualityShown, won, wonFull } from '../format';
+import { productUseText } from '../spiritBudget'; // [결정 #537] 원액 수지(MKT)
 import { Badge, Button, Card, ConfirmButton, Empty, Meter, NumberField, Select, Stat, Table, Td, TextField } from '../kit';
 
 // 판매 화면 (파트 MKT — MKT 종료 뒤 PROD가 임시로 맡았다가(2026-11-07) MKT 복귀) — MVP 판매 화면(mvp.md §1 ⑤: 가격 설정 · 수요 한도 · 한국 주세 내역)
@@ -88,7 +89,7 @@ function PriceInput({ s, p, value, suggested, onSet }: { s: GameState; p: Produc
 function qualityText(s: GameState, p: Product): string {
   const k = knownProductQuality(s, p);
   if (k.public) return `품질 ${p.quality}`;
-  return `품질 추정 ${Math.round(k.q)} ±${Math.max(1, Math.round(k.sigma))} (${k.reviews > 0 ? `리뷰 ${k.reviews}건` : '병입 때'})`;
+  return `품질 추정 ${Math.round(qualityShown(k.q))} ±${Math.max(1, Math.round(k.sigma))} (${k.reviews > 0 ? `리뷰 ${k.reviews}건` : '병입 때'})`;
 }
 
 /** 권장가 — F5d(#338 ①): 화면이 부를 때는 아는 품질(`knownView`)로 넘긴다 */
@@ -228,8 +229,15 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
                 <option value={0}>끔</option>
                 {AUTO_RESTOCK_MONTHS.map((m) => <option key={m} value={m}>{m}개월분</option>)}
               </select>
+              {/* [결정 #544] ④ m2 — 위스키 계열은 3 · 6개월분을 골라도 2개월분까지만 채운다(고른 값과 다르게 도는 것을 적는다) */}
+              {autoRestockMonths(p) < (p.autoRestock ?? 0) && <span className="text-amber-700 dark:text-amber-400">위스키는 {WHISKY_AUTO_RESTOCK_MAX_MONTHS}개월분까지 채운다 — 숙성 통을 남기려고</span>}
             </label>
           )}
+          {/* [결정 #537] 원액 수지 — 이 제품이 매달(품절이면 다시 채울 때 한 번에) 가져가는 몰트 · 그레인 통 몫. 위스키 · 블렌디드만(뉴본은 아래 「탱크 몰트를 월 약 nL」 줄) */}
+          {p.autoRestock && isWhiskyCategory(p.category) && (() => {
+            const t = productUseText(s, ks, p);
+            return t ? <div className="text-[11px] text-stone-600 dark:text-stone-400" title="자동 납품을 켠 제품이 쓰는 원액을 200L 통(통입 도수 63.5 %) 몫으로 센 어림 — 매달은 판매 평균, 품절이면 자동 납품 목표 재고. 몰트 지시는 탱크 잔여 · 뉴메이크를 빼지 않은 지시 기준이다. 자동 납품이 통에서 가져가는 양이 실제 통입보다 크면 12개월 넘은 통이 줄어든다(할 일 「몰트 통」)">{t}</div> : null;
+          })()}
           {/* [결정 #392] 채울 원액 — 소주 · 진 · 고량주(v16), 자동 납품을 켰을 때만. 선택지 · 통 수는 PROD autoRestockSourceChoices */}
           {p.autoRestock && (() => {
             const opts = autoRestockSourceOptions(s, p);
@@ -361,7 +369,7 @@ export function PriceDesk({ compact = false }: { compact?: boolean }) {
         <Td className="font-medium">
           {productStem(p0.name)} <span className="text-xs font-normal text-stone-500">· 제품 {items.length}개 묶음</span>
           <div className="mt-0.5 flex flex-wrap gap-1"><Badge tone="info">{categoryName(region, p0.category, CATEGORY[p0.category].nameKo)}</Badge></div>
-          <div className="text-xs font-normal text-stone-500">{p0.bottleMl}ml · {pct(p0.abv)} · {(() => { const qs = items.map((p) => Math.round(knownProductQuality(s, p).q)); const est = items.some((p) => !knownProductQuality(s, p).public); return `${est ? '품질 추정' : '품질'} ${Math.min(...qs)}~${Math.max(...qs)}`; })()}</div>
+          <div className="text-xs font-normal text-stone-500">{p0.bottleMl}ml · {pct(p0.abv)} · {(() => { const qs = items.map((p) => Math.round(qualityShown(knownProductQuality(s, p).q))); const est = items.some((p) => !knownProductQuality(s, p).public); return `${est ? '품질 추정' : '품질'} ${Math.min(...qs)}~${Math.max(...qs)}`; })()}</div>
         </Td>
         <Td right>{num(stock)}{sell > 0 && <div className="text-xs text-stone-500">{stock / sell > 60 ? '5년 치 넘게' : `약 ${Math.max(1, Math.round(stock / sell))}개월 치`}</div>}</Td>
         <Td>

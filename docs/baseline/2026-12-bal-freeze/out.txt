@@ -1,0 +1,81 @@
+## 0. 재현 — 시드 1 ~ 40 #G가 앞 기록(2026-12-bal-s160 · main a5ab0a4 + README)과 같은가
+
+(그 사이 캠페인 출력에 닿는 변경은 [결정 #517] 마이크로 S 문턱 하나 — 표준은 줄 전체, 마이크로는 `v.sTarget` · `v.grade`를 뺀 나머지가 같아야 한다)
+
+- X0-R standard easy: 줄 전체 40/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0-R standard normal: 줄 전체 40/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0-R standard hard: 줄 전체 40/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0-R micro easy: 줄 전체 0/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0-R micro normal: 줄 전체 0/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0-R micro hard: 줄 전체 0/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0RD standard easy: 줄 전체 40/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0RD standard normal: 줄 전체 40/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0RD standard hard: 줄 전체 40/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0RD micro easy: 줄 전체 0/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0RD micro normal: 줄 전체 0/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+- X0RD micro hard: 줄 전체 0/40 같음 · sTarget · grade 뺀 나머지 40/40 같음
+
+## 1. F-MVP 판정 봇(mgt-x0r · 40시드 · 180개월)
+
+| 봇 | 규모 | 난이도 | 승리 | 파산 | S | 판정 달 중앙 | 판정 순자산 중앙(억) |
+|---|---|---|---|---|---|---|---|
+| X0-R | standard | easy | 40/40 | 0/40 | 33/40 | 146.0 | 24.48 |
+| X0-R | standard | normal | 40/40 | 0/40 | 7/40 | 146.0 | 18.56 |
+| X0-R | standard | hard | 40/40 | 0/40 | 0/40 | 146.0 | 14.02 |
+| X0-R | micro | easy | 40/40 | 0/40 | 34/40 | 146.0 | 30.30 |
+| X0-R | micro | normal | 40/40 | 0/40 | 5/40 | 146.0 | 24.30 |
+| X0-R | micro | hard | 40/40 | 0/40 | 1/40 | 146.0 | 20.58 |
+| X0RD | standard | easy | 40/40 | 0/40 | 33/40 | 146.0 | 25.62 |
+| X0RD | standard | normal | 40/40 | 0/40 | 20/40 | 146.0 | 21.01 |
+| X0RD | standard | hard | 36/40 | 4/40 | 8/40 | 146.0 | 17.51 |
+| X0RD | micro | easy | 40/40 | 0/40 | 33/40 | 146.0 | 32.02 |
+| X0RD | micro | normal | 40/40 | 0/40 | 20/40 | 146.0 | 27.98 |
+| X0RD | micro | hard | 40/40 | 0/40 | 11/40 | 146.0 | 23.74 |
+| R1 X0(XR=0) | standard | normal | 40/40 | 0/40 | 13/40 | 150.5 | 19.79 |
+| R1 X0(XR=0) | micro | normal | 40/40 | 0/40 | 16/40 | 151.0 | 26.51 |
+| R3 X0-R + 주문 · 랙 | standard | normal | 40/40 | 0/40 | 25/40 | 146.0 | 23.08 |
+| R3 X0-R + 주문 · 랙 | micro | normal | 40/40 | 0/40 | 21/40 | 146.0 | 28.06 |
+
+## 2. 방향 E ≥ N ≥ H · 붕괴 문턱 ㄴ(40판: Hard 파산 ≤ Normal + 6 · 승리 ≥ 32)
+
+| 봇 | 규모 | 파산 E · N · H | S E · N · H | 방향 | Hard 파산 · 승리 | ㄴ |
+|---|---|---|---|---|---|---|
+| X0-R | standard | 0 · 0 · 0 | 33 · 7 · 0 | 지킴 | 0 · 40 | 안 |
+| X0-R | micro | 0 · 0 · 0 | 34 · 5 · 1 | 지킴 | 0 · 40 | 안 |
+| X0RD | standard | 0 · 0 · 4 | 33 · 20 · 8 | 지킴 | 4 · 36 | 안 |
+| X0RD | micro | 0 · 0 · 0 | 33 · 20 · 11 | 지킴 | 0 · 40 | 안 |
+
+## 3. F-MVP 보조 — P8 F판 · mvp-survival (출력 표에서 옮김 · 원문은 raw)
+
+| 규모 | 정책 | 파산 | 승리 (95% CI) | 15년 순자산 평균(생존 판) | 순자산 목표 달성 |
+|---|---|---|---|---|---|
+| standard | X12F X0 + 몰트 6배치 | 0/40 (—) | 40/40 (91%~100%) | 41.62억 | 40/40 |
+| standard | X13F X0 + 몰트 8배치 | 0/40 (—) | 40/40 (91%~100%) | 45.07억 | 40/40 |
+| standard | X7F X0 − 계열당 1제품 | 19/40 (77월) | 21/40 (37%~67%) | 23.56억 | 11/40 |
+| standard | X22F X0 − 자동 가격 + 권장가 × 1.3(병입·보충·분기) | 0/40 (—) | 40/40 (91%~100%) | 20.75억 | 0/40 |
+| standard | D0F X0(= P8 묶음 X0 — DV 묶음 안 짝 비교의 기준 행) | 0/40 (—) | 40/40 (91%~100%) | 25.62억 | 30/40 |
+| standard | D2F X0 − 비지터 센터(기프트 샵 포함) | 7/40 (88월) | 33/40 (68%~91%) | 12.96억 | 0/40 |
+| micro | X12F X0 + 몰트 6배치 | 0/40 (—) | 40/40 (91%~100%) | 38.94억 | 40/40 |
+| micro | X13F X0 + 몰트 8배치 | 0/40 (—) | 40/40 (91%~100%) | 41.63억 | 40/40 |
+| micro | X7F X0 − 계열당 1제품 | 2/40 (88월) | 38/40 (83%~99%) | 32.43억 | 38/40 |
+| micro | X22F X0 − 자동 가격 + 권장가 × 1.3(병입·보충·분기) | 0/40 (—) | 40/40 (91%~100%) | 29.29억 | 40/40 |
+| micro | D0F X0(= P8 묶음 X0 — DV 묶음 안 짝 비교의 기준 행) | 0/40 (—) | 40/40 (91%~100%) | 34.18억 | 40/40 |
+| micro | D2F X0 − 비지터 센터(기프트 샵 포함) | 0/40 (—) | 40/40 (91%~100%) | 19.62억 | 39/40 |
+
+- standard mvp-survival: `SUMMARY | MVP:standard:loan0:visitor0 | 목표(×3) 달성 0 · 39 · 40 · 0 | 0/40 · 0/40 · 0/40 · 0/40 | 몰트 위주 40 | 8.73억 · 26.65억 · 31.84억 · 16.70억 | 15 · 15 · 14 · 14`
+- micro mvp-survival: `SUMMARY | MVP:micro:loan0:visitor0 | 목표(×3) 달성 40 · 40 · 40 · 40 | 0/40 · 0/40 · 0/40 · 0/40 | 몰트 위주 40 | 17.92억 · 28.40억 · 31.53억 · 19.45억 | 15 · 15 · 14 · 14`
+
+## 4. F-SBX — balance-sim 8입지 × 40시드 × 120개월(시작 현금 7억 = 기본값)
+
+(최다 1위 몫 60% 문턱은 F-SBX 우위 지표 — 우위 판정과 조정은 [결정 #520]으로 얼리 액세스 뒤로 미뤘다. 여기서는 기록만 하고 판정하지 않는다)
+
+| 입지 | 전멸 시드 | 전략 파산 | 시가 1위 분포 | 최다 1위 몫 | 60% 이하(기록) |
+|---|---|---|---|---|---|
+| KR | 0 | brand 2 · hybrid 1 · expand 5 · grain 1 · site 1 | brand 5 · hybrid 5 · expand 5 · grain 1 · site 24 | 24/40 | 예 |
+| KR-andong | 0 | brand 0 · hybrid 2 · expand 4 · grain 0 | brand 19 · hybrid 8 · expand 10 · grain 3 | 19/40 | 예 |
+| KR-jeju | 0 | brand 0 · hybrid 0 · expand 0 · grain 40 · site 0 | brand 9 · hybrid 2 · expand 0 · grain 0 · site 29 | 29/40 | **아니오** |
+| JP | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 12 | brand 0 · hybrid 0 · expand 40 · grain 0 · site 0 | 40/40 | **아니오** |
+| JP-kansai | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 0 | brand 5 · hybrid 1 · expand 32 · grain 0 · site 2 | 32/40 | **아니오** |
+| JP-hokkaido | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 · site 0 | brand 0 · hybrid 0 · expand 40 · grain 0 · site 0 | 40/40 | **아니오** |
+| TW | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 | brand 30 · hybrid 5 · expand 3 · grain 2 | 30/40 | **아니오** |
+| TW-kinmen | 0 | brand 0 · hybrid 0 · expand 0 · grain 0 | brand 29 · hybrid 6 · expand 4 · grain 1 | 29/40 | **아니오** |

@@ -1,0 +1,20 @@
+x0r-X0-standard|XR=0 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-micro|XR=0 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-standard|XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-micro|XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-standard|XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0Rup-micro|XR=1 XR_ORDERS=84:8:2 XR_RACK=84 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-standard|P8_POLICY=D XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-micro|P8_POLICY=D XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-R5R8-standard|P8=1 METRICS=1 TIER=standard ONLY=X12,X13,X22,X7,D1,D2 npx tsx scripts/experiments/mvp-human.ts 40 180
+p8-R5R8-micro|P8=1 METRICS=1 TIER=micro ONLY=X12,X13,X22,X7,D1,D2 npx tsx scripts/experiments/mvp-human.ts 40 180
+surv-standard|MVP=standard npx tsx scripts/experiments/mvp-survival.ts 40 180
+surv-micro|MVP=micro npx tsx scripts/experiments/mvp-survival.ts 40 180
+sbx-KR|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+sbx-KR-andong|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+sbx-KR-jeju|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+sbx-JP|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+sbx-JP-kansai|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+sbx-JP-hokkaido|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+sbx-TW|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+sbx-TW-kinmen|METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen

@@ -1,0 +1,14 @@
+x0r-X0-standard-k1.5|PRICE_K=1.5 XR=0 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-standard-k1.5|PRICE_K=1.5 XR=1 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X7F-standard-k1.5|PRICE_K=1.5 P8=1 PERSEED=1 METRICS=1 TIER=standard ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0-micro-k1.5|PRICE_K=1.5 XR=0 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-micro-k1.5|PRICE_K=1.5 XR=1 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X7F-micro-k1.5|PRICE_K=1.5 P8=1 PERSEED=1 METRICS=1 TIER=micro ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+sbx-KR-k1.5|PRICE_K=1.5 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+x0r-X0-standard-k2|PRICE_K=2 XR=0 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-standard-k2|PRICE_K=2 XR=1 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X7F-standard-k2|PRICE_K=2 P8=1 PERSEED=1 METRICS=1 TIER=standard ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0-micro-k2|PRICE_K=2 XR=0 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-micro-k2|PRICE_K=2 XR=1 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X7F-micro-k2|PRICE_K=2 P8=1 PERSEED=1 METRICS=1 TIER=micro ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+sbx-KR-k2|PRICE_K=2 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR

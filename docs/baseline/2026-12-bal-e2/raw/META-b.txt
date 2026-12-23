@@ -1,0 +1,14 @@
+commit 071c8dc0ce5fcf130a362e6a6098b4919d519ea8 start 2026-12-08T05:25:30Z
+x0r-X7F-log-standard rc=0 86s | XR=0 ONLY=X7F TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X7F-off-standard rc=0 87s | XR=0 ONLY=X7F TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-D2F-log-standard rc=0 153s | DV=1 XR=0 ONLY=D2F TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-D2F-off-standard rc=0 158s | DV=1 XR=0 ONLY=D2F TIER=standard XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X7F-rush-standard rc=0 79s | XR=0 ONLY=X7F TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-D2F-rush-standard rc=0 156s | DV=1 XR=0 ONLY=D2F TIER=standard XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X7F-log-micro rc=0 111s | XR=0 ONLY=X7F TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X7F-off-micro rc=0 111s | XR=0 ONLY=X7F TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-D2F-log-micro rc=0 156s | DV=1 XR=0 ONLY=D2F TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X7F-rush-micro rc=0 109s | XR=0 ONLY=X7F TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-D2F-off-micro rc=0 154s | DV=1 XR=0 ONLY=D2F TIER=micro XR_BREAKDOWN=off npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-D2F-rush-micro rc=0 153s | DV=1 XR=0 ONLY=D2F TIER=micro XR_BREAKDOWN=rush npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T05:32:39Z

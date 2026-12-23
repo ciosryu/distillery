@@ -1,0 +1,10 @@
+base 6cec715916af7facb7a24ac3b18256942e48be2d + P-BAL-7 diff (balance-sim contaminationKnown) start 2026-12-08T03:43:37Z
+sbx7-KR-andong rc=0 391s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+sbx7-KR-jeju rc=0 398s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+sbx7-KR rc=0 435s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+sbx7-JP rc=0 575s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+sbx7-TW rc=0 385s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+sbx7-TW-kinmen rc=0 376s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen
+sbx7-JP-kansai rc=0 568s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+sbx7-JP-hokkaido rc=0 569s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+end 2026-12-08T03:59:44Z

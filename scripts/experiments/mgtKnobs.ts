@@ -16,6 +16,8 @@
 //                           금융 영역만 어려움(3)인 난이도(`custom:222223`)로 돈다 — 다른 금융 손잡이는 모두 1이라 이 둘만 움직인다. DIFF를 함께 주면 그 금융 자리가 3이어야 한다.
 //                           WAGE_DRIFT는 **실효 연 배수**(1.02 = 매년 +2%)로 받는다 — #330 뒤 손잡이는 기본 상승률(v16 캠페인 0.01)의 배수라 k = (w − 1) / 0.01로 바꿔 넣는다.
 //                           그래서 #330 전에 잰 F7-0 원자료(docs/baseline/2026-11-16-f7-0)와 같은 env 값이 같은 판을 만든다(v16 캠페인 판 한정 — 옛 판·샌드박스는 기본 0이라 효과 없음)
+//   INCIDENT_CHANCE=<배수>  [단계 T 차례 2] 재난 · 사고 이벤트 월 확률 배수(`incidents.eventChance`) — 사고 영역만 어려움(3) · 다른 incidents 손잡이는 1(`custom:222232`).
+//                           mgt-x0r · mvp-human · balance-sim이 같이 듣는다. 1이면 Normal과 같은 판(아래 확인). KNOB_CAND와 함께 쓰지 않는다
 //   KNOB_CAND=<json 파일,…>  F7-B(P-MGT-55): 실험 안에서만 KNOBS[id].easy·hard를 후보 값으로 덮어쓴다. 파일 형식 = { "<손잡이 id>": { "easy": x, "hard": y, "why"?: …, "felt"?: … } }
 //                           (각 파트의 docs/baseline/f7b/candidates-<파트>.json). Normal은 늘 1(F6a)이라 DIFF로 Easy·Hard 칸을 골라야 판이 바뀐다. 없는 id·음수·비숫자는 예외.
 //                           finance.wageDrift는 #330 뜻(기본 상승률 1%의 배수 k) 그대로 받는다. WAGE_DRIFT·LABOR_MUL과 함께 쓰면 예외(같은 칸을 두 번 덮지 않게)
@@ -44,6 +46,7 @@ export function applyMgtKnobs(): string {
   if (MGT_KNOBS.salaryReview) on.push(`salaryReview=${MGT_KNOBS.salaryReview}`);
   for (const k of ['TIER_OVERHEAD', 'TIER_EQUITY', 'TIER_WAREHOUSE', 'GOAL_MULT', 'SALARY_SCALE', 'EVENTS_EARLY']) if (env[k] != null && env[k] !== '') on.push(`${k}=${env[k]}`);
   if (DIFF) on.push(`DIFF=${DIFF.preset}(${DIFFICULTY_DOMAINS.map((d) => DIFF!.levels[d]).join('')})`);
+  if (incOn) on.push(`incidents.eventChance=×${INCIDENT_CHANCE}`);
   if (wageOn) on.push(`wageDrift=${WAGE_TEST.wageDrift ?? 1} laborMul=${WAGE_TEST.laborMul ?? 1}`);
   if (KNOB_CAND) on.push(`KNOB_CAND=${KNOB_CAND.rows}행(${KNOB_CAND.files.map((f) => f.split('/').at(-1)).join(',')})`);
   const label = on.join(' ');
@@ -112,11 +115,20 @@ if (WAGE_TEST.wageDrift != null || WAGE_TEST.laborMul != null) {
   KNOBS['finance.laborMul'] = { ...KNOBS['finance.laborMul']!, hard: WAGE_TEST.laborMul ?? 1 };
 }
 const wageOn = WAGE_TEST.wageDrift != null || WAGE_TEST.laborMul != null;
+/** [단계 T 차례 2 · BAL] 재난 · 사고 이벤트 빈도 — 실험 안에서만 `incidents.eventChance`의 Hard 값을 이 배수로, 다른 `incidents.*` 손잡이의 Hard는 1로 두고
+ *  사고 영역만 어려움(3)인 난이도로 돈다 → 이벤트 확률만 움직인다(피해 크기 · 기간 · 증류기 정지 개월은 Normal 그대로). WAGE_DRIFT와 같은 꼴 */
+export const INCIDENT_CHANCE = numEnv('INCIDENT_CHANCE');
+const incOn = INCIDENT_CHANCE != null;
+if (incOn) {
+  if (!(Number.isFinite(INCIDENT_CHANCE) && INCIDENT_CHANCE! >= 0)) throw new Error(`INCIDENT_CHANCE는 0 이상 배수다(받은 값 ${env.INCIDENT_CHANCE})`);
+  for (const id of Object.keys(KNOBS)) if (id.startsWith('incidents.')) KNOBS[id as keyof typeof KNOBS] = { ...KNOBS[id as keyof typeof KNOBS]!, hard: id === 'incidents.eventChance' ? INCIDENT_CHANCE! : 1 };
+}
 /** F7-B(P-MGT-55): 후보 값 파일들을 읽어 KNOBS를 덮어쓴 행 수 · 파일 목록 — 없으면 null */
 export const KNOB_CAND = loadKnobCandidates(env.KNOB_CAND);
 export function loadKnobCandidates(list: string | undefined, knobs: typeof KNOBS = KNOBS, read: (f: string) => string = (f) => readFileSync(f, 'utf8')): { rows: number; files: string[] } | null {
   if (list == null || list === '') return null;
   if (wageOn && knobs === KNOBS) throw new Error('KNOB_CAND와 WAGE_DRIFT·LABOR_MUL은 함께 쓰지 않는다 — 임금 후보는 KNOB_CAND 파일에 넣는다');
+  if (incOn && knobs === KNOBS) throw new Error('KNOB_CAND와 INCIDENT_CHANCE는 함께 쓰지 않는다 — 사고 영역 후보는 KNOB_CAND 파일에 넣는다');
   const files = list.split(',').map((f) => f.trim()).filter(Boolean);
   const seen = new Map<string, string>();
   for (const f of files) {
@@ -132,7 +144,8 @@ export function loadKnobCandidates(list: string | undefined, knobs: typeof KNOBS
   return { rows: seen.size, files };
 }
 /** 이 실행의 실험 난이도(없으면 undefined). 임금 판이면 금융만 어려움(3) */
-export const DIFF = difficultyFromEnv() ?? (wageOn ? difficultyFromEnv('custom:222223') : undefined);
+export const DIFF = difficultyFromEnv() ?? (wageOn || incOn ? difficultyFromEnv(`custom:2222${incOn ? 3 : 2}${wageOn ? 3 : 2}`) : undefined);
+if (incOn && DIFF && DIFF.levels.incidents !== 3) throw new Error('INCIDENT_CHANCE는 사고 영역이 어려움(3)일 때만 먹는다 — DIFF의 다섯째 자리를 3으로');
 if (wageOn && DIFF && DIFF.levels.finance !== 3) throw new Error('WAGE_DRIFT·LABOR_MUL은 금융 영역이 어려움(3)일 때만 먹는다 — DIFF의 마지막 자리를 3으로');
 
 /**

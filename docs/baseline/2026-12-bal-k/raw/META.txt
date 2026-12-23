@@ -1,0 +1,16 @@
+commit 5fe3fe75beb796dc9b00c878a729872fe08b0dab + balance-sim applyMktKnobs 2줄(로컬) start 2026-12-08T04:24:24Z
+p8-X7F-standard-k1.5 rc=0 93s | PRICE_K=1.5 P8=1 PERSEED=1 METRICS=1 TIER=standard ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0R-standard-k1.5 rc=0 139s | PRICE_K=1.5 XR=1 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-micro-k1.5 rc=0 144s | PRICE_K=1.5 XR=0 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-standard-k1.5 rc=0 148s | PRICE_K=1.5 XR=0 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-micro-k1.5 rc=0 131s | PRICE_K=1.5 XR=1 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X7F-micro-k1.5 rc=0 105s | PRICE_K=1.5 P8=1 PERSEED=1 METRICS=1 TIER=micro ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0-standard-k2 rc=0 145s | PRICE_K=2 XR=0 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X7F-standard-k2 rc=0 98s | PRICE_K=2 P8=1 PERSEED=1 METRICS=1 TIER=standard ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0R-standard-k2 rc=0 144s | PRICE_K=2 XR=1 ONLY=X0 TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0-micro-k2 rc=0 152s | PRICE_K=2 XR=0 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+p8-X7F-micro-k2 rc=0 115s | PRICE_K=2 P8=1 PERSEED=1 METRICS=1 TIER=micro ONLY=X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+x0r-X0R-micro-k2 rc=0 143s | PRICE_K=2 XR=1 ONLY=X0 TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+sbx-KR-k1.5 rc=0 398s | PRICE_K=1.5 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+sbx-KR-k2 rc=0 400s | PRICE_K=2 METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+end 2026-12-08T04:38:29Z

@@ -1,0 +1,6 @@
+commit 30436588bc06fd13b8cc2c28639eb887c8d0b64f start 2026-12-17T11:03:42Z
+a-xn6-X0R-normal-micro rc=0 179s :: XR_N=6 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1  TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-xn6-X0R-normal-standard rc=0 182s :: XR_N=6 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1  TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-xn6-X0RD-normal-micro rc=0 288s :: XR_N=6 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 P8_POLICY=D TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180
+a-xn6-X0RD-normal-standard rc=0 307s :: XR_N=6 XR=1 ONLY=X0 XR_BREAKDOWN=log XR_CASKAGE=1 P8_POLICY=D TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-17T11:08:49Z

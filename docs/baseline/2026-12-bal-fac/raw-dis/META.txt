@@ -1,0 +1,6 @@
+commit bfb2000f96e36451c4efe04146eab22dfa3b7029 start 2026-12-08T06:09:42Z
+x0r-X0R-dis-micro rc=0 136s | XR_DISASTER=1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-dis-fac60-micro rc=0 138s | XR_DISASTER=1 XR_FACILITY=60 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-dis-standard rc=0 141s | XR_DISASTER=1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-dis-fac60-standard rc=0 143s | XR_DISASTER=1 XR_FACILITY=60 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T06:12:05Z

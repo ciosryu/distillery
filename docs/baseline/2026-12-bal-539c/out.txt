@@ -1,0 +1,48 @@
+# 확인 시드 41 ~ 80 · P-BAL-17 요약
+
+## 0. 재현 — 시드 1 ~ 40이 539 raw와 같은가(시드 독립 검사)
+
+- a-main-X0R-hard-standard.txt: 40/40 같음
+- a-main-X0R-normal-micro.txt: 40/40 같음
+- a-main-X0RD-hard-standard.txt: 40/40 같음
+- a-main-X0RD-normal-micro.txt: 40/40 같음
+- a-p2-X0R-hard-standard.txt: 40/40 같음
+- a-p2-X0R-normal-micro.txt: 40/40 같음
+- a-p2-X0RD-hard-standard.txt: 40/40 같음
+- a-p2-X0RD-normal-micro.txt: 40/40 같음
+- a-p74-X0R-hard-standard.txt: 맞댈 539 raw 없음(새 쪽)
+- a-p74-X0R-normal-micro.txt: 맞댈 539 raw 없음(새 쪽)
+- a-p74-X0RD-hard-standard.txt: 맞댈 539 raw 없음(새 쪽)
+- a-p74-X0RD-normal-micro.txt: 맞댈 539 raw 없음(새 쪽)
+- a-r1k10-X0RD-hard-standard.txt: 맞댈 539 raw 없음(새 쪽)
+- a-r1k10-X0RD-normal-micro.txt: 맞댈 539 raw 없음(새 쪽)
+- b-main-X0R-normal-micro.txt: 40/40 같음
+- b-main-X0R-normal-standard.txt: 40/40 같음
+- b-main-X0RD-normal-micro.txt: 40/40 같음
+- b-main-X0RD-normal-standard.txt: 40/40 같음
+- b-p2-X0R-normal-micro.txt: 40/40 같음
+- b-p2-X0R-normal-standard.txt: 40/40 같음
+- b-p2-X0RD-normal-micro.txt: 40/40 같음
+- b-p2-X0RD-normal-standard.txt: 40/40 같음
+
+## 1. 확인 (b) — 시드 41 ~ 80 · main → p2 (괄호 = 같은 칸 시드 1 ~ 40)
+
+| 봇 · 규모 | 1~4년 통 0인 달 있는 판 | 파산 | 판정 순자산 중앙(억) | 2~4년 통 85~150 최솟값 중앙 | S |
+|---|---|---|---|---|---|
+| X0R standard Normal | 40 → 0 (39 → 0) | 0 → 0 (0 → 0) | 12.04 → 14.56 (11.79 → 15.09) | 0 → 2 (0 → 2) | 0 → 0 (0 → 0) |
+| X0R micro Normal | 39 → 0 (40 → 0) | 0 → 0 (0 → 0) | 18.61 → 20.79 (18.39 → 21.62) | 0 → 2 (0 → 2) | 0 → 0 (0 → 0) |
+| X0RD standard Normal | 40 → 0 (40 → 0) | 0 → 0 (0 → 0) | 4.47 → 12.17 (4.64 → 12.48) | 0 → 2 (0 → 2) | 0 → 0 (0 → 0) |
+| X0RD micro Normal | 40 → 0 (40 → 0) | 0 → 0 (0 → 0) | 11.86 → 19.65 (12.18 → 19.97) | 0 → 1 (0 → 1) | 0 → 0 (0 → 0) |
+
+## 2. P-BAL-17 (a) — 시드 41 ~ 80 · S · 승리 · 파산 (main → p74만 → r1k10만 → p2)
+
+| 봇 · 칸 | S | 승리 | 파산 | 판정 순자산 중앙(억) | p2 − main S 중 p74만 몫 |
+|---|---|---|---|---|---|
+| X0R micro normal | 4 → 9 → 9 | 40 → 40 → 40 | 0 → 0 → 0 | 24.21 → 24.95 → 24.95 | p2 +5 · p74만 +5 |
+| X0R standard hard | 0 → 2 → 2 | 39 → 40 → 40 | 1 → 0 → 0 | 13.22 → 14.07 → 14.07 | p2 +2 · p74만 +2 |
+| X0RD micro normal | 19 → 21 → 17 → 18 | 40 → 40 → 40 → 40 | 0 → 0 → 0 → 0 | 27.72 → 27.54 → 27.82 → 27.15 | p2 -1 · p74만 +2 |
+| X0RD standard hard | 2 → 5 → 4 → 7 | 33 → 35 → 30 → 31 | 7 → 5 → 10 → 9 | 16.01 → 16.32 → 15.88 → 17.53 | p2 +5 · p74만 +3 |
+
+## 3. 알림 문턱 — 승리 −3 이상 · 파산 +3 이상 (main 대비, 41 ~ 80)
+
+- a-r1k10-X0RD-hard-standard.txt: 승리 33 → 30 · 파산 7 → 10

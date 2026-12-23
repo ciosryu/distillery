@@ -1,0 +1,10 @@
+commit c682fbdd7952971e8469f73bae4d251bf5672f44 start 2026-12-08T08:52:59Z
+x0r-X0R-va-none-micro rc=0 150s | XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-va-none-standard rc=0 156s | XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-va-1-standard rc=0 151s | VISITOR_AT=-1 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-va-1-micro rc=0 153s | VISITOR_AT=-1 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-va24-micro rc=0 154s | VISITOR_AT=24 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-va24-standard rc=0 156s | VISITOR_AT=24 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-va48-standard rc=0 148s | VISITOR_AT=48 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0R-va48-micro rc=0 144s | VISITOR_AT=48 XR=1 ONLY=X0 TIER=micro XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-08T09:05:12Z

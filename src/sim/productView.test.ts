@@ -1,6 +1,6 @@
 // F5d-1 코어 (#338) — 병입 제품의 아는 품질: 병입 때 추정 · 보충 혼합 · 읽기 한 함수(공개 · 면세 짝) · 보관 사본. 출력은 바뀌지 않는다(아무도 아직 읽지 않음)
 import { describe, expect, it } from 'vitest';
-import { applyAction, mulberry32, bottlingOffset, batchQualityKnown, estimateBlend, previewBlend, priceAtQuality, restockMix, restockPrior, RESTOCK_PRIOR_SIGMA_FLOOR, knownProductQuality, newGame, bottledQualityKnown, mergeQualityKnown, dutyFreePair, UNKNOWN_QUALITY_SIGMA, QHAT_PRIOR, type Flavor, type GameState, type Product } from '.';
+import { applyAction, mulberry32, bottlingOffset, batchQualityKnown, estimateBlend, previewBlend, priceAtQuality, restockMix, restockPrior, RESTOCK_PRIOR_SIGMA_FLOOR, RESTOCK_BATCH_SPREAD_SIGMA, knownProductQuality, newGame, bottledQualityKnown, mergeQualityKnown, dutyFreePair, UNKNOWN_QUALITY_SIGMA, QHAT_PRIOR, type Flavor, type GameState, type Product } from '.';
 import { emptyCaskOf } from './newGame';
 import { toArchiveEntry } from './lifecycle';
 import { defaultPolicyPrice } from './content/market';
@@ -171,7 +171,8 @@ describe('[결정 #346] 같은 레시피 보충 — 그 제품의 추정 · 리�
     p0.stockBottles = 0;
     s = bottle(s, [b!], { restockId: pid }).state;
     const k = s.commerce.products.find((x) => x.id === pid)!.qualityKnown!;
-    expect(k).toMatchObject({ est: 70, sigma: RESTOCK_PRIOR_SIGMA_FLOOR, reviews: 8 });
+    // [결정 #481] 통 1개 배치 — 이어받는 오차 = √(4² + 10²/1) ≈ 10.8(평균 · 리뷰 수는 그대로)
+    expect(k).toMatchObject({ est: 70, sigma: Math.round(Math.sqrt(RESTOCK_PRIOR_SIGMA_FLOOR ** 2 + RESTOCK_BATCH_SPREAD_SIGMA ** 2) * 10) / 10, reviews: 8 });
   });
   it('레시피가 다르면 잇지 않는다 — 전역 사전값 · 리뷰는 남은 재고 몫만큼', () => {
     let s = recipeCasks('R1');
@@ -264,5 +265,30 @@ describe('보관 사본', () => {
     const p = { id: 'P1', name: 'n', category: 'single_malt', createdMonth: 1, lastMonthSold: 0, totalSold: 3, quality: 70, price: 9, qualityKnown: { est: 65, sigma: 4, reviews: 2, month: 7 } } as unknown as Product;
     expect(toArchiveEntry(p).qualityKnown).toEqual({ est: 65, sigma: 4, reviews: 2, month: 7 });
     expect('qualityKnown' in toArchiveEntry({ ...p, qualityKnown: undefined })).toBe(false);
+  });
+});
+
+describe('[결정 #481] 보충 배치의 통 사이 퍼짐 — 이어받는 추정 오차에 τ²/k', () => {
+  it('k가 있으면 √(max(σ,4)² + τ²/k) · 없으면 옛 식 · 평균은 그대로', () => {
+    const none = { quality: null, sigma: 0, hex: null, unknownShare: 1 } as const;
+    expect(bottledQualityKnown(none, 'malt', 9, { est: 70, sigma: 1.5 }).sigma).toBe(RESTOCK_PRIOR_SIGMA_FLOOR);
+    expect(bottledQualityKnown(none, 'malt', 9, { est: 70, sigma: 1.5, casks: 4 })).toMatchObject({ est: 70, sigma: Math.round(Math.sqrt(16 + RESTOCK_BATCH_SPREAD_SIGMA ** 2 / 4) * 10) / 10 });
+    expect(bottledQualityKnown(none, 'malt', 9, { est: 70, sigma: 1.5, casks: 0 }).sigma).toBe(Math.round(Math.sqrt(16 + RESTOCK_BATCH_SPREAD_SIGMA ** 2) * 10) / 10); // 최소 1
+  });
+  it('11차 163 재현 — 셰리캐스크 · 스위트를 재고 0에서 다시 보충: 「±3.9」(옛 하한)가 아니라 ±9.4', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { migrateSave } = await import('./migrate');
+    const { autoRestockPlan } = await import('./economics');
+    const s = migrateSave(JSON.parse(readFileSync('docs/playtest/11/distillery-mvp-standard-y14m8-202612051456.json', 'utf8')).save)!;
+    const got: Record<string, { est: number; sigma: number }> = {};
+    for (const nm of ['김포 싱글그레인 셰리캐스크', '김포 스위트']) {
+      const p = s.commerce.products.find((x) => x.name === nm)!;
+      expect(knownProductQuality(s, p).sigma).toBe(3.9); // 지금 세이브의 표시(옛 하한)
+      p.stockBottles = 0;
+      const plan = autoRestockPlan(s, p)!;
+      const k = batchQualityKnown(s, plan.components, previewBlend(s, plan.components, plan.opts), p.id)!;
+      got[nm] = { est: k.est, sigma: k.sigma };
+    }
+    expect(got).toEqual({ '김포 싱글그레인 셰리캐스크': { est: 80.1, sigma: 9.4 }, '김포 스위트': { est: 82.6, sigma: 9.4 } });
   });
 });

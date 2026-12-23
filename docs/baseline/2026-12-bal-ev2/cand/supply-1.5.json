@@ -1,0 +1,34 @@
+{
+ "supply.eventChance": {
+  "easy": 1,
+  "hard": 1.5
+ },
+ "supply.eventMagnitude": {
+  "easy": 1,
+  "hard": 1
+ },
+ "supply.eventDuration": {
+  "easy": 1,
+  "hard": 1
+ },
+ "supply.windfallSize": {
+  "easy": 1,
+  "hard": 1
+ },
+ "supply.forecastMonths": {
+  "easy": 1,
+  "hard": 1
+ },
+ "supply.forecastCertainty": {
+  "easy": 1,
+  "hard": 1
+ },
+ "supply.priceWalkSigma": {
+  "easy": 1,
+  "hard": 1
+ },
+ "supply.caskLead": {
+  "easy": 1,
+  "hard": 1
+ }
+}

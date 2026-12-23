@@ -1,0 +1,9 @@
+commit 836a8479c2765d393221126829c2a85f96d87eec (src · scripts = afc75cca) start 2026-12-09T01:54:14Z
+x0r-X0R-hfinance-standard rc=0 220s | DIFF=custom:222223 XR=1 ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-laborMul-standard rc=0 336s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-laborMul.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-loanRate-standard rc=0 338s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-loanRate.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-loanGrace-standard rc=0 340s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-loanGrace.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-loanLimit-standard rc=0 340s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-loanLimit.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-wageDrift-standard rc=0 273s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-wageDrift.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+x0r-X0RD-fin-eventChance-standard rc=0 239s | DIFF=custom:222223 KNOB_CAND=docs/baseline/2026-12-bal-t6fin/cand/fin-eventChance.json XR=1 P8_POLICY=D ONLY=X0 TIER=standard XR_BREAKDOWN=log npx tsx scripts/experiments/mgt-x0r.ts 40 180
+end 2026-12-09T02:03:49Z

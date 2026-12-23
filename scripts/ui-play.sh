@@ -9,6 +9,6 @@ OUT=$(mktemp -d)
 DUMP=$OUT DUMP_EVERY=$EVERY DUMP_SEED=$SEED P8=1 TIER=$TIER ONLY=X0 AUTORESTOCK=1 npx tsx scripts/experiments/mvp-human.ts "$SEED" 180 >/dev/null
 npm run -s build >/dev/null 2>&1
 npx vite preview --port 4317 --strictPort >/dev/null 2>&1 & PREVIEW=$!
-trap 'kill $PREVIEW 2>/dev/null; rm -rf "$OUT"' EXIT
+trap 'kill $PREVIEW 2>/dev/null || true; rm -rf "$OUT"' EXIT  # set -e가 trap 안에도 걸린다 — 미리보기가 먼저 끝나 kill이 실패하면 REACH_OK인데도 종료 코드가 1이 되었다
 for _ in $(seq 30); do curl -s -o /dev/null http://localhost:4317/ && break; sleep 0.5; done
 node scripts/ui-reach.cjs http://localhost:4317/ "$OUT"/bot-*.json --advance --widths 1280

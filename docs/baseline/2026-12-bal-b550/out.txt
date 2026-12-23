@@ -1,0 +1,134 @@
+## 0. 검산 · 동결 대비
+
+### 0.1 판정 봇 12칸 시드 1 ~ 40 = s543n raw(main b860d6a1 · 마이크로 문턱 26.8)
+
+(그 사이 캠페인 출력에 닿는 변경은 [결정 #550] 마이크로 S 문턱 하나 — 표준은 줄 전체, 마이크로는 `v.sTarget` · `v.grade`를 뺀 나머지가 같아야 한다)
+
+- X0-R standard easy: 줄 전체 40/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [0.0]
+- X0-R standard normal: 줄 전체 40/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [0.0]
+- X0-R standard hard: 줄 전체 40/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [0.0]
+- X0-R micro easy: 줄 전체 0/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [-0.4]
+- X0-R micro normal: 줄 전체 0/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [-0.4]
+- X0-R micro hard: 줄 전체 0/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [-0.4]
+- X0RD standard easy: 줄 전체 40/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [0.0]
+- X0RD standard normal: 줄 전체 40/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [0.0]
+- X0RD standard hard: 줄 전체 40/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [0.0]
+- X0RD micro easy: 줄 전체 0/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [-0.4]
+- X0RD micro normal: 줄 전체 0/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [-0.4]
+- X0RD micro hard: 줄 전체 0/40 · sTarget · grade 뺀 나머지 40/40 · sTarget 차(억) [-0.4]
+
+### 0.2 동결(ecb6623d) raw와 맞대기 — mgt-x0r는 `ca`를 빼고, 나머지는 파일 바이트로
+
+(mgt-x0r · mvp-human · mvp-survival은 `newScenarioGame`(v16)으로 시작해 [결정 #540] ~ #544 · #547이 닿으므로 다른 것이 예상값이다. balance-sim은 `newGame`이라 닿지 않아 같아야 한다)
+
+- x0r X0-R standard easy: `ca` 뺀 #G 0/40 같음
+- x0r X0-R standard normal: `ca` 뺀 #G 0/40 같음
+- x0r X0-R standard hard: `ca` 뺀 #G 0/40 같음
+- x0r X0-R micro easy: `ca` 뺀 #G 0/40 같음
+- x0r X0-R micro normal: `ca` 뺀 #G 0/40 같음
+- x0r X0-R micro hard: `ca` 뺀 #G 0/40 같음
+- x0r X0RD standard easy: `ca` 뺀 #G 0/40 같음
+- x0r X0RD standard normal: `ca` 뺀 #G 0/40 같음
+- x0r X0RD standard hard: `ca` 뺀 #G 0/40 같음
+- x0r X0RD micro easy: `ca` 뺀 #G 0/40 같음
+- x0r X0RD micro normal: `ca` 뺀 #G 0/40 같음
+- x0r X0RD micro hard: `ca` 뺀 #G 0/40 같음
+- x0r R1 standard: `ca` 뺀 #G 0/40 같음
+- x0r R1 micro: `ca` 뺀 #G 0/40 같음
+- x0r R3 standard: `ca` 뺀 #G 0/40 같음
+- x0r R3 micro: `ca` 뺀 #G 0/40 같음
+- p8-X-standard: stdout 바이트 **다름**
+- p8-D-standard: stdout 바이트 **다름**
+- surv-standard: stdout 바이트 **다름**
+- p8-X-micro: stdout 바이트 **다름**
+- p8-D-micro: stdout 바이트 **다름**
+- surv-micro: stdout 바이트 **다름**
+- sbx-KR: stdout 같음 · 진단 같음
+- sbx-KR-andong: stdout 같음 · 진단 같음
+- sbx-KR-jeju: stdout 같음 · 진단 같음
+- sbx-JP: stdout 같음 · 진단 같음
+- sbx-JP-kansai: stdout 같음 · 진단 같음
+- sbx-JP-hokkaido: stdout 같음 · 진단 같음
+- sbx-TW: stdout 같음 · 진단 같음
+- sbx-TW-kinmen: stdout 같음 · 진단 같음
+
+### 0.3 예비 통 · 문턱 assert
+
+- X0-R standard easy: 6통 40/40 · short 0
+- X0-R standard normal: 6통 40/40 · short 0
+- X0-R standard hard: 6통 40/40 · short 0
+- X0-R micro easy: 6통 40/40 · short 0
+- X0-R micro normal: 6통 40/40 · short 0
+- X0-R micro hard: 6통 40/40 · short 0
+- X0RD standard easy: 6통 40/40 · short 0
+- X0RD standard normal: 6통 40/40 · short 0
+- X0RD standard hard: 6통 40/40 · short 0
+- X0RD micro easy: 6통 40/40 · short 0
+- X0RD micro normal: 6통 40/40 · short 0
+- X0RD micro hard: 6통 40/40 · short 0
+- assert 최소 sTarget ≥ 지금 값(20.3 · 26.4억): 통과
+
+## 1. F-MVP 판정 봇(mgt-x0r · 40시드 · 180개월) — 괄호는 동결(괄호 없는 칸은 동결과 같은 값)
+
+| 봇 | 규모 | 난이도 | 승리 | 파산 | S | 판정 달 중앙 | 판정 순자산 중앙(억) |
+|---|---|---|---|---|---|---|---|
+| X0-R | standard | easy | 40/40 | 0/40 |30/40 (33/40) |145.0 (146.0) |24.36 (24.48) |
+| X0-R | standard | normal | 40/40 | 0/40 |9/40 (7/40) |145.0 (146.0) |18.99 (18.56) |
+| X0-R | standard | hard | 40/40 | 0/40 | 0/40 |145.0 (146.0) |15.71 (14.02) |
+| X0-R | micro | easy | 40/40 | 0/40 |30/40 (34/40) |145.0 (146.0) |30.56 (30.30) |
+| X0-R | micro | normal | 40/40 | 0/40 |10/40 (5/40) |145.0 (146.0) |25.65 (24.30) |
+| X0-R | micro | hard | 40/40 | 0/40 |0/40 (1/40) |145.0 (146.0) |21.42 (20.58) |
+| X0RD | standard | easy | 40/40 | 0/40 |30/40 (33/40) |145.0 (146.0) |26.10 (25.62) |
+| X0RD | standard | normal | 40/40 | 0/40 |14/40 (20/40) |145.0 (146.0) |21.10 (21.01) |
+| X0RD | standard | hard | 36/40 | 4/40 | 8/40 |145.0 (146.0) |18.84 (17.51) |
+| X0RD | micro | easy | 40/40 | 0/40 |29/40 (33/40) |145.0 (146.0) |31.65 (32.02) |
+| X0RD | micro | normal | 40/40 | 0/40 |17/40 (20/40) |145.0 (146.0) |27.29 (27.98) |
+| X0RD | micro | hard | 40/40 | 0/40 |5/40 (11/40) |145.0 (146.0) |24.24 (23.74) |
+| R1 X0(XR=0) | standard | normal | 40/40 | 0/40 |20/40 (13/40) |151.0 (150.5) |20.57 (19.79) |
+| R1 X0(XR=0) | micro | normal | 40/40 | 0/40 |28/40 (16/40) |150.5 (151.0) |27.37 (26.51) |
+| R3 X0-R + 주문 · 랙 | standard | normal | 40/40 | 0/40 |21/40 (25/40) |145.0 (146.0) |23.33 (23.08) |
+| R3 X0-R + 주문 · 랙 | micro | normal | 40/40 | 0/40 |19/40 (21/40) |145.0 (146.0) |28.96 (28.06) |
+
+두 봇 평균 S(Normal · /40): standard 11.5 · micro 13.5 — 40판이라 띠 판정은 하지 않는다(문턱은 s543n 400판으로 정함)
+
+## 2. 방향 E ≥ N ≥ H · 붕괴 문턱 ㄴ(40판: Hard 파산 ≤ Normal + 6 · 승리 ≥ 32)
+
+| 봇 | 규모 | 파산 E · N · H | S E · N · H | 방향 | Hard 파산 · 승리 | ㄴ |
+|---|---|---|---|---|---|---|
+| X0-R | standard | 0 · 0 · 0 | 30 · 9 · 0 | 지킴 | 0 · 40 | 안 |
+| X0-R | micro | 0 · 0 · 0 | 30 · 10 · 0 | 지킴 | 0 · 40 | 안 |
+| X0RD | standard | 0 · 0 · 4 | 30 · 14 · 8 | 지킴 | 4 · 36 | 안 |
+| X0RD | micro | 0 · 0 · 0 | 29 · 17 · 5 | 지킴 | 0 · 40 | 안 |
+
+## 3. 참고 — 사람 설정 (b) Normal(XR_HUMANSET=85 · 3개월분 자동 납품 · XR_AR=1)
+
+| 봇 | 규모 | 난이도 | 승리 | 파산 | S | 판정 달 중앙 | 판정 순자산 중앙(억) | 예비 통 6 |
+|---|---|---|---|---|---|---|---|---|
+| X0-R | standard | normal | 40/40 | 0/40 | 0/40 | 145.0 | 15.44 | 40/40 |
+| X0-R | micro | normal | 40/40 | 0/40 | 0/40 | 145.0 | 21.09 | 40/40 |
+| X0RD | standard | normal | 40/40 | 0/40 | 0/40 | 145.0 | 11.77 | 40/40 |
+| X0RD | micro | normal | 40/40 | 0/40 | 0/40 | 145.0 | 19.29 | 40/40 |
+
+## 4. F-MVP 보조 · F-SBX — 동결과 바이트가 같은 파일은 동결 `out.txt` 값 그대로다. 다른 파일만 아래에 주요 칸을 새 값 (동결)로 적는다
+
+| 묶음 | 정책 | 파산 | 15년 순자산 평균 | 순자산 목표 달성 | 승리 (95% CI) |
+|---|---|---|---|---|---|
+| p8-X-standard | X12F | 0/40 (—) | 42.53억 (41.62억) | 40/40 | 40/40 (91%~100%) |
+| p8-X-standard | X13F | 0/40 (—) | 46.71억 (45.07억) | 40/40 | 40/40 (91%~100%) |
+| p8-X-standard | X7F | 21/40 (77월) (19/40 (77월)) | 24.46억 (23.56억) | 12/40 (11/40) | 19/40 (33%~63%) (21/40 (37%~67%)) |
+| p8-X-standard | X22F | 0/40 (—) | 21.70억 (20.75억) | 3/40 (0/40) | 40/40 (91%~100%) |
+| p8-D-standard | D0F | 0/40 (—) | 27.54억 (25.62억) | 36/40 (30/40) | 40/40 (91%~100%) |
+| p8-D-standard | D2F | 4/40 (90월) (7/40 (88월)) | 13.92억 (12.96억) | 0/40 | 36/40 (77%~96%) (33/40 (68%~91%)) |
+| p8-X-micro | X12F | 0/40 (—) | 40.19억 (38.94억) | 40/40 | 40/40 (91%~100%) |
+| p8-X-micro | X13F | 0/40 (—) | 42.62억 (41.63억) | 40/40 | 40/40 (91%~100%) |
+| p8-X-micro | X7F | 1/40 (91월) (2/40 (88월)) | 33.01억 (32.43억) | 39/40 (38/40) | 39/40 (87%~100%) (38/40 (83%~99%)) |
+| p8-X-micro | X22F | 0/40 (—) | 29.74억 (29.29억) | 40/40 | 40/40 (91%~100%) |
+| p8-D-micro | D0F | 0/40 (—) | 35.63억 (34.18억) | 40/40 | 40/40 (91%~100%) |
+| p8-D-micro | D2F | 0/40 (—) | 21.48억 (19.62억) | 40/40 (39/40) | 40/40 (91%~100%) |
+
+- surv-standard 새: `SUMMARY | MVP:standard:loan0:visitor0 | 목표(×3) 달성 0 · 38 · 40 · 0 | 0/40 · 0/40 · 0/40 · 0/40 | 몰트 위주 40 | 8.95억 · 26.75억 · 31.72억 · 17.22억 | 12 · 12 · 12 · 12`
+  - 동결: `SUMMARY | MVP:standard:loan0:visitor0 | 목표(×3) 달성 0 · 39 · 40 · 0 | 0/40 · 0/40 · 0/40 · 0/40 | 몰트 위주 40 | 8.73억 · 26.65억 · 31.84억 · 16.70억 | 15 · 15 · 14 · 14`
+
+- surv-micro 새: `SUMMARY | MVP:micro:loan0:visitor0 | 목표(×3) 달성 40 · 40 · 40 · 40 | 0/40 · 0/40 · 0/40 · 0/40 | 몰트 위주 39 · 균형 1 | 18.00억 · 28.67억 · 31.74억 · 19.85억 | 12 · 12 · 12 · 12`
+  - 동결: `SUMMARY | MVP:micro:loan0:visitor0 | 목표(×3) 달성 40 · 40 · 40 · 40 | 0/40 · 0/40 · 0/40 · 0/40 | 몰트 위주 40 | 17.92억 · 28.40억 · 31.53억 · 19.45억 | 15 · 15 · 14 · 14`
+- (위에 줄이 없으면 모두 동결과 같다)

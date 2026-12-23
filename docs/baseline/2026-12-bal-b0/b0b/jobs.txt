@@ -1,0 +1,8 @@
+surv-standard|MVP=standard npx tsx scripts/experiments/mvp-survival.ts 40 180
+surv-micro|MVP=micro npx tsx scripts/experiments/mvp-survival.ts 40 180
+p8-X12F13F-standard|P8=1 METRICS=1 TIER=standard ONLY=X12F,X13F npx tsx scripts/experiments/mvp-human.ts 40 180
+p8-X12F13F-micro|P8=1 METRICS=1 TIER=micro ONLY=X12F,X13F npx tsx scripts/experiments/mvp-human.ts 40 180
+p8-F-standard|P8=1 METRICS=1 TIER=standard ONLY=X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+p8-F-micro|P8=1 METRICS=1 TIER=micro ONLY=X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+dv-F-standard|P8=1 DV=1 METRICS=1 TIER=standard ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+dv-F-micro|P8=1 DV=1 METRICS=1 TIER=micro ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180

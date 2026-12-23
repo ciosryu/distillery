@@ -1,0 +1,10 @@
+commit 6c1e1e583b8205228a2c651d8d714be0eef0e82b start 2026-12-09T09:05:48Z
+sbx-KR-andong rc=0 555s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR andong
+sbx-KR-jeju rc=0 565s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR jeju
+sbx-KR rc=0 620s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all KR
+sbx-JP rc=0 807s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP
+sbx-TW rc=0 505s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW
+sbx-TW-kinmen rc=0 493s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all TW kinmen
+sbx-JP-hokkaido rc=0 743s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP hokkaido
+sbx-JP-kansai rc=0 759s | METRICS=1 npx tsx scripts/balance-sim.ts 40 120 all JP kansai
+end 2026-12-09T09:27:42Z

@@ -1,0 +1,19 @@
+commit 06c83051eee9acfb1ab7b10d11abf8abcc86e1a3 start 2026-12-09T09:41:14Z
+x0r-X0RD-normal-micro-d0.75-fut-80 rc=0 635s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=micro DRAIN_MIN=0.75 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-micro-d0.6-fut-80 rc=0 643s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=micro DRAIN_MIN=0.6 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-standard-d0.6-fut-80 rc=0 699s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=standard DRAIN_MIN=0.6 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-standard-d0.75-fut-80 rc=0 712s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=standard DRAIN_MIN=0.75 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-standard-d0.8-fut-80 rc=0 723s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=standard DRAIN_MIN=0.8 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-normal-micro-d0.8-fut-80 rc=0 665s | XR=1 ONLY=X0 XR_BREAKDOWN=log P8_POLICY=D TIER=micro DRAIN_MIN=0.8 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-micro-d0.6-fut-80 rc=0 644s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro DRAIN_MIN=0.6 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-standard-d0.6-fut-80 rc=0 715s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard DRAIN_MIN=0.6 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-standard-d0.6-fut-80 rc=0 564s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=standard DRAIN_MIN=0.6 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-micro-d0.6-fut-80 rc=0 641s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro DRAIN_MIN=0.6 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-micro-d0.75-fut-80 rc=0 657s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro DRAIN_MIN=0.75 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-standard-d0.75-fut-80 rc=0 705s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard DRAIN_MIN=0.75 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-standard-d0.75-fut-80 rc=0 635s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=standard DRAIN_MIN=0.75 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-micro-d0.75-fut-80 rc=0 640s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro DRAIN_MIN=0.75 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-micro-d0.8-fut-80 rc=0 650s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=micro DRAIN_MIN=0.8 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-easy-standard-d0.8-fut-80 rc=0 698s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=easy P8_POLICY=D TIER=standard DRAIN_MIN=0.8 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-standard-d0.8-fut-80 rc=0 622s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=standard DRAIN_MIN=0.8 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180
+x0r-X0RD-hard-micro-d0.8-fut-80 rc=0 609s | XR=1 ONLY=X0 XR_BREAKDOWN=log DIFF=hard P8_POLICY=D TIER=micro DRAIN_MIN=0.8 YOUNG_SPLIT=future npx tsx scripts/experiments/mgt-x0r.ts 80 180

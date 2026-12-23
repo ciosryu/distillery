@@ -8,6 +8,7 @@ import { outboundLogistics } from './sites';
 import { DUTY_FREE, dutyFreeDemand, dutyFreeEditionAppeal } from './dutyFree';
 import { agePerception, isWhiskyCategory } from './blending';
 import { overhangFactor, retailCapacityCases, RETAIL } from './retail';
+import { rulesVersionOf } from './rules'; // [결정 #543] p74 — 옛 판은 옛 동작
 import { ownershipOversold, OWNERSHIP } from './investment';
 import { clamp } from './flavor';
 import { hexOf } from './blendRadar';
@@ -544,7 +545,10 @@ export function runSales(s: GameState, _rng: Rng, monthOfYear: number, report?: 
   const exportD = new Map(active.map((e) => [e, exportDemands(s, e)]));
   const wants: { p: Product; demand: number; want: number }[] = [];
   for (const p of s.commerce.products) {
-    if (p.stockBottles <= 0) { p.lastMonthSold = 0; p.salesEma = (p.salesEma ?? 0) * 0.7; continue; }
+    // [결정 #543] 품절 달에는 판매 평균(`salesEma`)을 줄이지 않는다 — 줄이면 다시 채운 달 적체 배수(`overhangFactor`) · 자동 가격 재고 개월이
+    // 「팔리지 않는 제품」으로 읽어 수요를 최대 ×0.6까지 깎았다(오너 판 「다시 채우면 안 팔린다」). 이달 판매 0은 `lastMonthSold`에 남는다
+    // [결정 #546] 옛 판(legacy-v15)은 옛 동작 그대로(×0.7 — 옛 판 보존 · X0L 바이트 동일, architecture §10)
+    if (p.stockBottles <= 0) { p.lastMonthSold = 0; if (rulesVersionOf(s) === 'legacy-v15') p.salesEma = (p.salesEma ?? 0) * 0.7; continue; }
     const demand = Math.round(domestic.get(p.id)!.demandBottles * salesNoise(s, noiseKeyOf(p)));
     wants.push({ p, demand, want: Math.min(p.stockBottles, demand) });
   }

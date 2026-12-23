@@ -1,0 +1,18 @@
+commit 05b829bee603705c8e118bc52169cf88a61ceeba start 2026-12-10T04:55:45Z
+c7-KR-jeju rc=0 381s
+c7-KR-andong rc=0 389s
+c7-KR rc=0 472s
+c7-JP rc=0 534s
+c7-TW rc=0 358s
+c7-TW-kinmen rc=0 351s
+c7-JP-kansai rc=0 539s
+c7-JP-hokkaido rc=0 531s
+c5-KR rc=0 406s
+c5-KR-andong rc=0 356s
+c5-KR-jeju rc=0 364s
+c5-JP rc=0 524s
+c5-TW rc=0 359s
+c5-JP-hokkaido rc=0 505s
+c5-JP-kansai rc=0 534s
+c5-TW-kinmen rc=0 340s
+end 2026-12-10T05:25:29Z

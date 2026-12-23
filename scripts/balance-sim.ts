@@ -9,9 +9,12 @@ import { EQUIPMENT } from '../src/sim/content/catalog';
 import { EXPORT_MARKETS, EXPORT_SALES } from '../src/sim/content/exports';
 import type { ExportMarketId } from '../src/sim/types';
 import { applyDifficulty, applyMgtKnobs, mgtPolicy } from './experiments/mgtKnobs';
+import { applyMktKnobs } from './experiments/mktKnobs';
+// 확인 시드(#519): SEED_FROM=41 이면 시드 41부터 「시드수」개 — 기본 1(끄면 출력 그대로)
 // TECH-02 판정 도구 통일 (MGT AP3-MGT-1, ARCH 검토): METRICS=1 이면 게임 순자산(progress.netWorth — MVP 판정·P8과 같은 정의)으로 센 1위 분포를 덧붙인다. 기본 출력은 그대로
 import { netWorth as gameNetWorth } from '../src/sim/progress';
 applyMgtKnobs(); // MGT 실험 손잡이 (T-0) — 환경 변수가 없으면 아무 일도 하지 않는다
+applyMktKnobs(); // MKT 실험 손잡이(PRICE_K · RHO · MARKET — bal-plan §4.1 · [결정 #488]) — 환경 변수가 없으면 아무 일도 하지 않는다
 const EQUIPMENT_KIND = (id: string) => EQUIPMENT[id]?.kind;
 
 const SEEDS = Number(process.argv[2] ?? 12);
@@ -57,7 +60,52 @@ let siteMode = false;
 let retailBuffer = 0;
 const DF_SOUVENIR_BOTTLES = Number(process.env.DF_SOUVENIR_BOTTLES ?? 300);
 
-const act = (s: GameState, a: Action) => applyAction(s, a).state;
+/** LEAN=loose|strict ([결정 #503] · P-BAL-15 — Q6 「게임의 붕괴 대 대본의 약함」을 가르는 시험용 · 기본 꺼짐 · 끄면 바이트 같음).
+ *  보는 것: 지난 6개월 영업 현금흐름(`operatingCash`) 평균이 적자일 때 「버틸 개월」 = 현금 ÷ 월 적자. 6개월 차부터 매달 다시 본다.
+ *  loose: 버틸 개월 < 12면 긴축 — 마케팅 0 · 설비 구입 · 채용 · 중개 통 구입 · 재탄화를 멈춘다(생산 · 통 · 대출 · 수출은 그대로).
+ *  strict: 버틸 개월 < 24면 긴축 — loose 전부 + 몰트 배치를 월 3까지 줄인다. 긴축이 풀리면 마케팅 · 몰트 배치를 되돌린다 */
+const LEAN = process.env.LEAN as 'loose' | 'strict' | undefined;
+if (LEAN && LEAN !== 'loose' && LEAN !== 'strict') throw new Error(`LEAN=${LEAN} — loose · strict 중 하나`);
+/** SEED_FROM=<정수 ≥ 1> ([결정 #519] ① · 확인 시드용 · 기본 꺼짐 · 끄면 바이트 같음): 시드를 1부터가 아니라 이 값부터 「시드수」개 돌린다(예: `SEED_FROM=41 … 40` = 시드 41 ~ 80).
+ *  켜면 출력 앞쪽에 시드 범위 한 줄을 덧붙인다. 시드마다의 판은 시작점과 무관하다(같은 시드 = 같은 판) */
+const SEED_FROM = process.env.SEED_FROM != null ? Number(process.env.SEED_FROM) : 1;
+if (!(Number.isInteger(SEED_FROM) && SEED_FROM >= 1)) throw new Error(`SEED_FROM=${process.env.SEED_FROM} — 1 이상의 정수`);
+if (process.env.SEED_FROM != null) console.log(`시드 범위 = ${SEED_FROM} ~ ${SEED_FROM + SEEDS - 1}`);
+const START_CASH = process.env.START_CASH != null ? Number(process.env.START_CASH) : undefined;
+if (START_CASH != null && !(START_CASH > 0)) throw new Error(`START_CASH=${process.env.START_CASH} — 0보다 큰 원 단위 수`);
+const LEAN_RUNWAY = LEAN === 'strict' ? 24 : 12;
+const LEAN_MALT = 3;
+const LEAN_BLOCK = new Set<Action['type']>(['buyEquipment', 'hire', 'buyBrokerCask', 'rechar']);
+let leanOn = false;
+let leanMonths = 0;
+let leanFirst = -1;
+const leanSaved = new Map<string, number>();
+const isMaltRecipe = (s: GameState, id: string) => s.production.recipes.find((r) => r.id === id)?.kind === 'malt';
+const act = (s: GameState, a: Action) => {
+  if (leanOn) {
+    if (LEAN_BLOCK.has(a.type)) return s;
+    if (a.type === 'setMarketing' && a.amount > 0) return s;
+    if (LEAN === 'strict' && a.type === 'setOrder' && isMaltRecipe(s, a.recipeId) && a.batchesPerMonth > LEAN_MALT) { leanSaved.set(a.recipeId, a.batchesPerMonth); a = { ...a, batchesPerMonth: LEAN_MALT }; }
+  }
+  return applyAction(s, a).state;
+};
+function leanStep(s: GameState): GameState {
+  const rs = s.history.reports.slice(-6);
+  const burn = rs.length < 6 ? 0 : -rs.reduce((t, r) => t + (r.operatingCash ?? r.netCash), 0) / 6;
+  const on = burn > 0 && s.finance.cash / burn < LEAN_RUNWAY;
+  if (on && !leanOn) {
+    s = applyAction(s, { type: 'setMarketing', amount: 0 }).state;
+    if (LEAN === 'strict') for (const o of s.production.orders) if (isMaltRecipe(s, o.recipeId) && o.batchesPerMonth > LEAN_MALT) { leanSaved.set(o.recipeId, o.batchesPerMonth); s = applyAction(s, { type: 'setOrder', recipeId: o.recipeId, batchesPerMonth: LEAN_MALT }).state; }
+    if (leanFirst < 0) leanFirst = s.month;
+  } else if (!on && leanOn) {
+    s = applyAction(s, { type: 'setMarketing', amount: 5_000_000 }).state; // start()의 값
+    for (const [id, b] of leanSaved) if (s.production.orders.some((o) => o.recipeId === id)) s = applyAction(s, { type: 'setOrder', recipeId: id, batchesPerMonth: b }).state;
+    leanSaved.clear();
+  }
+  leanOn = on;
+  if (on) leanMonths++;
+  return s;
+}
 const stockOf = (s: GameState, cat: ProductCategory) => s.commerce.products.filter((p) => p.category === cat && !p.dutyFreeOnly).reduce((t, p) => t + p.stockBottles, 0);
 /** 지역마다 프리셋 이름이 다르므로 kind(+피트 여부)로 첫 레시피를 찾는다 */
 const recipeOf = (s: GameState, kind: SpiritKind) => s.production.recipes.find((r) => r.kind === kind && !r.mashBill.some((m) => m.ingredientId === 'malt_peated'));
@@ -96,10 +144,10 @@ function fillMalt(s: GameState, maxLPA = Infinity, kind: 'malt' | 'grain' = 'mal
     if (budget <= 0) break;
     const lpa = Math.min(budget, lot.volumeL * lot.abv);
     const need = Math.ceil(lpa / (200 * 0.635));
-    const empty = s.inventory.casks.filter((c) => !c.contents && !c.contamination);
+    const empty = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown);
     // v1.0: 쿠퍼리지 주문은 2개월 걸리므로 모자라면 스팟으로 메운다(웃돈·골빈 통 위험)
     if (empty.length < need && s.finance.cash > 100_000_000) s = act(s, { type: 'buySpotCasks', caskType: 'ex_bourbon_barrel', qty: need - empty.length });
-    s = act(s, { type: 'fillCasks', lotId: lot.id, caskIds: s.inventory.casks.filter((c) => !c.contents && !c.contamination).slice(0, need).map((c) => c.id), entryAbv: 0.635 });
+    s = act(s, { type: 'fillCasks', lotId: lot.id, caskIds: s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown).slice(0, need).map((c) => c.id), entryAbv: 0.635 });
     budget -= lpa;
   }
   return s;
@@ -220,9 +268,9 @@ function exportPolicy(s: GameState, strategy: Strategy): GameState {
 }
 
 function operations(s: GameState, strategy: Strategy): GameState {
-  // 비운 오염 통은 재탄화해서 다시 쓴다
-  for (const c of s.inventory.casks.filter((x) => !x.contents && x.contamination && x.recharCount < 2)) if (s.finance.cash > 100_000_000) s = act(s, { type: 'rechar', caskId: c.id });
-  const empty = s.inventory.casks.filter((c) => !c.contents && !c.contamination).length + s.inventory.caskOrders.reduce((t, o) => t + o.qty, 0);
+  // 비운 오염 통은 재탄화해서 다시 쓴다 — 아는 오염만([P-BAL-7] · balance-spec §10 PlayerView · v16 판의 통입 규칙 `actions.prod.ts`와 같다. 숨은 `contamination`은 플레이어가 못 본다)
+  for (const c of s.inventory.casks.filter((x) => !x.contents && x.contaminationKnown && x.recharCount < 2)) if (s.finance.cash > 100_000_000) s = act(s, { type: 'rechar', caskId: c.id });
+  const empty = s.inventory.casks.filter((c) => !c.contents && !c.contaminationKnown).length + s.inventory.caskOrders.reduce((t, o) => t + o.qty, 0);
   // 오사카·교토 입지 전략: 싼 미즈나라 캐스크로 인센스 프리미엄을 노린다 (결정 #86)
   const caskType = siteMode && SITE_KEY === 'JP/kansai' && process.env.SITE_NO_MIZ !== '1' ? 'mizunara_hogshead' : 'ex_bourbon_barrel';
   if (empty < 12 && s.finance.cash > 150_000_000) s = act(s, { type: 'buyCasks', caskType, qty: 12 });
@@ -525,7 +573,7 @@ function diag(strategy: Strategy, seed: number, s: GameState): void {
   const cash = s.history.reports.map((r) => Math.round(r.cashEnd / 1e6));
   const firstNeg = cash.findIndex((c) => c < 0);
   console.error(JSON.stringify({
-    strategy, seed, region: REGION, site: SITE ?? null, bankrupt: s.status === 'bankrupt', endMonth: s.month, firstNeg,
+    strategy, seed, region: REGION, site: SITE ?? null, bankrupt: s.status === 'bankrupt', endMonth: s.month, firstNeg, ...(LEAN ? { lean: LEAN, leanMonths, leanFirst } : {}), ...(START_CASH != null ? { startCash: START_CASH } : {}),
     cash, rev: s.history.reports.map((r) => Math.round(r.revenue / 1e6)), spot: s.history.reports.map((r) => Math.round((r.spotBulkRevenue ?? 0) / 1e6)), bulkRev: s.history.reports.map((r) => Math.round(r.bulkRevenue / 1e6)), debt: s.history.reports.map((r) => Math.round(((r.expenses.principal ?? 0) + (r.expenses.interest ?? 0)) / 1e6)),
     loans: s.finance.loans.map((l) => ({ id: l.offerId, bal: Math.round(l.balance / 1e6), start: l.startMonth, pay: Math.round(l.monthlyPayment / 1e6), grace: l.graceMonths })), investorShare: s.finance.investorShare,
     y1_3: sumBy(0, 36), y4_5: sumBy(36, 60), all: sumBy(0, s.month),
@@ -564,11 +612,14 @@ function diag(strategy: Strategy, seed: number, s: GameState): void {
 interface Result { strategy: Strategy; bankrupt: boolean; minCash: number; netWorth: number; bookWorth: number; gameWorth: number; firstPositive: number; y5retail: number; y5bulk: number; exportShare: number; markets: number }
 
 function play(strategy: Strategy, seed: number): Result {
-  let s = applyDifficulty(newGame({ seed, region: REGION, site: SITE })); // DIFF=(F6c, MGT) — 없으면 그대로
+  // START_CASH=<원> ([결정 #503] · P-BAL-15 시작 현금 축 — 캠페인 mvp_kr 8억 대 샌드박스 5억을 가른다 · 측정만 · 없으면 그대로)
+  let s = applyDifficulty(newGame({ seed, region: REGION, site: SITE, ...(START_CASH != null ? { startingCash: START_CASH } : {}) })); // DIFF=(F6c, MGT) — 없으면 그대로
   closedMarkets = new Set();
   exportLog = [];
   let lo = s.finance.cash;
+  leanOn = false; leanMonths = 0; leanFirst = -1; leanSaved.clear();
   for (let m = 0; m < MONTHS && s.status === 'running'; m++) {
+    if (LEAN) s = leanStep(s);
     s = advanceMonth(mgtPolicy(policy(s, strategy)));
     lo = Math.min(lo, s.finance.cash);
   }
@@ -611,7 +662,7 @@ const tallyTie = (rs: Result[], into: Record<string, number>) => {
   const winners = rs.filter((r) => !r.bankrupt && r.netWorth >= (best.netWorth >= 0 ? best.netWorth * TIE_BAND : best.netWorth / TIE_BAND));
   for (const w of winners) into[w.strategy] = (into[w.strategy] ?? 0) + 1 / winners.length;
 };
-for (let seed = 1; seed <= SEEDS; seed++) {
+for (let seed = SEED_FROM; seed < SEED_FROM + SEEDS; seed++) {
   const rs = list.map((st) => play(st, seed));
   rs.forEach((r) => results[r.strategy].push(r));
   tally(rs, 'netWorth', wins);

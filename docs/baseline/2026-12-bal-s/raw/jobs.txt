@@ -1,0 +1,2 @@
+g-X-standard|XR=0 ONLY=X12F,X13F,X22F,X7F TIER=standard npx tsx scripts/experiments/mgt-x0r.ts 40 180
+g-X-micro|XR=0 ONLY=X12F,X13F,X22F,X7F TIER=micro npx tsx scripts/experiments/mgt-x0r.ts 40 180

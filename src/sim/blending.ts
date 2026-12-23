@@ -604,7 +604,9 @@ export function batchQualityKnown(s: GameState, components: BlendComponent[], p:
   const estB = estimateBlend(s, components);
   if (!estB.fromCasks) return { est: Math.round(p.evaluation.quality * 10) / 10, sigma: 0, reviews: 0, month: s.month, hex: hexOf(p.flavor) };
   const target = restockId ? s.commerce.products.find((x) => x.id === restockId) : undefined;
-  const carried = target ? restockPrior(s, target, recipeSharesOf(s, components)) : undefined;
+  const prior = target ? restockPrior(s, target, recipeSharesOf(s, components)) : undefined;
+  // [결정 #481] 배치에 든 서로 다른 통 수 — 통마다 참 품질이 달라 이어받는 추정의 오차를 τ²/k만큼 넓힌다(bottledQualityKnown)
+  const carried = prior ? { ...prior, casks: Math.max(1, new Set(components.filter((c) => c.source === 'cask' && c.liters > 0).map((c) => c.id)).size) } : undefined;
   return bottledQualityKnown(estB, p.kind ?? 'malt', s.month, carried, bottlingOffset(s, components, p.evaluation.quality));
 }
 

@@ -1,9 +1,9 @@
-import { isActive, monthLabel } from '../../sim';
+import { blockingChoice, isActive, monthLabel } from '../../sim';
 import { useGame } from '../../store/game';
 import { macroDetect, macroForecast } from '../../sim/earlyWarning';
 import { pct } from '../format';
 import { Badge, Button, Card, Empty } from '../kit';
-import { stillDownHint, stillDownLine } from './eventImpact';
+import { rushCashLine, stillDownHint, stillDownLine } from './eventImpact';
 
 /** 시장 상황: 선택 대기 이벤트 · 예보 · 활성 보정치 · 최근 이벤트 */
 export function EventsCard() {
@@ -98,7 +98,7 @@ export function PendingEventChoices() {
               </Button>
             ))}
           </div>
-          <ul className="mt-1 text-xs text-stone-500">{p.choices.map((c, i) => <li key={i}>{c.label}: {c.detail}{i === p.defaultChoice ? ' (고르지 않으면 다음 달 자동 선택)' : ''}</li>)}</ul>
+          <ul className="mt-1 text-xs text-stone-500">{p.choices.map((c, i) => <li key={i}>{c.label}: {c.detail}{i === p.defaultChoice ? (blockingChoice(s)?.id === p.id ? ' (증류기 1대 — 고르기 전에는 진행하지 않는다)' : ' (고르지 않으면 다음 달 자동 선택)') : ''}</li>)}</ul>
           <StillDownNote p={p} />
         </div>
       ))}
@@ -112,5 +112,11 @@ function StillDownNote({ p }: { p: { defId: string; choices: { label: string }[]
   const h = stillDownHint(s, p);
   const line = h && stillDownLine(h, p.choices[h.choice]?.label ?? '일반 수리');
   if (!h || !line) return null;
-  return <p className={`mt-1 text-xs ${h.stills === 1 ? 'font-semibold text-amber-800 dark:text-amber-300' : 'text-stone-500'}`}>{line}</p>;
+  const rush = h.rush && rushCashLine(h, p.choices[h.rush.choice]?.label ?? '긴급 수리');
+  return (
+    <>
+      <p className={`mt-1 text-xs ${h.stills === 1 ? 'font-semibold text-amber-800 dark:text-amber-300' : 'text-stone-500'}`}>{line}</p>
+      {rush && <p className="text-xs text-stone-500">{rush}</p>}
+    </>
+  );
 }

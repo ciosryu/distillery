@@ -1,0 +1,6 @@
+commit 071c8dc0ce5fcf130a362e6a6098b4919d519ea8 start 2026-12-08T04:41:14Z
+verdict-D-micro rc=0 317s | VERDICT=1 P8=1 DV=1 METRICS=1 TIER=micro ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+verdict-D-standard rc=0 330s | VERDICT=1 P8=1 DV=1 METRICS=1 TIER=standard ONLY=D0F,D1F,D2F npx tsx scripts/experiments/mvp-human.ts 40 180
+verdict-X-micro rc=0 590s | VERDICT=1 P8=1 METRICS=1 TIER=micro ONLY=X12F,X13F,X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+verdict-X-standard rc=0 669s | VERDICT=1 P8=1 METRICS=1 TIER=standard ONLY=X12F,X13F,X22F,X7F npx tsx scripts/experiments/mvp-human.ts 40 180
+end 2026-12-08T04:52:23Z
