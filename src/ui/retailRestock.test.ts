@@ -52,4 +52,16 @@ describe('retailRestockFirstMonth — 화면의 「첫 달 최대」 = 엔진 �
     }
     expect(checked).toBeGreaterThan(0);
   });
+  it('위스키는 3 · 6개월을 골라도 엔진 상한(2개월)만큼만 말한다 ([결정 #544])', () => {
+    const s = load();
+    const p = retailRestockers(s, 'whisky')[0];
+    expect(p).toBeDefined();
+    for (const [picked, months] of [[1, 1], [2, 2], [3, 2], [6, 2]] as const) {
+      p.autoRestock = picked;
+      const before = autoRestockTarget({ ...s, commerce: { ...s.commerce, retailContracts: [] } }, p);
+      const after = autoRestockTarget({ ...s, commerce: { ...s.commerce, retailContracts: [contract('whisky', 100)] } }, p);
+      expect(retailRestockFirstMonth(p, 100)).toBe(100 * months);
+      expect(Math.abs(after - before - retailRestockFirstMonth(p, 100))).toBeLessThanOrEqual(1);
+    }
+  });
 });
