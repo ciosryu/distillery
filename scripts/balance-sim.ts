@@ -6,7 +6,7 @@ import { dutyFreeSlotBlocker, fillingCaskLPA, inventoryLoanRoom, inventoryLtv, O
 import { EVENTS } from '../src/sim/content/events';
 import { RETAIL } from '../src/sim/ops';
 import { EQUIPMENT } from '../src/sim/content/catalog';
-import { EXPORT_MARKETS, EXPORT_SALES } from '../src/sim/content/exports';
+import { EXPORT_MARKETS, EXPORT_SALES, ORIGIN_HALO } from '../src/sim/content/exports';
 import type { ExportMarketId } from '../src/sim/types';
 const EQUIPMENT_KIND = (id: string) => EQUIPMENT[id]?.kind;
 
@@ -187,13 +187,15 @@ function exportPolicy(s: GameState, strategy: Strategy): GameState {
   const surplus = EXPORT_NAIVE || process.env.EXPORT_GATE === '0' || acclaimed || s.casks.filter((c) => c.contents?.kind === 'malt' && !c.contents.sourced && c.contents.oakMonths >= 36).length >= Number(process.env.EXPORT_SURPLUS ?? 20);
   // 확장형은 성장 전략이라 남는 재고를 기다리지 않고 해외 판로를 먼저 연다 — 실험 결과 기각, EXPAND_EXPORT=1로만 (§16.25)
   const growth = strategy === 'export' || (strategy === 'expand' && process.env.EXPAND_EXPORT === '1');
+  // 원산지 후광(#114)이 있는 나라(스카치·재패니즈)는 해외가 본업 — 남는 물량을 기다리지 않고 판로를 연다 (HALO_OPEN=0으로 끔)
+  const halo = !!ORIGIN_HALO[s.regionId] && process.env.HALO_OPEN !== '0';
   const MAX = Number(process.env.EXPORT_MAX ?? 3);
   // #101: 수입사 제안이 오면 받는다 — 면세점은 위스키가 나온 뒤(36개월~), 해외는 3년 숙성 재고가 생긴 뒤(48개월~). 동시에 최대 EXPORT_MAX곳
   for (const o of [...(s.exportOffers ?? [])]) {
     if ((s.exports ?? []).length >= MAX) break;
     const from = o.marketId === 'DF' ? 36 : 48;
     const ok = o.marketId === 'DF' ? whisky.length > 0 : aged36;
-    if (closedMarkets.has(o.marketId) || !ok || !(surplus || growth) || s.month < from) continue;
+    if (closedMarkets.has(o.marketId) || !ok || !(surplus || growth || halo) || s.month < from) continue;
     if (s.cash <= o.entryCost + 200_000_000) continue;
     s = act(s, { type: 'acceptExportOffer', offerId: o.id });
     if (!(s.exports ?? []).some((e) => e.marketId === o.marketId)) continue;
@@ -420,10 +422,17 @@ function siteActions(s: GameState): GameState {
   if (site.deals?.includes('filling')) {
     const per = fillingCaskLPA();
     for (const o of [...s.contractOffers]) {
-      if (!o.filling || s.month >= Number(process.env.FILL_UNTIL ?? 48) || s.contracts.some((c) => c.filling)) continue;
+      // 혼합형과 같은 원칙(§16.16): 첫 위스키가 나오기 전(FILL_END개월)에 납품이 끝나는 계약만, 몰트 생산 능력의 절반까지
+      if (!o.filling || s.month + o.termMonths > Number(process.env.FILL_END ?? 36) || s.contracts.some((c) => c.filling) || o.lpaPerMonth > capacityLPA(s, 'malt') * 0.5 || o.style === 'peated' || o.minQuality > 42) continue;
       const casks = Math.ceil((o.lpaPerMonth * o.termMonths) / per);
       if (warehouseCapacity(s) - s.casks.length - casks >= 20 || process.env.FILL_ANY === '1') s = act(s, { type: 'acceptContract', offerId: o.id });
     }
+    // 필링 물량은 자사 숙성분을 깎지 않게 몰트 배치를 그만큼 더 돌린다(배치당 약 70 LPA) — 뉴메이크를 위스키 대신 팔면 LPA당 5배를 잃는다(§16.16)
+    const fill = s.contracts.filter((c) => c.filling).reduce((t, c) => t + c.lpaPerMonth, 0);
+    const malt = rid(s, 'malt');
+    const want = 7 + (process.env.FILL_EXTRA === '0' ? 0 : Math.ceil(fill / 70));
+    const cur = malt && s.orders.find((o) => o.recipeId === malt);
+    if (malt && cur && cur.batchesPerMonth !== want) s = act(s, { type: 'setOrder', recipeId: malt, batchesPerMonth: want });
     if (s.casks.some((c) => c.owner?.filling)) s = growWarehouse(s);
   }
   // 제주: 취수 허가에 막히면 증량 신청
