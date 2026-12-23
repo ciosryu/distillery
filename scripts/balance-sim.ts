@@ -116,7 +116,7 @@ function bottleWhisky(s: GameState): GameState {
   const target = OLD_BOTTLE ? 800 : Math.max(800, whiskyDemandLastMonth(s) * 1.5);
   if (stock >= target) return s;
   const n = OLD_BOTTLE ? 3 : Math.min(10, Math.max(1, Math.ceil((target - stock) / BOTTLES_PER_CASK)));
-  const ready = s.casks.filter((c) => c.contents && c.contents.oakMonths >= 36 && !c.contents.sourced).slice(0, n);
+  const ready = s.casks.filter((c) => c.contents && !c.owner && c.contents.oakMonths >= 36 && !c.contents.sourced).slice(0, n);
   if (!ready.length) return s;
   const comps = ready.map((c) => ({ source: 'cask' as const, id: c.id, liters: c.contents!.volumeL }));
   const opts = { name: `싱글 몰트 ${s.month}`, targetAbv: 0.46, bottleMl: 700, chillFilter: false, packagingId: 'standard' };
@@ -128,7 +128,7 @@ function bottleWhisky(s: GameState): GameState {
 function bridgeSourced(s: GameState): GameState {
   if (s.month >= 42 || stockOf(s, 'whisky') >= 400) return s;
   const minM = Math.max(12, whiskyMinMonths(regionOf(s).whisky));
-  const young = s.casks.find((c) => c.contents && c.contents.kind === 'malt' && !c.contents.sourced && c.contents.oakMonths >= minM);
+  const young = s.casks.find((c) => c.contents && !c.owner && c.contents.kind === 'malt' && !c.contents.sourced && c.contents.oakMonths >= minM);
   // 어린 위스키 출시는 현금이 모자랄 때만 (숙성 재고를 헐값에 파는 셈이므로)
   if (YOUNG && young && s.cash < 200_000_000) {
     const comps = [{ source: 'cask' as const, id: young.id, liters: young.contents!.volumeL }];
@@ -157,7 +157,7 @@ function bottleBlended(s: GameState): GameState {
   if (stock >= target) return s;
   // 그레인 2 + 몰트 1 캐스크 ≈ 40% 700ml 약 1,200병
   const n = OLD_GRAIN ? 1 : Math.min(4, Math.max(1, Math.ceil((target - stock) / 1200)));
-  const aged = (k: 'malt' | 'grain') => s.casks.filter((c) => c.contents && c.contents.kind === k && c.contents.oakMonths >= 36 && !c.contents.sourced);
+  const aged = (k: 'malt' | 'grain') => s.casks.filter((c) => c.contents && !c.owner && c.contents.kind === k && c.contents.oakMonths >= 36 && !c.contents.sourced);
   const g = aged('grain').slice(0, 2 * n);
   const m = aged('malt').slice(0, n);
   if (g.length < 2 || !m.length) return s;
@@ -184,7 +184,7 @@ function exportPolicy(s: GameState, strategy: Strategy): GameState {
   // 공급이 국내 수요에 묶여 있으면 수출은 국내 판매를 빼앗고 현지 비용만 늘린다 (§16.25·§17.2). EXPORT_NAIVE=1이면 이 조건 없이 제안을 받는다
   // 해외 명성(#96)이 0.2를 넘으면(품평회 수상·평론 고득점 뒤) 남는 물량이 없어도 판로를 연다
   const acclaimed = (s.acclaim ?? 0) >= Number(process.env.ACCLAIM_OPEN ?? 0.2);
-  const surplus = EXPORT_NAIVE || process.env.EXPORT_GATE === '0' || acclaimed || s.casks.filter((c) => c.contents?.kind === 'malt' && !c.contents.sourced && c.contents.oakMonths >= 36).length >= Number(process.env.EXPORT_SURPLUS ?? 20);
+  const surplus = EXPORT_NAIVE || process.env.EXPORT_GATE === '0' || acclaimed || s.casks.filter((c) => !c.owner && c.contents?.kind === 'malt' && !c.contents.sourced && c.contents.oakMonths >= 36).length >= Number(process.env.EXPORT_SURPLUS ?? 20);
   // 확장형은 성장 전략이라 남는 재고를 기다리지 않고 해외 판로를 먼저 연다 — 실험 결과 기각, EXPAND_EXPORT=1로만 (§16.25)
   const growth = strategy === 'export' || (strategy === 'expand' && process.env.EXPAND_EXPORT === '1');
   // 원산지 후광(#114)이 있는 나라(스카치·재패니즈)는 해외가 본업 — 남는 물량을 기다리지 않고 판로를 연다 (HALO_OPEN=0으로 끔)
@@ -433,7 +433,8 @@ function siteActions(s: GameState): GameState {
     const want = 7 + (process.env.FILL_EXTRA === '0' ? 0 : Math.ceil(fill / 70));
     const cur = malt && s.orders.find((o) => o.recipeId === malt);
     if (malt && cur && cur.batchesPerMonth !== want) s = act(s, { type: 'setOrder', recipeId: malt, batchesPerMonth: want });
-    if (s.casks.some((c) => c.owner?.filling)) s = growWarehouse(s);
+    // 보관료만 보고 숙성고를 늘리면 손해다(랙 1.5억) — FILL_GROW=1일 때만 증설
+    if (process.env.FILL_GROW === '1' && s.casks.some((c) => c.owner?.filling)) s = growWarehouse(s);
   }
   // 제주: 취수 허가에 막히면 증량 신청
   if (site.waterPermit && !s.siteState.permitApplication && s.cash > 150_000_000 && s.reports.at(-1)?.notes.some((n) => n.includes('취수 허가량'))) s = act(s, { type: 'applyWaterPermit' });
@@ -466,7 +467,7 @@ function policy(s: GameState, strategy: Strategy): GameState {
     if (s.month < Number(process.env.HYB_UNTIL ?? 36)) s = acceptContracts(s, capacityLPA(s, 'malt') * Number(process.env.HYB_CAP ?? 0.25), 'malt_newmake', Number(process.env.HYB_END ?? 36));
     s = fillMalt(s);
     if (stockOf(s, 'whisky') > 2000) {
-      const old = s.casks.find((c) => c.contents && c.contents.oakMonths >= 48 && !c.contents.sourced);
+      const old = s.casks.find((c) => c.contents && !c.owner && c.contents.oakMonths >= 48 && !c.contents.sourced);
       if (old) s = act(s, { type: 'sellBulk', source: 'cask', id: old.id });
     }
   } else if (strategy === 'grain') {

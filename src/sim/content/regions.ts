@@ -447,7 +447,7 @@ export const REGIONS: Record<RegionId, RegionDef> = {
     whisky: { minMonths: 36, requiresOak: true, basis: 'Scotch Whisky Regulations 2009: 스코틀랜드 오크통(700L 이하) 3년 이상, 병입 40% 이상' },
     // 스페이사이드 (기본 입지, #110) — 대표 결정: 필링 계약(#112), 인재 쟁탈·쿠퍼리지 클러스터(#113)
     defaultSite: {
-      tagline: '블렌더가 줄 선 동네 — 원액은 잘 팔리지만 브랜드로 튀기는 어렵다', difficulty: 2, water: 'soft',
+      tagline: '블렌더가 줄 선 동네 — 원액은 잘 팔리지만 브랜드로 튀기는 어렵다', difficulty: 3, water: 'soft',
       deals: ['filling'],
       // 블렌더 밀집: 운송이 짧아 원액 B2B 단가 +5% (bulkFreight는 B2B 단가 배수)
       bulkFreight: 1.05,
